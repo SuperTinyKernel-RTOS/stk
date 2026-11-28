@@ -35,6 +35,23 @@
 
     // Redefine if SVC handler name is different from SVC_Handler
     //#define STK_SVC_HANDLER SVC_Handler
+
+    // Redefine if MemManage handler name is different from MemManage_Handler
+    //#define STK_MEMMANAGE_HANDLER MemManage_Handler
+
+    // Redefine if HardFault handler name is different from HardFault_Handler
+    //#define STK_HARDFAULT_HANDLER HardFault_Handler
+#endif
+
+#ifdef _STK_ARCH_RISC_V
+    // Redefine if machine timer handler name is different from default
+    //#define STK_SYSTICK_HANDLER isr_riscv_machine_timer
+
+    // Redefine if machine exception handler name is different from default
+    //#define STK_SVC_HANDLER isr_riscv_machine_exception
+
+    // Redefine if machine software interrupt handler name is different from default
+    //#define STK_MSI_HANDLER isr_riscv_machine_soft_irq
 #endif
 
 

@@ -135,12 +135,12 @@ struct async_context_stk
                   stk::Weight weight, stk::EAccessMode mode);
 
         // ---- stk::ITask / stk::IStackMemory ----
-        const stk::Word *GetStack()      const override { return m_stack; }
-        size_t            GetStackSize() const override { return m_stack_size; }
-        stk::EAccessMode  GetAccessMode()const override { return m_mode; }
-        stk::Weight       GetWeight()    const override { return m_weight; }
-        const char       *GetTraceName() const override { return "async_ctx_stk"; }
-        void OnExit() override;
+        const stk::Word *GetStack()     const override { return m_stack; }
+        size_t           GetStackSize() const override { return m_stack_size; }
+        stk::EAccessMode GetAccessMode()const override { return m_mode; }
+        stk::Weight      GetWeight()    const override { return m_weight; }
+        const char      *GetTraceName() const override { return "async_ctx_stk"; }
+        void             OnExit()             override;
 
     private:
         void Run() override; // defined in async_context_stk.cpp (needs complete async_context_stk)

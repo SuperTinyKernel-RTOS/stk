@@ -13,6 +13,17 @@
 #include <risc-v/encoding.h>
 #include "vector_table.h"
 
+/*! \def   STK_RISCV_ALLOW_MEDLOW
+    \brief Define to build RV64 with -mcmodel=medlow.
+    \note  The default memory map places RAM at 0x80000000, which medlow cannot address on RV64 (lui sign-extends
+            it to 0xFFFFFFFF80000000), this includes loading gp/sp in _enter. Use medlow only if the memory map
+            of your device (MEMORY block of the linker script) keeps all code and data below 0x80000000.
+*/
+#if (__riscv_xlen == 64) && defined(__riscv_cmodel_medlow) && !defined(STK_RISCV_ALLOW_MEDLOW)
+#error RV64 requires -mcmodel=medany: RAM of the default memory map is at 0x80000000 (out of reach of medlow). \
+       Build with -mcmodel=medany, or define STK_RISCV_ALLOW_MEDLOW if all memory is below 0x80000000.
+#endif
+
 /*! \file  startup.c
     \brief C/C++ runtime startup (CRT) of the STK RISC-V target, single hart.
 
@@ -154,7 +165,7 @@ inline void __attribute__((always_inline)) __run_fini_array(void)
 void _enter(void)
 {
     // set up sp and gp, locations are defined in the linker script
-    __asm__ volatile (
+    __asm__ __volatile__ (
         ".option push;"
         // 'norelax' is critical here: without it the global pointer would be loaded relative to the global pointer
         ".option norelax;"
@@ -243,6 +254,6 @@ void _Exit(int exit_code)
     // halt
     while (1)
     {
-        __asm__ volatile ("wfi");
+        __asm__ __volatile__ ("wfi");
     }
 }

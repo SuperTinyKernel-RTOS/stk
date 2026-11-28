@@ -39,7 +39,7 @@
 // ISR HANDLERS & INTERRUPT CONFIGURATION
 // =============================================================================
 
-#if defined(_STK_ARCH_ARM_CORTEX_M) || defined(_STK_ARCH_RISC_V)
+#if defined(_STK_ARCH_ARM_CORTEX_M)
     // Redefine if SysTick handler name is different from SysTick_Handler
     #cmakedefine STK_SYSTICK_HANDLER @STK_SYSTICK_HANDLER@
 
@@ -48,6 +48,23 @@
 
     // Redefine if SVC handler name is different from SVC_Handler
     #cmakedefine STK_SVC_HANDLER @STK_SVC_HANDLER@
+
+    // Redefine if MemManage handler name is different from MemManage_Handler
+    #cmakedefine STK_MEMMANAGE_HANDLER @STK_MEMMANAGE_HANDLER@
+
+    // Redefine if HardFault handler name is different from HardFault_Handler
+    #cmakedefine STK_HARDFAULT_HANDLER @STK_HARDFAULT_HANDLER@
+#endif
+
+#if defined(_STK_ARCH_RISC_V)
+    // Redefine if machine timer handler name is different from default
+    #cmakedefine STK_SYSTICK_HANDLER @STK_SYSTICK_HANDLER@
+
+    // Redefine if machine exception handler name is different from default
+    #cmakedefine STK_SVC_HANDLER @STK_SVC_HANDLER@
+
+    // Redefine if machine software interrupt handler name is different from default
+    #cmakedefine STK_MSI_HANDLER @STK_MSI_HANDLER@
 #endif
 
 

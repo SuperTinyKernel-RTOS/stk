@@ -226,11 +226,8 @@ extern "C" void sys_arch_msleep(u32_t delay_ms)
 
 namespace {
 
-alignas(alignof(void *)) uint8_t s_mutex_pool_storage[
-     LWIP_STK_MUTEX_POOL_SIZE * stk::memory::BlockMemoryPool::AlignBlockSize(sizeof(stk::sync::Mutex))];
-stk::memory::BlockMemoryPool s_mutex_pool(LWIP_STK_MUTEX_POOL_SIZE, sizeof(stk::sync::Mutex),
-        s_mutex_pool_storage, sizeof(s_mutex_pool_storage),
-        "lwip_stk.mutex_pool");
+STK_DEFINE_BLOCK_MEMORY_POOL(s_mutex_pool, LWIP_STK_MUTEX_POOL_SIZE, stk::sync::Mutex,
+                             "lwip_stk.mutex_pool");
 
 } // namespace
 
@@ -293,11 +290,8 @@ extern "C" void sys_mutex_free(sys_mutex_t *mutex)
 
 namespace {
 
-alignas(alignof(void *)) uint8_t s_sem_pool_storage[
-     LWIP_STK_SEM_POOL_SIZE * stk::memory::BlockMemoryPool::AlignBlockSize(sizeof(LwipStkSemaphore))];
-stk::memory::BlockMemoryPool s_sem_pool(LWIP_STK_SEM_POOL_SIZE, sizeof(LwipStkSemaphore),
-                                        s_sem_pool_storage, sizeof(s_sem_pool_storage),
-                                        "lwip_stk.sem_pool");
+STK_DEFINE_BLOCK_MEMORY_POOL(s_sem_pool, LWIP_STK_SEM_POOL_SIZE, LwipStkSemaphore,
+                             "lwip_stk.sem_pool");
 
 } // namespace
 
@@ -392,19 +386,16 @@ private:
     STK_NONCOPYABLE_CLASS(LwipStkMbox);
 };
 
-alignas(alignof(void *)) uint8_t s_mbox_cb_pool_storage[
-     LWIP_STK_MBOX_POOL_SIZE * stk::memory::BlockMemoryPool::AlignBlockSize(sizeof(LwipStkMbox))];
-stk::memory::BlockMemoryPool s_mbox_cb_pool(LWIP_STK_MBOX_POOL_SIZE, sizeof(LwipStkMbox),
-        s_mbox_cb_pool_storage, sizeof(s_mbox_cb_pool_storage),
-        "lwip_stk.mbox_cb_pool");
+STK_DEFINE_BLOCK_MEMORY_POOL(s_mbox_cb_pool, LWIP_STK_MBOX_POOL_SIZE, LwipStkMbox,
+                             "lwip_stk.mbox_cb_pool");
 
 /* One shared block size for every mbox's ring buffer, rather than a size-matched heap
- * allocation - see LWIP_STK_MBOX_BUF_BLOCK_BYTES above for how to size this. */
-alignas(alignof(void *)) uint8_t s_mbox_buf_pool_storage[
-     LWIP_STK_MBOX_POOL_SIZE * stk::memory::BlockMemoryPool::AlignBlockSize(LWIP_STK_MBOX_BUF_BLOCK_BYTES)];
-stk::memory::BlockMemoryPool s_mbox_buf_pool(LWIP_STK_MBOX_POOL_SIZE, LWIP_STK_MBOX_BUF_BLOCK_BYTES,
-        s_mbox_buf_pool_storage, sizeof(s_mbox_buf_pool_storage),
-        "lwip_stk.mbox_buf_pool");
+ * allocation - see LWIP_STK_MBOX_BUF_BLOCK_BYTES above for how to size this. The alias
+ * lets the macro take a byte count via sizeof(). */
+typedef uint8_t LwipStkMboxBuf[LWIP_STK_MBOX_BUF_BLOCK_BYTES];
+
+STK_DEFINE_BLOCK_MEMORY_POOL(s_mbox_buf_pool, LWIP_STK_MBOX_POOL_SIZE, LwipStkMboxBuf,
+                             "lwip_stk.mbox_buf_pool");
 
 } // namespace
 
@@ -613,21 +604,15 @@ private:
     size_t         m_stack_size;
 };
 
-alignas(alignof(void *)) uint8_t s_thread_cb_pool_storage[
-     LWIP_STK_THREAD_POOL_SIZE * stk::memory::BlockMemoryPool::AlignBlockSize(sizeof(LwipStkThread))];
-stk::memory::BlockMemoryPool s_thread_cb_pool(LWIP_STK_THREAD_POOL_SIZE, sizeof(LwipStkThread),
-        s_thread_cb_pool_storage, sizeof(s_thread_cb_pool_storage),
-        "lwip_stk.thread_cb_pool");
+STK_DEFINE_BLOCK_MEMORY_POOL(s_thread_cb_pool, LWIP_STK_THREAD_POOL_SIZE, LwipStkThread,
+                             "lwip_stk.thread_cb_pool");
 
 /* One shared stack block size for every thread - see LWIP_STK_THREAD_STACK_BLOCK_WORDS above
- * for how to size this. */
-alignas(alignof(stk::Word)) uint8_t s_thread_stack_pool_storage[
-     LWIP_STK_THREAD_POOL_SIZE *
-     stk::memory::BlockMemoryPool::AlignBlockSize(LWIP_STK_THREAD_STACK_BLOCK_WORDS * sizeof(stk::Word))];
-stk::memory::BlockMemoryPool s_thread_stack_pool(
-    LWIP_STK_THREAD_POOL_SIZE, LWIP_STK_THREAD_STACK_BLOCK_WORDS * sizeof(stk::Word),
-    s_thread_stack_pool_storage, sizeof(s_thread_stack_pool_storage),
-    "lwip_stk.thread_stack_pool");
+ * for how to size this. The alias lets the macro take a word count via sizeof(). */
+typedef stk::Word LwipStkThreadStack[LWIP_STK_THREAD_STACK_BLOCK_WORDS];
+
+STK_DEFINE_BLOCK_MEMORY_POOL(s_thread_stack_pool, LWIP_STK_THREAD_POOL_SIZE, LwipStkThreadStack,
+                             "lwip_stk.thread_stack_pool");
 
 } // namespace
 

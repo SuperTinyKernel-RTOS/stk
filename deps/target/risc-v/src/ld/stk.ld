@@ -18,11 +18,16 @@
                  loaded to ROM and copied here by the startup code.
 
     \par Build-time options
-    \note  Region origins are set in the \c MEMORY block below, adjust them to the memory map of the device.
-           Sizes and other options are in bytes and are overridden with \c --defsym:
+    \note  Defaults of the \c MEMORY block below are a generic memory map (it matches QEMU virt), adjust them to the
+           device. Origins, sizes and other options are in bytes and are overridden with \c --defsym (or edit the
+           \c MEMORY block):
            \code
            -Wl,--defsym=STK_RAM_SIZE=0x10000   // size of ram
            -Wl,--defsym=STK_ROM_SIZE=0x100000  // size of rom
+           -Wl,--defsym=STK_RAM_ORIGIN=0x80000000  // origin of ram
+           -Wl,--defsym=STK_ROM_ORIGIN=0x20010000  // origin of rom
+           -Wl,--defsym=STK_ITCM_ORIGIN=0x08000000 // origin of itcm
+           -Wl,--defsym=STK_ITCM_SIZE=0x2000       // size of itcm
            -Wl,--defsym=__stack_size=0x2000    // stack size (multiple of 16)
            -Wl,--defsym=__heap_size=0x4000     // heap size
            -Wl,--defsym=__heap_max=1           // heap uses all RAM left after the stack
@@ -52,14 +57,18 @@ ENTRY(_enter)
 */
 __stk_ram_size   = DEFINED(STK_RAM_SIZE) ? STK_RAM_SIZE : 0x40000;
 __stk_rom_size   = DEFINED(STK_ROM_SIZE) ? STK_ROM_SIZE : 0x200000;
+__stk_ram_origin  = DEFINED(STK_RAM_ORIGIN)  ? STK_RAM_ORIGIN  : 0x80000000;
+__stk_rom_origin  = DEFINED(STK_ROM_ORIGIN)  ? STK_ROM_ORIGIN  : 0x20010000;
+__stk_itcm_origin = DEFINED(STK_ITCM_ORIGIN) ? STK_ITCM_ORIGIN : 0x08000000;
+__stk_itcm_size   = DEFINED(STK_ITCM_SIZE)   ? STK_ITCM_SIZE   : 0x2000;
 __stk_stack_size = DEFINED(__stack_size) ? __stack_size : 0x8000;
 __stk_heap_size  = DEFINED(__heap_size)  ? __heap_size  : 0x800;
 
 MEMORY
 {
-    itcm (airwx) : ORIGIN = 0x08000000, LENGTH = 0x2000
-    ram  (arw!xi) : ORIGIN = 0x80000000, LENGTH = __stk_ram_size
-    rom  (irx!wa) : ORIGIN = 0x20010000, LENGTH = __stk_rom_size
+    itcm (airwx)  : ORIGIN = __stk_itcm_origin, LENGTH = __stk_itcm_size
+    ram  (arw!xi) : ORIGIN = __stk_ram_origin,  LENGTH = __stk_ram_size
+    rom  (irx!wa) : ORIGIN = __stk_rom_origin,  LENGTH = __stk_rom_size
 }
 
 PHDRS

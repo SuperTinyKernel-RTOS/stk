@@ -48,7 +48,7 @@
 #elif defined(__MCUXPRESSO__) || defined(__MCUXPRESSO)
     #define NXP_MCU (1)
     #include "fsl_rnga.h"
-#elif defined(_PICO_H)
+#elif defined(PICO_BOARD)
     #define RPI_MCU (1)
     #include <pico/unique_id.h>
     #include <hardware/structs/rosc.h>
@@ -225,11 +225,12 @@ uint32_t fnv1a_32(uint32_t hash, uint32_t data)
 void GetRandomBytes(uint8_t *buffer, size_t size)
 {
     uint32_t running_hash = 2166136261U; // FNV-1a offset basis
+    stk::hw::HiResClock hc;
 
     for (size_t i = 0U; i < size; ++i)
     {
         // Sample fine-grained CPU cycles
-        stk::Cycles start_cycles = stk::hw::HiResClock::GetCycles();
+        stk::Cycles start_cycles = hc.GetCycles();
 
         // Execute execution delay loop to capture cycle variations
         for (volatile int32_t j = 0; j < 16; ++j)
@@ -237,7 +238,7 @@ void GetRandomBytes(uint8_t *buffer, size_t size)
             __asm volatile("nop");
         }
 
-        stk::Cycles end_cycles = stk::hw::HiResClock::GetCycles();
+        stk::Cycles end_cycles = hc.GetCycles();
 
         // Mix low-order cycle variation jitter into state hash
         uint32_t cycle_jitter = static_cast<uint32_t>(end_cycles ^ start_cycles);

@@ -5,8 +5,6 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-#include <assert.h>
-
 #include "pico/async_context.h"
 #include "pico/time.h"
 #include "lwip/tcpip.h"
@@ -82,7 +80,7 @@ uint32_t clear_lwip_context(__unused void *param)
 
 extern "C" bool lwip_stk_init(async_context_t *context)
 {
-    assert(!s_lwip_context || s_lwip_context == context);
+    STK_ASSERT(!s_lwip_context || s_lwip_context == context);
     static bool done_lwip_init;
     if (!done_lwip_init)
     {
@@ -96,7 +94,7 @@ extern "C" bool lwip_stk_init(async_context_t *context)
         sys_sem_t init_sem = { .sem = &init_sem_inst };
 
         /* s_tcpip_task_blocker is initialized at file scope */
-        assert(sys_sem_valid_val(s_tcpip_task_blocker));
+        STK_ASSERT(sys_sem_valid_val(s_tcpip_task_blocker));
 
         tcpip_init(tcpip_init_done, &init_sem);
         /* timeout_ms == 0 means "wait forever", per sys_arch_sem_wait()'s contract. */
