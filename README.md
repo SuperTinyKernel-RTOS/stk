@@ -534,7 +534,7 @@ A complete ultra-low power demo targeting the [STM32F407G-DISC1](https://www.st.
 * ARM Cortex-M (ARMv6-M, ARMv7-M, ARMv7E-M, ARMv8-M, ARMv8.1-M)
 * RISC-V RV32I (RV32IMA_ZICSR) - with optional PMP memory protection and U-mode (see [RISC-V PMP Support](#risc-v-pmp-support))
 * RISC-V RV32E (RV32EMA_ZICSR) - including very small RAM devices
-* RISC-V RV64I (RV64IMAFDC_ZICSR_ZIFENCEI, e.g. `-march=rv64gc_zicsr_zifencei -mabi=lp64d -mcmodel=medany`) - see [supported toolchain configurations](include/arch/risc-v/README.md#supported-toolchain-configurations)
+* RISC-V RV64I (RV64IMAFDC_ZICSR_ZIFENCEI, e.g. `-march=rv64gc_zicsr_zifencei -mabi=lp64d -mcmodel=medany`) - see [supported toolchain configurations](stk/include/arch/risc-v/README.md#supported-toolchain-configurations)
 * RISC-V RV64E (RV64EMA_ZICSR) - 16-register variant of RV64
 
 ### Floating-point
