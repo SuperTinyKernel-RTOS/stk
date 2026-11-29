@@ -21,6 +21,7 @@ A name may also be a 'group' (see deps.py), e.g. "stm32-f4" fetches every depend
 A dependency with 'depth' is cloned shallow (git clone --depth N), which keeps large repositories small.
 A dependency with 'sparse' (list of directories) additionally checks out only those directories (blobs of the
 other directories are never downloaded).
+A dependency with 'submodules': False does not initialize/update its submodules (default: True).
 With no names given, all dependencies are fetched.
 
 One-off overrides (not written back to deps.py):
@@ -100,12 +101,22 @@ def other_branch(branch: str) -> str | None:
     return {"main": "master", "master": "main"}.get(branch)
 
 
-def update_submodules(dest: Path) -> bool:
-    """Initialize/update submodules if .gitmodules is present."""
-    if (dest / ".gitmodules").exists():
-        print("Found .gitmodules; initializing and updating submodules...")
-        return run_cmd(["git", "submodule", "update", "--init", "--recursive"], cwd=dest)
-    return True
+def update_submodules(dest: Path, submodules: bool | list[str] | tuple[str, ...] = True) -> bool:
+    """Initialize/update all or selected submodules if .gitmodules is present."""
+    if submodules is False:
+        return True
+    if not (dest / ".gitmodules").exists():
+        return True
+
+    if isinstance(submodules, (list, tuple, set)):
+        paths = [p for p in submodules if p]
+        if not paths:
+            return True
+        print(f"Found .gitmodules; initializing selected submodules: {', '.join(paths)}...")
+        return run_cmd(["git", "submodule", "update", "--init", "--", *paths], cwd=dest)
+
+    print("Found .gitmodules; initializing and updating all submodules...")
+    return run_cmd(["git", "submodule", "update", "--init", "--recursive"], cwd=dest)
 
 
 def apply_sparse(dest: Path, sparse: list[str]) -> bool:
@@ -115,7 +126,7 @@ def apply_sparse(dest: Path, sparse: list[str]) -> bool:
 
 
 def clone_repo(url: str, dest: Path, branch: str, revision: str | None, depth: int | None = None,
-               sparse: list[str] | None = None) -> bool:
+               sparse: list[str] | None = None, submodules: bool = True) -> bool:
     """Clone the repository, checking out the given revision or branch."""
     shallow = ["--depth", str(depth)] if depth else []
     if sparse:
@@ -126,14 +137,14 @@ def clone_repo(url: str, dest: Path, branch: str, revision: str | None, depth: i
         if run_cmd(["git", "clone", *shallow, "--branch", revision, url, str(dest)]):
             if sparse and not apply_sparse(dest, sparse):
                 return False
-            return update_submodules(dest)
+            return update_submodules(dest, submodules)
         log_err(f"direct clone with '{revision}' failed (may be a commit hash), "
                 "attempting standard clone...")
         if not run_cmd(["git", "clone", url, str(dest)]):
             return False
         if not run_cmd(["git", "checkout", revision], cwd=dest):
             return False
-        return update_submodules(dest)
+        return update_submodules(dest, submodules)
 
     candidates = [branch]
     if (alt := other_branch(branch)):
@@ -143,13 +154,13 @@ def clone_repo(url: str, dest: Path, branch: str, revision: str | None, depth: i
         if run_cmd(["git", "clone", *shallow, "--branch", b, url, str(dest)]):
             if sparse and not apply_sparse(dest, sparse):
                 return False
-            return update_submodules(dest)
+            return update_submodules(dest, submodules)
         log_err(f"branch '{b}' not found or clone failed, trying alternatives...")
     return False
 
 
 def update_shallow_repo(dest: Path, branch: str, revision: str | None, depth: int,
-                        sparse: list[str] | None = None) -> bool:
+                        sparse: list[str] | None = None, submodules: bool = True) -> bool:
     """Update an existing shallow clone: fetch only the wanted revision (tag, branch or commit)."""
     target = revision or branch
     print(f"Shallow repository already exists. Fetching {target} (depth {depth})...")
@@ -159,14 +170,14 @@ def update_shallow_repo(dest: Path, branch: str, revision: str | None, depth: in
         return False
     if sparse and not apply_sparse(dest, sparse):
         return False
-    return update_submodules(dest)
+    return update_submodules(dest, submodules)
 
 
 def update_repo(dest: Path, branch: str, revision: str | None, depth: int | None = None,
-                sparse: list[str] | None = None) -> bool:
+                sparse: list[str] | None = None, submodules: bool = True) -> bool:
     """Update an existing clone to the given revision or latest branch state."""
     if depth:
-        return update_shallow_repo(dest, branch, revision, depth, sparse)
+        return update_shallow_repo(dest, branch, revision, depth, sparse, submodules)
     print("Repository already exists. Updating latest changes...")
     if not run_cmd(["git", "fetch", "origin"], cwd=dest):
         return False
@@ -188,7 +199,7 @@ def update_repo(dest: Path, branch: str, revision: str | None, depth: int | None
     elif not run_cmd(["git", "pull", "origin", branch], cwd=dest):
         return False
 
-    return update_submodules(dest)
+    return update_submodules(dest, submodules)
 
 
 def fetch_dep(dep: dict) -> bool:
@@ -200,15 +211,24 @@ def fetch_dep(dep: dict) -> bool:
     revision = dep.get("revision") or None
     depth = dep.get("depth") or None
     sparse = list(dep.get("sparse") or []) or None
+    raw_submodules = dep.get("submodules", True)
+    if isinstance(raw_submodules, bool):
+        submodules: bool | list[str] = raw_submodules
+    elif isinstance(raw_submodules, (list, tuple, set)):
+        submodules = list(raw_submodules)
+    else:
+        submodules = bool(raw_submodules)
+
+    pin = f" @ {revision}" if revision else f" (branch {branch})"
 
     pin = f" @ {revision}" if revision else f" (branch {branch})"
     print(f"[{name}] Fetching {url}{pin} -> {dest}")
 
     if (dest / ".git").exists():
-        ok = update_repo(dest, branch, revision, depth, sparse)
+        ok = update_repo(dest, branch, revision, depth, sparse, submodules)
     else:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        ok = clone_repo(url, dest, branch, revision, depth, sparse)
+        ok = clone_repo(url, dest, branch, revision, depth, sparse, submodules)
 
     if ok:
         print(f"[{name}] Successfully fetched/updated.")

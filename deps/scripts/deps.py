@@ -7,14 +7,15 @@
 """Dependencies fetched by fetch_deps.py.
 
 Fields:
-    name      short unique name (used to select a dependency on the command line)
-    url       git repository URL
-    dest      destination directory, relative to the directory of fetch_deps.py
-    branch    branch to track when no revision is pinned (falls back main <-> master)
-    revision  commit hash, tag or branch to pin to, or None to track 'branch'
-    depth     optional: shallow-clone depth (use with a tag/branch 'revision'; omit for full history)
-    sparse    optional: list of directories to check out (everything else is not downloaded)
-    group     optional: group name (or list of names) to fetch several dependencies at once (e.g. "stm32-f4")
+    name        short unique name (used to select a dependency on the command line)
+    url         git repository URL
+    dest        destination directory, relative to the directory of fetch_deps.py
+    branch      branch to track when no revision is pinned (falls back main <-> master)
+    revision    commit hash, tag or branch to pin to, or None to track 'branch'
+    depth       optional: shallow-clone depth (use with a tag/branch 'revision'; omit for full history)
+    sparse      optional: list of directories to check out (everything else is not downloaded)
+    submodules  optional: False to skip initializing/updating git submodules (default: True)
+    group       optional: group name (or list of names) to fetch several dependencies at once (e.g. "stm32-f4")
 
 STM32 (VENDOR_STM32=ON) builds take the CMSIS-Core headers, the CMSIS device files (start-up code, system file,
 device headers) and the HAL driver straight from STMicroelectronics. Fetch what you need with, for example:
@@ -67,6 +68,15 @@ DEPS = [
         "dest": "../lwip",
         "branch": "stk",
         "revision": None,
+    },
+    {
+        "name": "pico-sdk",
+        "url": "https://github.com/raspberrypi/pico-sdk.git",
+        "dest": "../pico-sdk",
+        "branch": "master",
+        "revision": "2.2.0",
+        "depth": 1,
+        "submodules": ["lib/cyw43-driver"],
     },
 
     # --- STMicroelectronics (STM32, VENDOR_STM32=ON) -------------------------------------------------------------

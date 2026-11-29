@@ -5,8 +5,6 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-#include <cassert>
-
 #include "pico/async_context_stk.h"
 #include "pico/async_context_base.h"
 #include "pico/sync.h" // get_core_num()
@@ -141,6 +139,13 @@ void process_under_lock(async_context_stk_t *self)
     async_context_stk_lock_check(&self->core);
 #endif
 
+    // NOTE: TimerHost::Stop()/Restart() return stk::time::TimerHost::EResult, NOT bool, and
+    // RES_OK == 0 ("command accepted into the queue"). They are asynchronous: they only queue a
+    // command for the TimerHost tick task. Never test them with "!result" - that reads as
+    // "failed" on success and turns this function into a busy loop that never returns while
+    // holding the context lock, starving every other task that needs cyw43_arch_lwip_begin().
+    typedef stk::time::TimerHost::EResult TimerResult;
+
     bool repeat;
     do
     {
@@ -153,9 +158,18 @@ void process_under_lock(async_context_stk_t *self)
             // goes through the lock (add_at_time_worker / set_work_pending / release_lock) and
             // will reprocess and re-arm as needed, so it's safe to fully stop here rather than
             // arming a "practically infinite" delay instead.
+            //
+            // The Stop is only queued, so IsActive() stays true until the tick task runs: do NOT
+            // loop waiting for it to become false. A stale expiry is harmless anyway (it only
+            // causes one spurious wake_up()).
             if (self->timer.IsActive())
             {
-                repeat = !self->timer_host->Stop(self->timer);
+                const TimerResult res = self->timer_host->Stop(self->timer);
+
+                // RES_OK (queued) and RES_INACTIVE (already stopped) are both fine.
+                STK_ASSERT((res == stk::time::TimerHost::RES_OK) ||
+                           (res == stk::time::TimerHost::RES_INACTIVE));
+                (void)res;
             }
         }
         else
@@ -165,11 +179,20 @@ void process_under_lock(async_context_stk_t *self)
             if (ticks)
             {
                 // One-shot re-arm with the new delay; period=0 since there's no point
-                // auto-reloading for longer than the delay itself.
-                repeat = !self->timer_host->Restart(self->timer, static_cast<uint32_t>(ticks), 0U);
+                // auto-reloading for longer than the delay itself. Coalesced with a Restart()
+                // already waiting in the queue, so cheap to issue on every pass.
+                const TimerResult res = self->timer_host->Restart(self->timer, static_cast<uint32_t>(ticks), 0U);
+
+                if (res != stk::time::TimerHost::RES_OK)
+                {
+                    // Not queued (e.g. RES_QUEUE_FULL). Don't spin here holding the lock: ask the
+                    // worker for another pass, which happens after the lock has been released.
+                    self->task_wake_sem.TrySignal();
+                }
             }
             else
             {
+                // Already due: run the workers again.
                 repeat = true;
             }
         }
@@ -250,7 +273,7 @@ void async_context_stk_deinit(async_context_t *self_base)
 void async_context_stk_acquire_lock_blocking(async_context_t *self_base)
 {
     async_context_stk_t *self = (async_context_stk_t *)self_base;
-    assert(!stk::hw::IsInsideISR());
+    STK_ASSERT(!stk::hw::IsInsideISR());
 
     self->lock_mutex.Lock(); // WAIT_INFINITE; stk::sync::Mutex is always recursive
     self->nesting++;
@@ -260,7 +283,7 @@ void async_context_stk_lock_check(async_context_t *self_base)
 {
 #ifndef NDEBUG
     async_context_stk_t *self = (async_context_stk_t *)self_base;
-    assert(self->lock_mutex.GetOwner() == stk::GetTid());
+    STK_ASSERT(self->lock_mutex.GetOwner() == stk::GetTid());
 #else
     (void)self_base;
 #endif
@@ -382,7 +405,7 @@ void async_context_stk_set_work_pending(async_context_t *self_base, async_when_p
 void async_context_stk_wait_until(async_context_t *self_base, absolute_time_t until)
 {
     STK_UNUSED(self_base);
-    assert(!stk::hw::IsInsideISR());
+    STK_ASSERT(!stk::hw::IsInsideISR());
     const stk::Timeout ticks = sensible_ticks_until(until);
     stk::Sleep(ticks);
 }
@@ -390,7 +413,7 @@ void async_context_stk_wait_until(async_context_t *self_base, absolute_time_t un
 void async_context_stk_wait_for_work_until(async_context_t *self_base, absolute_time_t until)
 {
     async_context_stk_t *self = (async_context_stk_t *)self_base;
-    assert(!stk::hw::IsInsideISR());
+    STK_ASSERT(!stk::hw::IsInsideISR());
 
     while (!time_reached(until))
     {

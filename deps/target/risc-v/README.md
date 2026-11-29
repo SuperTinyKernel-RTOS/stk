@@ -7,8 +7,36 @@ dependency of the STK repository and is built as a static library named `riscv`.
 The default memory map is a generic one; adjust the `MEMORY` origins to your device and override sizes at
 link time (see [Linker scripts](#linker-scripts)).
 
-The kernel side of this port is selected with the `_STK_ARCH_RISC_V` macro (RV32I/RV32E/RV64, optional FPU),
-defined by the build system; `stk_arch.h` then includes `arch/risc-v/stk_arch_risc-v.h`.
+The kernel side of this port is selected with the `_STK_ARCH_RISC_V` macro (RV32I/RV32E/RV64I/RV64E, optional
+single or double precision FPU), defined by the build system; `stk_arch.h` then includes `arch/risc-v/stk_arch_risc-v.h`.
+
+## Toolchain flags
+
+| Target | `-march` | `-mabi` | `-mcmodel` |
+|---|---|---|---|
+| RV32 | e.g. `rv32imac_zicsr_zifencei`, `rv32gc_zicsr_zifencei` | `ilp32` / `ilp32f` / `ilp32d` | not needed |
+| RV64 | e.g. `rv64imac_zicsr_zifencei`, `rv64gc_zicsr_zifencei` | `lp64` / `lp64f` / `lp64d` | `medany` |
+
+Tested RV64 configuration: `-march=rv64gc_zicsr_zifencei -mabi=lp64d -mcmodel=medany` (RV64 with single and double
+precision floating point).
+
+- **RV64 requires `-mcmodel=medany`** with the default linker scripts. `ram` is at `0x80000000`, which
+  `-mcmodel=medlow` cannot address on RV64 (absolute `lui`-based addressing reaches only the lowest and highest
+  2 GiB, and `0x80000000` sign-extends to `0xFFFFFFFF80000000`). This affects the start-up code too: `_enter` loads
+  `gp` and `sp` with `la`, which must resolve to the RAM addresses. A linker script cannot fix this, the code model
+  is a compiler option; the linker only reports `relocation truncated to fit: R_RISCV_HI20`.
+- **The CMake glue sets it for you.** `ProjectCodeModel.cmake` adds `-mcmodel=medany` to the compile and link flags
+  when it detects RV64 (`rv64`/`lp64` in `CMAKE_C_FLAGS`/`CMAKE_CXX_FLAGS`/`CMAKE_ASM_FLAGS`, or a `riscv64`/`rv64`
+  `CMAKE_SYSTEM_PROCESSOR`) and the flags do not already contain `-mcmodel=`. Override with
+  `-DSTK_RISCV_CMODEL=<medany|medlow|none>`; `none` adds nothing (pass your own flags). If your build does not use
+  these CMake files, add `-mcmodel=medany` yourself.
+- **Guard in the start-up code.** `startup.c` stops with `#error` if RV64 is compiled with `-mcmodel=medlow`. If your
+  memory map keeps all code and data below `0x80000000` (see [Linker scripts](#linker-scripts) for overriding the
+  origins), define `STK_RISCV_ALLOW_MEDLOW` to build with `medlow`.
+- `-mabi` must match the FPU of `-march`. If `__riscv_flen != 0`, `_start` enables the FPU in `mstatus` (FS/XS).
+- `Zicsr` is required for CSR access with recent binutils; `Zifencei` provides `fence.i` used by the kernel.
+- With `medany` the `ram` region is reached pc-relative: keep `rom` and `ram` within 2 GiB of each other (the default
+  origins are about 1.6 GiB apart).
 
 ## Layout
 
@@ -17,6 +45,7 @@ risc-v/
 ├── CMakeLists.txt             builds the `riscv` static library from src/init/*.c
 ├── ProjectInclude.cmake       include path, link directory, device header (_STK_DEVICE_INC)
 ├── ProjectIncludeLib.cmake    linker script selection, adds `riscv` to TARGET_DEPS / TARGET_LIBS
+├── ProjectCodeModel.cmake     adds -mcmodel=medany for RV64 (included by both files above)
 ├── include/risc-v/
 │   └── encoding.h             CSR numbers, mstatus/mie/mip bit masks, instruction encodings
 └── src/
@@ -36,8 +65,9 @@ The CMake files are consumed by the STK build system, which defines `ROOT_DIR` (
 
 | File | What it does |
 |---|---|
-| `ProjectInclude.cmake` | Adds `deps/target/risc-v/include` to the include path, `deps/target/risc-v/src/ld` to the link path, and sets `_STK_DEVICE_INC` to `risc-v/encoding.h` |
-| `ProjectIncludeLib.cmake` | Adds `-T stk.ld` (or `-T stk-mpu.ld` if `STK_MPU` is set) to the C/C++ link flags, appends `riscv` to `TARGET_DEPS` and links it with `--whole-archive` so the weak/strong symbol overrides and `_enter` are never dropped |
+| `ProjectInclude.cmake` | Adds `deps/target/risc-v/include` to the include path, `deps/target/risc-v/src/ld` to the link path, sets `_STK_DEVICE_INC` to `risc-v/encoding.h`, and applies the RV64 code model (see [Toolchain flags](#toolchain-flags)) |
+| `ProjectIncludeLib.cmake` | Adds `-T stk.ld` (or `-T stk-mpu.ld` if `STK_MPU` is set) to the C/C++ link flags, appends `riscv` to `TARGET_DEPS` and links it with `--whole-archive` so the weak/strong symbol overrides and `_enter` are never dropped. Also applies the RV64 code model to the link flags |
+| `ProjectCodeModel.cmake` | Adds `-mcmodel=medany` to the C/C++/ASM compile flags and the link flags if the build is RV64 (see [Toolchain flags](#toolchain-flags)) |
 | `CMakeLists.txt` | Compiles `src/init/*.c` into the `riscv` library; defines `STK_MPU=1` for it when `STK_MPU` is set |
 
 Enable PMP-based memory protection by configuring with `-DSTK_MPU=ON`. This switches both the linker script and
@@ -68,11 +98,13 @@ Notes:
 
 Both scripts expose the same default regions:
 
-| Region | Origin | Length (default) | Holds |
+| Region | Origin (default) | Length (default) | Holds |
 |---|---|---|---|
 | `rom` | `0x20010000` | `0x200000` (2 MiB) | code, rodata, load images of `.data`/`.itcm` |
 | `ram` | `0x80000000` | `0x40000` (256 KiB) | `.data`, `.bss`, stack, heap |
 | `itcm` | `0x08000000` | `0x2000` (8 KiB) | code in `.itcm*` sections (copied from ROM at start-up) |
+
+Origins and lengths can be overridden with `--defsym`, see below.
 
 See [ITCM](#itcm-instruction-tightly-coupled-memory) for placing code in the `itcm` region.
 
@@ -84,6 +116,10 @@ Pass with `--defsym`:
 |---|---|---|
 | `STK_RAM_SIZE` | `0x40000` | Size of `ram` |
 | `STK_ROM_SIZE` | `0x200000` | Size of `rom` |
+| `STK_RAM_ORIGIN` | `0x80000000` | Origin of `ram` |
+| `STK_ROM_ORIGIN` | `0x20010000` | Origin of `rom` |
+| `STK_ITCM_ORIGIN` | `0x08000000` | Origin of `itcm` |
+| `STK_ITCM_SIZE` | `0x2000` | Size of `itcm` |
 | `__stack_size` | `0x8000` | Stack size; multiple of 16 (power of two with `stk-mpu.ld`) |
 | `__heap_size` | `0x800` | Heap size |
 | `__heap_max` | not set | If defined, the heap takes all RAM left after the stack |
@@ -113,8 +149,8 @@ empty and nothing is copied.
 
 How it works:
 - The `itcm` region (default origin `0x08000000`, 8 KiB) is declared in the `MEMORY` block of both linker
-  scripts. **Adjust the origin and length to your device**; to change them edit the `MEMORY` block (they are not
-  `--defsym` options).
+  scripts. **Adjust the origin and length to your device** with `--defsym=STK_ITCM_ORIGIN=...` and
+  `--defsym=STK_ITCM_SIZE=...` (or edit the `MEMORY` block).
 - Everything in `.itcm` / `.itcm.*` sections is linked at an ITCM address but stored in ROM (`AT>rom`).
 - At boot `_start` copies the image from `__stk_itcm_load` (ROM) to `__stk_itcm_start`..`__stk_itcm_end` (ITCM),
   after `.bss` and `.data` and before the static constructors and `main()`. Code placed in ITCM is therefore
@@ -246,6 +282,9 @@ rest of STK as `_STK_DEVICE_INC`.
 
 ## Porting to another RISC-V device
 
-1. Copy `stk.ld` (or `stk-mpu.ld`) and adjust the `MEMORY` origins, or just override sizes with `--defsym`.
+1. Adjust the memory map: override origins and sizes with `--defsym` (`STK_RAM_ORIGIN`, `STK_ROM_SIZE`, ...), or copy
+   `stk.ld` (or `stk-mpu.ld`) and edit its `MEMORY` block.
+   On RV64 keep building with `-mcmodel=medany` unless all memory is below `0x80000000`, in which case `medlow`
+   is possible with `STK_RISCV_ALLOW_MEDLOW` (see [Toolchain flags](#toolchain-flags)).
 2. Provide the platform's timer/interrupt handlers by overriding the weak `riscv_mtvec_*` functions.
 3. Replace `semihosting.c` with a UART back-end (`_write`, `printf`, ...) for hardware without a debugger.

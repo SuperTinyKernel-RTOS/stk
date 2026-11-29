@@ -28,8 +28,8 @@ if (VENDOR_STM32)
     set(TARGET_BINARY ${TARGET_NAME}.elf)
 elseif (VENDOR_RPI)
     include(${ROOT_DIR}/deps/target/rpi/ProjectIncludeLib.cmake)
-    # note: Pico SDK names the output <target>.elf itself
-    set(TARGET_BINARY ${TARGET_NAME})
+    set(LINKER_FLAGS "-Wl,-Map=${TARGET_NAME}.map")
+    set(TARGET_BINARY ${TARGET_NAME}.elf)
 elseif (RISCV)
     include(${ROOT_DIR}/deps/target/risc-v/ProjectInclude.cmake)
     include(${ROOT_DIR}/deps/target/risc-v/ProjectIncludeLib.cmake)
@@ -71,6 +71,44 @@ if (VENDOR_STM32)
         COMMENT "Flashing ${TARGET_BINARY} to the STM32 board..."
         WORKING_DIRECTORY "${ROOT_DIR}"
     )
+elseif (VENDOR_RPI)
+    set(_openocd_default_target "target/rp2350.cfg")
+    if (PICO_PLATFORM STREQUAL "rp2040")
+        set(_openocd_default_target "target/rp2040.cfg")
+    endif()
+
+    set(OPENOCD_INTERFACE "interface/cmsis-dap.cfg" CACHE STRING "OpenOCD interface config for RPI target")
+    set(OPENOCD_TARGET "${_openocd_default_target}" CACHE STRING "OpenOCD target config for RPI target")
+    set(OPENOCD_ADAPTER_SPEED "5000" CACHE STRING "OpenOCD SWD adapter speed in kHz")
+
+    find_program(OPENOCD_EXECUTABLE
+        NAMES openocd openocd.exe
+        HINTS
+            "$ENV{OPENOCD_PATH}"
+            "$ENV{ProgramFiles}/OpenOCD/bin"
+            "$ENV{ProgramFiles\(x86\)}/OpenOCD/bin"
+            "C:/Program Files/OpenOCD/bin"
+            "C:/openocd/bin"
+            "/usr/local/bin"
+            "/usr/bin"
+    )
+
+    if (OPENOCD_EXECUTABLE)
+        add_custom_target(flash-${TARGET_BINARY}
+            COMMAND ${OPENOCD_EXECUTABLE}
+                    -f "${OPENOCD_INTERFACE}"
+                    -f "${OPENOCD_TARGET}"
+                    -c "adapter speed ${OPENOCD_ADAPTER_SPEED}"
+                    -c "program $<TARGET_FILE:${TARGET_BINARY}> verify reset exit"
+            DEPENDS ${TARGET_BINARY}
+            USES_TERMINAL
+            COMMENT "Flashing ${TARGET_BINARY} to the RPI board (${PICO_BOARD} / ${PICO_PLATFORM}) via OpenOCD..."
+            WORKING_DIRECTORY "${ROOT_DIR}"
+        )
+        message(STATUS "OpenOCD: added target 'flash-${TARGET_BINARY}' using ${OPENOCD_EXECUTABLE} (${OPENOCD_INTERFACE}, ${OPENOCD_TARGET})")
+    else()
+        message(STATUS "OpenOCD: skipping target 'flash-${TARGET_BINARY}': openocd executable not found (set OPENOCD_EXECUTABLE or OPENOCD_PATH)")
+    endif()
 endif()
 
 # Define a custom build target for running in QEMU with semihosting

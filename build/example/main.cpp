@@ -10,6 +10,10 @@
 // Common entry point for the examples which export RunExample() (see example.h of each example).
 // Used by the CMake build only, Eclipse projects provide their own main.cpp.
 
+// Raspberry Pico:
+// activate ARM core of RP2350: picotool reboot -c arm
+// activate RISC-V core of RP2350: picotool reboot -c riscv
+
 extern "C" void RunExample();
 
 int main(int argc, char *argv[])

@@ -69,12 +69,15 @@ extern "C" void runtime_init_clocks(void)
     // clocks are initialized on Secure side of the binary
 }
 
-void pico_get_unique_board_id(pico_unique_board_id_t *id_out)
+extern "C" void pico_get_unique_board_id(pico_unique_board_id_t *id_out)
 {
     // you can get Id via NSC call, if needed for a Non-Secure side of the binary
     //*id_out = pico_unique_board_id_t{};
 
-    NSC_GetBoardUID(id_out);
+    if (id_out != nullptr)
+    {
+        NSC_GetBoardUID(id_out);
+    }
 }
 
 // Size of the task's stack (number of stk::Word)

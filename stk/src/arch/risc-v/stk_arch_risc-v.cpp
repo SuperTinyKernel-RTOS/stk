@@ -134,6 +134,8 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
 
 // CLINT
 // Details: https://github.com/riscv/riscv-aclint/blob/main/riscv-aclint.adoc
+// RV64 note: addresses are Word-wide. If the CLINT is located above 4 GB, override the defaults below with ULL
+// literals (e.g. #define STK_RISCV_CLINT_BASE_ADDR (0x2000000ULL)) before including this file.
 #ifndef STK_RISCV_CLINT_BASE_ADDR
     #define STK_RISCV_CLINT_BASE_ADDR (0x2000000U)
 #endif
@@ -144,7 +146,8 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
     #define STK_RISCV_CLINT_MTIME_ADDR (STK_RISCV_CLINT_BASE_ADDR + 0xBFF8U) // 8-byte value, global
 #endif
 
-/*! \brief  Size in bytes of the private ISR stack allocated by Context.
+/*! \brief  Size in Words of the private ISR stack allocated by Context (256 Words = 1 KB on RV32, 2 KB on RV64,
+            HW_IsHandlerMode() derives the stack bounds from it).
     \note   Must be large enough to accommodate TrySwitchContext() and the scheduler call chain.
             Increase if STK_KERNEL_PANIC or other deep call paths are added to the ISR.
 */
@@ -246,46 +249,43 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
 #endif
 
 
-#if (__riscv_32e == 1)
-    #define STK_RISCV_REGISTER_COUNT (15U + (STK_RISCV_FPU != 0U ? 31U : 0U))
+//! RV32E/RV64E have 16 integer registers (x0-x15): only x1-x15 are saved.
+#if (__riscv_32e == 1) || (__riscv_64e == 1)
+    #define STK_RISCV_RVE   1
+    #define STK_RISCV_XREGS 15 // x1-x15
 #else
-    #define STK_RISCV_REGISTER_COUNT (31U + (STK_RISCV_FPU != 0U ? 31U : 0U))
+    #define STK_RISCV_RVE   0
+    #define STK_RISCV_XREGS 31 // x1-x31
 #endif
 
-#define STK_SERVICE_SLOTS 2U // (0) mepc, (1) mstatus
+#define STK_SERVICE_SLOTS 2  // (0) mepc, (1) mstatus (plain int: also pasted into asm strings)
+#define STK_RISCV_FREGS   32 // f0-f31
+#define STK_RISCV_STACK_ALIGN 16U // psABI stack alignment (bytes)
 
-#if (__riscv_32e == 1)
-    #define FOFFSET XSTR(68) // FP stack offset = (17 * 4)
-    #if (STK_RISCV_FPU == 0)
-        #define REGSIZE XSTR(((15U + STK_SERVICE_SLOTS) * 4U)) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus
-    #else
-        #if (STK_RISCV_FPU == 32)
-        #define REGSIZE XSTR((((15U + STK_SERVICE_SLOTS) * 4U) + (31U * 4U))) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus + 32 fp registers
-        #elif (STK_RISCV_FPU == 64)
-        #define REGSIZE XSTR((((15U + STK_SERVICE_SLOTS) * 4U) + (31U * 8U))) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus + 32 fp registers
-        #endif
+/*! Task frame layout (derived, do not hand-write per configuration):
+      integer part : (STK_RISCV_XREGS + STK_SERVICE_SLOTS) * REGBYTES  (= FOFFSET, also the frame size w/o FPU)
+      FP part      : STK_RISCV_FREGS * FREGBYTES (32 FP registers, 4 bytes for F, 8 bytes for D)
+    FREGBYTES is independent of REGBYTES (e.g. RV64 + F: 8-byte integer slots, 4-byte FP slots).
+*/
+#define FOFFSET "((" XSTR(STK_RISCV_XREGS) "+" XSTR(STK_SERVICE_SLOTS) ")*" REGBYTES ")"
+#if (STK_RISCV_FPU != 0)
+    #define STK_RISCV_FP_BYTES (STK_RISCV_FREGS * (STK_RISCV_FPU / 8))
+    #define REGSIZE "(" FOFFSET "+" XSTR(STK_RISCV_FREGS) "*" FREGBYTES ")"
+#else
+    #define STK_RISCV_FP_BYTES 0
+    #define REGSIZE FOFFSET
+#endif
+
+//! Size of the TaskFrame in bytes (see the static assert in InitStack).
+#define STK_RISCV_FRAME_SIZE (((STK_RISCV_XREGS + STK_SERVICE_SLOTS) * sizeof(Word)) + STK_RISCV_FP_BYTES)
+
+//! mstatus.UXL/SXL (RV64 only): WARL fields, preserved in the initial task frame.
+#if (__riscv_xlen == 64)
+    #ifndef MSTATUS_UXL
+        #define MSTATUS_UXL (3ULL << 32)
     #endif
-#elif (__riscv_xlen == 32)
-    #define FOFFSET XSTR(132) // FP stack offset = (33 * 4)
-    #if (STK_RISCV_FPU == 0)
-        #define REGSIZE XSTR(((31U + STK_SERVICE_SLOTS) * 4U)) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus
-    #else
-        #if (STK_RISCV_FPU == 32)
-        #define REGSIZE XSTR((((31U + STK_SERVICE_SLOTS) * 4U) + (31U * 4U))) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus + 32 fp registers
-        #elif (STK_RISCV_FPU == 64)
-        #define REGSIZE XSTR((((31U + STK_SERVICE_SLOTS) * 4U) + (31U * 8U))) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus + 32 fp registers
-        #endif
-    #endif
-#elif (__riscv_xlen == 64)
-    #define FOFFSET XSTR(264) // FP stack offset = (33 * 8)
-    #if (STK_RISCV_FPU == 0)
-        #define REGSIZE XSTR(((31U + STK_SERVICE_SLOTS) * 8U)) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus
-    #else
-        #if (STK_RISCV_FPU == 32)
-        #define REGSIZE XSTR((((31U + STK_SERVICE_SLOTS) * 8U) + (31U * 4U))) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus + 32 fp registers
-        #elif (STK_RISCV_FPU == 64)
-        #define REGSIZE XSTR((((31U + STK_SERVICE_SLOTS) * 8U) + (31U * 8U))) // STK_RISCV_REGISTER_COUNT + 2 for mepc, mstatus + 32 fp registers
-        #endif
+    #ifndef MSTATUS_SXL
+        #define MSTATUS_SXL (3ULL << 34)
     #endif
 #endif
 
@@ -385,7 +385,7 @@ struct TaskFrame
     Word X13;     //!< x13, a3 - STK_STACK_MEMORY_FILLER-initialised.
     Word X14;     //!< x14, a4 - STK_STACK_MEMORY_FILLER-initialised.
     Word X15;     //!< x15, a5 - STK_STACK_MEMORY_FILLER-initialised.
-#if (__riscv_32e != 1)
+#if !STK_RISCV_RVE
     Word X16;     //!< x16 - STK_STACK_MEMORY_FILLER-initialised.
     Word X17;     //!< x17 - STK_STACK_MEMORY_FILLER-initialised.
     Word X18;     //!< x18, s2 - STK_STACK_MEMORY_FILLER-initialised.
@@ -404,11 +404,10 @@ struct TaskFrame
     Word X31;     //!< x31, t6 - STK_STACK_MEMORY_FILLER-initialised.
 #endif
 #if (STK_RISCV_FPU != 0)
-    // FP register slots - at FOFFSET from frame base, immediately after integer slots.
-    // FREGBYTES may differ from REGBYTES (32-bit FP on a 64-bit integer machine).
-    // Declared as Word arrays for uniform struct sizing; the FP load/store
-    // instructions address them by byte offset and tolerate the type mismatch.
-    Word F[32];   //!< f0-f31, all STK_STACK_MEMORY_FILLER-initialised (round-to-nearest set via X3_FSR).
+    // FP register slots - at FOFFSET from frame base, immediately after the integer slots.
+    // FREGBYTES may differ from REGBYTES (32-bit FP on a 64-bit integer machine), therefore the
+    // area is a byte array sized from the FP register width (the FP load/store instructions address it by offset).
+    uint8_t F[STK_RISCV_FP_BYTES]; //!< f0-f31, all STK_STACK_MEMORY_FILLER-initialised (round-to-nearest set via X3_FSR).
 #endif
 
     //! Check if context is privileged (MSTATUS_MPP bit set).
@@ -616,7 +615,7 @@ __stk_forceinline void HW_ExitCriticalSection(Word ses)
 {
     __asm__ __volatile__("csrrs zero, mstatus, %0"
     : /* output: none */
-    : "r"(ses)
+    : "r"(ses & static_cast<Word>(MSTATUS_MIE)) /* restore MIE only: the saved value also carries FS/XS/MPP/UXL bits */
     : /* clobbers: none */);
 }
 
@@ -645,7 +644,7 @@ __stk_forceinline void HW_ScheduleContextSwitch(uint8_t hart)
     // RP2350: SET bit for the hart is at bit position [hart] of SIO RISCV_SOFTIRQ (see SIO_RISCV_SOFTIRQ_OFFSET)
     *(volatile uint32_t *)(STK_RISCV_SOFTIRQ_ADDR) = (1U << hart);
 #else
-    volatile uint32_t *msip = (volatile uint32_t *)(STK_RISCV_CLINT_BASE_ADDR);
+    volatile uint32_t *msip = hw::WordToPtr<volatile uint32_t>(STK_RISCV_CLINT_BASE_ADDR);
     msip[hart] = 1U; // set pending
 #endif
     __DSB();
@@ -761,6 +760,12 @@ __stk_forceinline void HW_EnableCycleCounter()
 */
 __stk_forceinline Cycles HW_GetCycleCounter()
 {
+#if (__riscv_xlen == 64)
+    // RV64: mcycle is 64-bit wide, mcycleh does not exist (illegal instruction)
+    Cycles cycles;
+    __asm__ __volatile__("csrr %0, mcycle" : "=r"(cycles));
+    return cycles;
+#else
     uint32_t high, low, check;
     do
     {
@@ -771,6 +776,7 @@ __stk_forceinline Cycles HW_GetCycleCounter()
     while (high != check);
 
     return (static_cast<Cycles>(high) << 32) | low;
+#endif
 }
 
 /*! \brief Get SP of the calling process.
@@ -1594,7 +1600,7 @@ struct Context final : public PlatformContext
         // init ISR's stack
         {
             StackMemoryWrapper<STK_RISCV_ISR_STACK_SIZE> stack_isr_mem(&m_stack_isr_mem);
-            m_stack_isr.SP          = InitStackMemory(&stack_isr_mem);
+            m_stack_isr.SP          = InitStackMemory(&stack_isr_mem) & ~static_cast<Word>(STK_RISCV_STACK_ALIGN - 1U);
             m_stack_isr.access_mode = ACCESS_PRIVILEGED;
         }
 
@@ -2011,7 +2017,7 @@ void PlatformRiscV::ProcessTick()
     SREG " x14, 15*" REGBYTES "(sp)  \n"\
     SREG " x15, 16*" REGBYTES "(sp)  \n"
 
-#if (__riscv_32e != 1)
+#if !STK_RISCV_RVE
 #define STK_ASM_SAVE_CONTEXT_RV32I_EXT\
     SREG " x16, 17*" REGBYTES "(sp)  \n"\
     SREG " x17, 18*" REGBYTES "(sp)  \n"\
@@ -2110,7 +2116,7 @@ void PlatformRiscV::ProcessTick()
     LREG " x14, 15*" REGBYTES "(sp)  \n"\
     LREG " x15, 16*" REGBYTES "(sp)  \n"
 
-#if (__riscv_32e != 1)
+#if !STK_RISCV_RVE
 #define STK_ASM_LOAD_CONTEXT_RV32I_EXT\
     LREG " x16, 17*" REGBYTES "(sp)  \n"\
     LREG " x17, 18*" REGBYTES "(sp)  \n"\
@@ -2894,7 +2900,7 @@ STK_RISCV_ISR void STK_SVC_HANDLER_BODY()
             }
 
             // switch to the next instruction of the caller space (PC) after the return
-            write_csr(mepc, read_csr(mepc) + sizeof(Word));
+            write_csr(mepc, read_csr(mepc) + 4U); // ecall is always a 4 byte instruction (sizeof(Word) is 8 on RV64)
         }
         else
         {
@@ -3046,7 +3052,7 @@ void Context::Start()
 #if STK_TICKLESS_IDLE
 Timeout Context::Suspend()
 {
-    const uint32_t resolution = static_cast<uint32_t>(ConvertTimeUsToClockCycles(HW_CoreClockFrequency(), m_tick_resolution));
+    const uint32_t resolution = static_cast<uint32_t>(ConvertTimeUsToClockCycles(HW_MtimeClockFrequency(), m_tick_resolution));
     if (resolution == 0U)
     {
         STK_ASSERT(false);
@@ -3063,7 +3069,7 @@ Timeout Context::Suspend()
 
     // get already elapsed CPU cycles since SysTick ISR invocation up to SysTick timer stop (see above)
     // to account for them for a new period value
-    const uint32_t elapsed = HW_GetMtime() - m_last_mtime;
+    const uint64_t elapsed = HW_GetMtime() - m_last_mtime; // mtime counts (64-bit: must not be truncated), same clock as m_tick_period
 
     // get already elapsed ticks since the OnTick and a call to Suspend(), we shall account for this
     // period and return only the remainder
@@ -3184,16 +3190,17 @@ void ConfigureTaskMpu(IPlatform::IEventOverrider *overrider, Stack *stack, IStac
 void PlatformRiscV::InitStack(EStackType stack_type, Stack *stack, IStackMemory *stack_memory, ITask *user_task)
 {
     // TaskFrame must map exactly onto the slot layout consumed by STK_ASM_SAVE_CONTEXT / STK_ASM_LOAD_CONTEXT - no padding allowed
-    STK_STATIC_ASSERT_DESC(sizeof(TaskFrame) == (STK_RISCV_REGISTER_COUNT + STK_SERVICE_SLOTS) * sizeof(Word),
-        "TaskFrame size must match REGSIZE: (REGISTER_COUNT + SERVICE_SLOTS) * REGBYTES");
+    STK_STATIC_ASSERT_DESC(sizeof(TaskFrame) == STK_RISCV_FRAME_SIZE,
+        "TaskFrame size must match REGSIZE: ((XREGS + SERVICE_SLOTS) * REGBYTES) + FP registers");
 
-    STK_ASSERT(stack_memory->GetStackSize() > (STK_RISCV_REGISTER_COUNT + STK_SERVICE_SLOTS));
+    STK_ASSERT((stack_memory->GetStackSize() * sizeof(Word)) > (STK_RISCV_FRAME_SIZE + STK_RISCV_STACK_ALIGN));
 
-    // initialize stack memory (fills all slots with STK_STACK_MEMORY_FILLER)
-    const Word stack_top = PlatformContext::InitStackMemory(stack_memory);
+    // initialize stack memory (fills all slots with STK_STACK_MEMORY_FILLER),
+    // align the top down to 16 bytes (psABI): the task starts with sp = stack_top
+    const Word stack_top = PlatformContext::InitStackMemory(stack_memory) & ~static_cast<Word>(STK_RISCV_STACK_ALIGN - 1U);
 
     // initialize Stack Pointer (SP): frame sits at the bottom of the register window
-    stack->SP = stack_top - ((STK_RISCV_REGISTER_COUNT + STK_SERVICE_SLOTS) * sizeof(Word));
+    stack->SP = stack_top - STK_RISCV_FRAME_SIZE;
 
     // place the task frame at SP directly at the base of the register window
     TaskFrame *const task_frame = hw::WordToPtr<TaskFrame>(stack->SP);
@@ -3230,6 +3237,11 @@ void PlatformRiscV::InitStack(EStackType stack_type, Stack *stack, IStackMemory 
     task_frame->MSTATUS = (is_priv ? MSTATUS_MPP : 0U) | MSTATUS_MPIE | (STK_RISCV_FPU != 0U ? (MSTATUS_FS | MSTATUS_XS) : 0U);
 #else
     task_frame->MSTATUS = MSTATUS_MPP | MSTATUS_MPIE | (STK_RISCV_FPU != 0U ? (MSTATUS_FS | MSTATUS_XS) : 0U);
+#endif
+
+#if (__riscv_xlen == 64)
+    // UXL/SXL are WARL: keep the values of the hart instead of writing 0 (reserved/illegal on harts where they are writable)
+    task_frame->MSTATUS |= (static_cast<Word>(read_csr(mstatus)) & static_cast<Word>(MSTATUS_UXL | MSTATUS_SXL));
 #endif
 
 #if (STK_RISCV_FPU != 0)

@@ -33,6 +33,20 @@
     #define STK_MEMORY_BLOCKPOOL_BITMAP (0)
 #endif
 
+/*! \def   STK_DEFINE_BLOCK_MEMORY_POOL
+    \brief Defines a static/local aligned storage array (`<pool_name>_storage`) and a
+           `stk::memory::BlockMemoryPool` instance (`<pool_name>`) for \p block_count blocks of
+           \p block_type with debug/pool name \p label.
+    \note  Evaluates \p block_count twice; pass a constant or side-effect-free expression, and
+           use a type alias if \p block_type contains commas.
+*/
+#define STK_DEFINE_BLOCK_MEMORY_POOL(pool_name, block_count, block_type, label)          \
+    alignas(STK_MEMORY_BLOCKPOOL_ALIGN_DEFAULT) uint8_t pool_name##_storage[             \
+        (block_count) * stk::memory::BlockMemoryPool::AlignBlockSize(sizeof(block_type))]; \
+    stk::memory::BlockMemoryPool pool_name(                                              \
+        (block_count), sizeof(block_type), pool_name##_storage,                          \
+        sizeof(pool_name##_storage), (label))
+
 /*! \file  stk_memory_blockpool.h
     \brief Implementation of fixed-size block memory pool: stk::memory::BlockMemoryPool.
 */

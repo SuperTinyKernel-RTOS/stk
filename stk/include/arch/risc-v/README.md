@@ -10,6 +10,7 @@ This document is the configuration and porting reference for the RISC-V architec
 
 - [Overview](#overview)
 - [Minimum Requirements](#minimum-requirements)
+- [Supported Toolchain Configurations](#supported-toolchain-configurations)
 - [Quick Start](#quick-start)
 - [Configuration Reference](#configuration-reference)
   - [Architecture Enable](#architecture-enable)
@@ -37,8 +38,8 @@ This document is the configuration and porting reference for the RISC-V architec
 
 The RISC-V port targets M-mode bare-metal environments. Context switching is driven by the CLINT Machine Timer Interrupt (MTI), with the Machine Exception handler used for scheduler startup via `ecall`. The port supports:
 
-- RV32I, RV32E, RV64I ISAs
-- Optional FPU (single and double precision)
+- RV32I, RV32E, RV64I and RV64E base ISAs
+- Optional FPU: single (F) and double (D) precision, including `fcsr` context save/restore
 - Single-core and SMP (multi-hart) configurations
 - Tickless idle with drift-free MTIME-based timer rearm
 - Two high-resolution clock backends: MTIME (1 µs) and `mcycle` (sub-µs)
@@ -47,9 +48,35 @@ The RISC-V port targets M-mode bare-metal environments. Context switching is dri
 
 ## Minimum Requirements
 
-- GCC or Clang with RISC-V M-mode support (`-march=rv32i` or higher)
+- GCC or Clang with RISC-V M-mode support (RV32 or RV64, see [Supported Toolchain Configurations](#supported-toolchain-configurations))
 - A CLINT-compatible timer providing `mtime` and `mtimecmp` registers
 - A vector table that routes MTI, MSI, and exception traps to STK's handlers
+
+---
+
+## Supported Toolchain Configurations
+
+The port is selected automatically from the compiler's predefined macros (`__riscv_xlen`, `__riscv_flen`, `__riscv_32e` / `__riscv_64e`, `__riscv_zifencei`), so no extra STK define is needed for RV32/RV64 or F/D.
+
+| Target | `-march` | `-mabi` |
+|--------|----------|---------|
+| RV32, no FPU | `rv32imac_zicsr_zifencei` | `ilp32` |
+| RV32 + F / D | `rv32imafc_zicsr_zifencei` / `rv32gc_zicsr_zifencei` | `ilp32f` / `ilp32d` |
+| RV64, no FPU | `rv64imac_zicsr_zifencei` | `lp64` |
+| RV64 + F / D | `rv64imafc_zicsr_zifencei` / `rv64gc_zicsr_zifencei` | `lp64f` / `lp64d` |
+
+Tested RV64 configuration: `-march=rv64gc_zicsr_zifencei -mabi=lp64d -mcmodel=medany` (RV64 with single and double precision floating point).
+
+- `-mabi` must match the FPU of the `-march` string: STK saves and restores FP registers according to `__riscv_flen` (4-byte slots for F, 8-byte slots for D).
+- `-mcmodel=medany` is **required for RV64** with the default `stk.ld` / `stk-mpu.ld` linker scripts: RAM is placed at `0x80000000`, which is outside the range reachable by `-mcmodel=medlow` on RV64 (addresses must lie within the lowest or highest 2 GB of the address space, and `0x80000000` sign-extends to `0xFFFFFFFF80000000`). The STK CMake files (`deps/target/risc-v`) add it automatically for RV64 builds (override with `-DSTK_RISCV_CMODEL=<medany|medlow|none>`), and the start-up code stops with `#error` if RV64 is built with `medlow`. If you do not use these CMake files, pass `-mcmodel=medany` yourself. `medlow` is possible only if all code and data are below `0x80000000` (move the origins with `--defsym=STK_RAM_ORIGIN=...`, `STK_ROM_ORIGIN=...` and define `STK_RISCV_ALLOW_MEDLOW`). On RV32 the code model option is not needed.
+- `Zicsr` is required for CSR access with recent binutils; `Zifencei` enables `fence.i`, otherwise a compiler barrier fallback is used.
+
+**RV64 specifics:**
+- `mtime` / `mtimecmp` are accessed with single 64-bit loads/stores, and `mcycle` is read directly (`mcycleh` does not exist on RV64).
+- Register slots in the task frame are 8 bytes (`Word` is 64-bit), so stack memory use grows accordingly.
+- Register addresses are `Word`-wide. If the CLINT is located above 4 GB, define the addresses with `ULL` literals, e.g. `#define STK_RISCV_CLINT_BASE_ADDR (0x2000000ULL)`.
+- `mstatus.UXL` / `mstatus.SXL` are preserved in the initial task frame.
+- With PMP, `pmpcfg` entries are packed 8 per CSR (`pmpcfg0` and `pmpcfg2`).
 
 ---
 
@@ -253,9 +280,11 @@ Default `STK_STACK_SIZE_MIN` values by ISA:
 
 | ISA | No FPU | With FPU |
 |-----|--------|----------|
-| RV32E (reduced 16-register) | 32 | `32 + (__riscv_flen * 2)` |
+| RV32E / RV64E (reduced 16-register) | 32 | `32 + (__riscv_flen * 2)` |
 | RV32I / RV64I (standard 32-register) | 256 | `512 + (__riscv_flen * 2)` |
 
+> `STK_STACK_SIZE_MIN` is counted in `Word` elements, which are 4 bytes on RV32 and 8 bytes on RV64. The private ISR stack (`STK_RISCV_ISR_STACK_SIZE`, 256 Words) is therefore 1 KB on RV32 and 2 KB on RV64.
+>
 > The higher minimum for RV32I/RV64I is necessary to prevent memory corruption on platforms like RP2350 due to the larger register file saved on each context switch.
 
 ---
@@ -485,4 +514,4 @@ On RP2350 with pico-sdk the correct names are `isr_riscv_machine_timer` and `isr
 
 **Stack overflow or memory corruption on first context switch**
 
-Check `STK_STACK_SIZE_MIN`. On RV32I/RV64I the minimum is 256 words due to the 32-register save frame. Smaller values will silently corrupt adjacent memory on the first context switch.
+Check `STK_STACK_SIZE_MIN`. On RV32I/RV64I the minimum is 256 `Word`s (1 KB on RV32, 2 KB on RV64) due to the 32-register save frame. Smaller values will silently corrupt adjacent memory on the first context switch.

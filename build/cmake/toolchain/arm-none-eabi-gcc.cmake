@@ -9,16 +9,17 @@
 
 # Identity
 set(CMAKE_CROSSCOMPILING   TRUE)
-set(CMAKE_SYSTEM_NAME      Linux)
+set(CMAKE_SYSTEM_NAME      Generic)
 set(CMAKE_SYSTEM_VERSION   0)
 set(CMAKE_SYSTEM_PROCESSOR arm)
 
 # Options
-option(ENABLE_LTO       "enable LTO"               OFF)
-option(ENABLE_HARD_FP   "enable Hard FP"           OFF)
-option(ENABLE_SMALL     "enable Small build (Os)"  OFF)
-option(TARGET_CORTEX_M0 "target Arm Cortex-M0 CPU" OFF)
-option(TARGET_CORTEX_M3 "target Arm Cortex-M3 CPU" OFF)
+option(ENABLE_LTO        "enable LTO"                OFF)
+option(ENABLE_HARD_FP    "enable Hard FP"            OFF)
+option(ENABLE_SMALL      "enable Small build (Os)"   OFF)
+option(TARGET_CORTEX_M0  "target Arm Cortex-M0 CPU"  OFF)
+option(TARGET_CORTEX_M3  "target Arm Cortex-M3 CPU"  OFF)
+option(TARGET_CORTEX_M33 "target Arm Cortex-M33 CPU" OFF)
 
 # CPU platform
 set(ARM TRUE)
@@ -61,11 +62,15 @@ set(TOOLCHAIN_TOOLCHAIN_INCLUDES       ${TOOLCHAIN_TOOLCHAIN_BASE}/include)
 # Set paths
 set(CMAKE_C_COMPILER                   ${TOOLCHAIN_PATH_BIN}/${TOOLCHAIN_COMPILER_ABI}-gcc${HOST_COMPILER_EXT})
 set(CMAKE_CXX_COMPILER                 ${TOOLCHAIN_PATH_BIN}/${TOOLCHAIN_COMPILER_ABI}-g++${HOST_COMPILER_EXT})
-set(CMAKE_ASM_COMPILER                 ${TOOLCHAIN_PATH_BIN}/${TOOLCHAIN_COMPILER_ABI}-as${HOST_COMPILER_EXT})
+set(CMAKE_ASM_COMPILER                 ${TOOLCHAIN_PATH_BIN}/${TOOLCHAIN_COMPILER_ABI}-gcc${HOST_COMPILER_EXT})
 set(CMAKE_SIZE                         ${TOOLCHAIN_PATH_BIN}/${TOOLCHAIN_COMPILER_ABI}-size${HOST_COMPILER_EXT})
 set(CMAKE_ROOT_PATH                    ${TOOLCHAIN_TOOLCHAIN_BASE})
 set(CMAKE_COMPILER_IS_GNUCC            TRUE)
 set(CMAKE_COMPILER_IS_GNUCXX           TRUE)
+
+# Need due to Generic system name
+set(CMAKE_ASM_COMPILE_OBJECT           "<CMAKE_ASM_COMPILER> <DEFINES> <INCLUDES> <FLAGS> -o <OBJECT>   -c <SOURCE>")
+set(CMAKE_INCLUDE_FLAG_ASM             "-I")
 
 # Set root paths
 set(CMAKE_SYSROOT                      ${CMAKE_ROOT_PATH})
@@ -133,6 +138,8 @@ if (TARGET_CORTEX_M0)
     set(TOOLCHAIN_CPU "-mcpu=cortex-m0")
 elseif (TARGET_CORTEX_M3)
     set(TOOLCHAIN_CPU "-mcpu=cortex-m3")
+elseif (TARGET_CORTEX_M33)
+    set(TOOLCHAIN_CPU "-mcpu=cortex-m33")
 else()
     set(TOOLCHAIN_CPU "-mcpu=cortex-m4")
     set(TARGET_CORTEX_M4 TRUE)
@@ -142,7 +149,11 @@ set(TOOLCHAIN_CPU_LINKER_FLAGS "${TOOLCHAIN_CPU_LINKER_FLAGS} ${TOOLCHAIN_CPU}")
 
 # FPU
 if (ENABLE_HARD_FP)
-    set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=fpv4-sp-d16")
+    if (TARGET_CORTEX_M33)
+        set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=fpv5-sp-d16")
+    else()
+        set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=fpv4-sp-d16")
+    endif()
 else()
     set(TOOLCHAIN_FPU "-mfloat-abi=soft")
 endif()

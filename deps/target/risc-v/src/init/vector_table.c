@@ -110,7 +110,7 @@ void riscv_mtvec_platform_irq15(void) STK_ISR_ALIAS("machine", "riscv_nop_machin
 void riscv_mtvec_table(void) STK_VECTOR_TABLE_ATTR(".text.mtvec_table");
 void riscv_mtvec_table(void)
 {
-    __asm__ volatile (
+    __asm__ __volatile__ (
         ".option push\n\t"
         ".option norvc\n\t"
         ".option norelax\n\t"
@@ -160,7 +160,7 @@ void riscv_mtvec_table(void)
 void riscv_stvec_table(void) STK_VECTOR_TABLE_ATTR(".text.stvec_table");
 void riscv_stvec_table(void)
 {
-    __asm__ volatile (
+    __asm__ __volatile__ (
         ".option push\n\t"
         ".option norvc\n\t"
         ".option norelax\n\t"
@@ -186,7 +186,7 @@ void riscv_stvec_table(void)
 void riscv_utvec_table(void) STK_VECTOR_TABLE_ATTR(".text.utvec_table");
 void riscv_utvec_table(void)
 {
-    __asm__ volatile (
+    __asm__ __volatile__ (
         ".option push\n\t"
         ".option norvc\n\t"
         ".option norelax\n\t"
