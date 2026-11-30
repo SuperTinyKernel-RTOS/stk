@@ -28,6 +28,9 @@
 // Define for Arm Cortex-M MCU family
 #cmakedefine _STK_ARCH_ARM_CORTEX_M
 
+// Define for Arm Cortex-R family
+#cmakedefine _STK_ARCH_ARM_CORTEX_R
+
 // Define for RISC-V architecture
 #cmakedefine _STK_ARCH_RISC_V
 
@@ -38,6 +41,14 @@
 // =============================================================================
 // ISR HANDLERS & INTERRUPT CONFIGURATION
 // =============================================================================
+
+#if defined(_STK_ARCH_ARM_CORTEX_R)
+    // Redefine if exception handler names differ from SVC_Handler / IRQ_Handler
+    #cmakedefine STK_SVC_HANDLER @STK_SVC_HANDLER@
+    #cmakedefine STK_IRQ_HANDLER @STK_IRQ_HANDLER@
+    // Implement Undefined Instruction, Prefetch Abort and Data Abort handlers (0 or 1)
+    #cmakedefine STK_USE_FAULT_HANDLERS @STK_USE_FAULT_HANDLERS@
+#endif
 
 #if defined(_STK_ARCH_ARM_CORTEX_M)
     // Redefine if SysTick handler name is different from SysTick_Handler

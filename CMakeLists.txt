@@ -86,6 +86,12 @@ set(STK_C_SEM_VALUE_TYPE              ""   CACHE STRING "C interface: semaphore 
 set(STK_C_EF_VALUE_TYPE               ""   CACHE STRING "C interface: event flags word type (uint8_t, uint16_t, uint32_t, uint64_t), empty = default (uint32_t)")
 
 # ==============================================================================
+# ARM Cortex-R
+# ==============================================================================
+
+set(STK_TARGET_ARM_CORTEX_R_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-cortex-r" CACHE STRING "Path to ARM Cortex-R branch path")
+
+# ==============================================================================
 # ==============================================================================
 
 # Python3 is required

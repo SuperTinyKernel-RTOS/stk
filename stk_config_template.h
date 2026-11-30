@@ -23,6 +23,7 @@
 // =============================================================================
 
 //#define _STK_ARCH_ARM_CORTEX_M       /* Target ARM Cortex-M MCU family */
+//#define _STK_ARCH_ARM_CORTEX_R       /* Target ARM Cortex-R (R52, R5) */
 //#define _STK_ARCH_RISC_V             /* Target RISC-V architecture */
 //#define _STK_ARCH_X86_WIN32          /* Target x86/Windows simulation & testing */
 

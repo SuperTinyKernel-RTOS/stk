@@ -30,7 +30,7 @@ namespace time {
 
 /*! \def   STK_TIMER_HANDLER_STACK_SIZE
     \brief Stack size of each timer handler task in elements of \c Word, increase if your OnExpired() callbacks need more (default: 256).
-    \note  The tick task has its own stack (256, at least STK_STACK_SIZE_MIN), both can be supplied via TimerHost::Config.
+    \note  The tick task has its own stack (256, or 384 on Cortex-R with FPU, at least STK_STACK_SIZE_MIN), both can be supplied via TimerHost::Config.
 */
 #ifndef STK_TIMER_HANDLER_STACK_SIZE
     #define STK_TIMER_HANDLER_STACK_SIZE 256U
@@ -502,7 +502,12 @@ public:
         TASK_COUNT = (1U + STK_TIMER_THREADS_COUNT),
 
         //!  stack memory size of the tick task (elements of Word)
+    #if defined(_STK_ARCH_ARM_CORTEX_R) && defined(__ARM_FP)
+        // the task context saved on the stack takes up to 82 elements on Cortex-R with FPU
+        TASK_TICK_MEMORY_SIZE = Max<size_t>(384U, STK_STACK_SIZE_MIN),
+    #else
         TASK_TICK_MEMORY_SIZE = Max<size_t>(256U, STK_STACK_SIZE_MIN),
+    #endif
 
         //!  stack memory size of each timer handler task (elements of Word)
         TASK_HANDLER_STACK_SIZE = Max<size_t>(STK_TIMER_HANDLER_STACK_SIZE, STK_STACK_SIZE_MIN)
