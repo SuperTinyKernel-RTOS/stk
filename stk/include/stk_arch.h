@@ -53,6 +53,12 @@
     #define _STK_ARCH_DEFINED
 #endif
 
+// A back-end which implements GetTls/SetTls as inline functions defines STK_INLINE_TLS as 1. Defaulted to 0
+// so that the #if tests of this macro are well-defined (MISRA C++ Rule 16-0-7).
+#ifndef STK_INLINE_TLS
+    #define STK_INLINE_TLS (0U)
+#endif
+
 #ifndef STK_PANIC_HANDLER
     /*! \brief Default panic handler: disable interrupts, record the id,
                and spin in a tight loop - a defined, detectable safe state.
@@ -289,29 +295,29 @@ void SetTls(Word tp);
 
 #if STK_TLS
 /*! \brief     Type-safe wrapper around GetTls() that casts the raw TP value to a typed pointer.
-    \tparam    _TyTls: The type pointed to by the TLS register (typically the per-task kernel context struct).
+    \tparam    TTls: The type pointed to by the TLS register (typically the per-task kernel context struct).
     \return    Pointer to the current task's TLS object, or \c nullptr if TLS has not been set.
-    \note      Equivalent to \c reinterpret_cast<_TyTls*>(GetTls()). Prefer this over calling
+    \note      Equivalent to \c reinterpret_cast<TTls*>(GetTls()). Prefer this over calling
                GetTls() directly to avoid scattered reinterpret_casts throughout the codebase.
     \warning   For ARM Cortex-M arch you must compile all translation units with -ffixed-r9 compiler flag,
                see extended description in stk_arch_arm-cortex-m.h for GetTls/SetTls.
 */
-template <class _TyTls>
-__stk_forceinline _TyTls *GetTlsPtr()
+template <class TTls>
+__stk_forceinline TTls *GetTlsPtr()
 {
-    return hw::WordToPtr<_TyTls>(GetTls());
+    return hw::WordToPtr<TTls>(GetTls());
 }
 
 /*! \brief     Type-safe wrapper around SetTls() that stores a typed pointer as the raw TP value.
-    \tparam    _TyTls: The type pointed to by the TLS register (typically the per-task kernel context struct).
+    \tparam    TTls: The type pointed to by the TLS register (typically the per-task kernel context struct).
     \param[in] tp: Pointer to the new task's TLS object.
     \note      Equivalent to \c SetTls(reinterpret_cast<Word>(tp)). Called by the scheduler
                during context switches to install the incoming task's TLS pointer.
     \warning   For ARM Cortex-M arch you must compile all translation units with -ffixed-r9 compiler flag,
                see extended description in stk_arch_arm-cortex-m.h for GetTls/SetTls.
 */
-template <class _TyTls>
-__stk_forceinline void SetTlsPtr(const _TyTls *tp)
+template <class TTls>
+__stk_forceinline void SetTlsPtr(const TTls *tp)
 {
     SetTls(hw::PtrToWord(tp));
 }
@@ -790,12 +796,10 @@ TId GetTidFromUserTask(const ITask *task);
 */
 __stk_forceinline ITask *GetUserTaskFromTid(TId task_id) noexcept { return hw::WordToPtr<ITask>(task_id); }
 
-//! Implementation of STK_MEMCPY.
+//! Implementation of MemCpy.
 #ifndef _STK_CUSTOM_MEMCPY
-inline void STK_MEMCPY(void *const dest, const void *const src, size_t size)
+inline void MemCpy(void *const dest, const void *const src, size_t size)
 {
-    using namespace stk;
-
     if ((dest != nullptr) && (src != nullptr) && (size != 0U))
     {
         const Word dest_addr = hw::PtrToWord(dest);
@@ -825,12 +829,10 @@ inline void STK_MEMCPY(void *const dest, const void *const src, size_t size)
 }
 #endif // _STK_CUSTOM_MEMCPY
 
-//! Implementation of STK_MEMSET.
+//! Implementation of MemSet.
 #ifndef _STK_CUSTOM_MEMSET
-inline void STK_MEMSET(void *const dest, uint8_t value, size_t size)
+inline void MemSet(void *const dest, uint8_t value, size_t size)
 {
-    using namespace stk;
-
     if ((dest != nullptr) && (size != 0U))
     {
         const Word dest_addr = hw::PtrToWord(dest);

@@ -13,6 +13,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+#include <type_traits>
+#if defined(_MSC_VER)
+    #include <intrin.h>
+#endif
+#if !defined(_STK_ASSERT_REDIRECT) && (defined(DEBUG) || defined(_DEBUG))
+    #include <cassert>
+#endif
 #ifdef __ICCARM__
     #include <intrinsics.h>
     #if (__IAR_SYSTEMS_ICC__ < 8)
@@ -29,6 +36,14 @@
 
 #include "stk_config.h"
 #include "stk_version.h"
+
+/*! \def   STK_SEGGER_SYSVIEW
+    \brief Enables the SEGGER SystemView trace back-end when set to 1 in stk_config.h. Default: 0 (disabled).
+    \note  Defaulted here so that every \c #if test of this macro is well-defined (MISRA C++ Rule 16-0-7).
+*/
+#ifndef STK_SEGGER_SYSVIEW
+    #define STK_SEGGER_SYSVIEW (0U)
+#endif
 
 /*! \def   STK_TICKLESS_IDLE
     \brief Enables tickless (dynamic-tick) low-power operation during idle periods.
@@ -450,7 +465,6 @@
 #elif defined(__ICCARM__)
     static __stk_forceinline void __stk_relax_cpu() { __asm__ __volatile__("YIELD"); }
 #elif defined(_MSC_VER)
-    #include <intrin.h>
     #if defined(_M_IX86) || defined(_M_X64)
         static __stk_forceinline void __stk_relax_cpu() { _mm_pause(); }
     #elif defined(_M_ARM) || defined(_M_ARM64)
@@ -505,8 +519,6 @@
     #define __stk_constexpr_cpp17
 #endif
 
-#include <cstdint>
-
     /*! \def   STK_ASSERT
         \brief Runtime assertion. Halts execution if the expression \a e evaluates to false.
         \note  Behaviour depends on build configuration:
@@ -526,19 +538,21 @@
 #if defined(_STK_ASSERT_REDIRECT) || defined(DEBUG) || defined(_DEBUG)
     extern "C" void STK_ASSERT_HANDLER(const char *expr, const char *file, int32_t line);
     namespace stk { namespace detail {
-        inline bool assert_cond(bool cond) noexcept { return cond; } // accept only boolean expressions
-        template <typename T> bool assert_cond(T) = delete; // fail on non-bool expressions
+        // accept only boolean expressions (a single template: no overload set mixing templates and non-templates)
+        template <typename T> constexpr bool assert_cond(T cond) noexcept
+        {
+            static_assert(std::is_same<T, bool>::value, "STK_ASSERT: expression must be of type bool");
+            return cond;
+        }
     } }
 #endif
 #ifdef _STK_ASSERT_REDIRECT
-    extern "C" void STK_ASSERT_HANDLER(const char *expr, const char *file, int32_t line);
     #define STK_ASSERT(e) \
         (::stk::detail::assert_cond(e) \
             ? static_cast<void>(0) \
             : STK_ASSERT_HANDLER(#e, __FILE__, static_cast<int32_t>(__LINE__)))
 #else
     #if defined(DEBUG) || defined(_DEBUG)
-        #include <cassert>
         #define STK_ASSERT(e) assert(::stk::detail::assert_cond(e))
     #else
         #define STK_ASSERT(e) static_cast<void>(0)
@@ -557,7 +571,7 @@
 /*! \def   STK_STATIC_ASSERT_DESC
     \brief Compile-time assertion with a custom error description. Produces a compilation error if \a X is false.
 */
-#define STK_STATIC_ASSERT_DESC(X, DESC) STK_STATIC_ASSERT_DESC_N(_, X, DESC)
+#define STK_STATIC_ASSERT_DESC(X, DESC) STK_STATIC_ASSERT_DESC_N(N, X, DESC)
 
 /*! \def   STK_STATIC_ASSERT_N
     \brief Compile-time assertion with a name tag (documentation only, see STK_STATIC_ASSERT_DESC_N).
@@ -569,7 +583,7 @@
 /*! \def   STK_STATIC_ASSERT
     \brief Compile-time assertion. Produces a compilation error if \a X is false.
 */
-#define STK_STATIC_ASSERT(X) STK_STATIC_ASSERT_DESC_N(_, (X), #X)
+#define STK_STATIC_ASSERT(X) STK_STATIC_ASSERT_DESC_N(N, (X), #X)
 
 /*! \def   STK_STACK_MEMORY_FILLER
     \brief Sentinel value written to the entire stack region at initialization (stack watermark pattern).
@@ -679,29 +693,6 @@
     #define STK_SLEEP_TRAP_STACK_SIZE (STK_STACK_SIZE_MIN)
 #endif
 
-/*! \struct STK_ALLOCATE_COUNT
-    \brief  Selects a static array element count at compile time based on a mode flag.
-    \note   On GCC/Clang: evaluates to ONTRUE if (MODE & FLAG) is non-zero, otherwise ONFALSE.
-            On MSVC/IAR: always evaluates to the maximum of ONTRUE and ONFALSE because these
-            compilers do not support zero-sized arrays.
-
-    \tparam MODE    Bitmask of active kernel modes (e.g., EKernelMode flags).
-    \tparam FLAG    The specific mode bit to test.
-    \tparam ONTRUE  Array count to use when FLAG is active.
-    \tparam ONFALSE Array count to use when FLAG is inactive (may be 0 on GCC/Clang).
-*/
-template <size_t MODE, size_t FLAG, size_t ONTRUE, size_t ONFALSE>
-struct STK_ALLOCATE_COUNT
-{
-#if defined(_MSC_VER) || defined(__ICCARM__)
-    // MSVC and IAR builds may over-allocate when the flag is not set to avoid compile errors.
-    static constexpr size_t Value = ((ONTRUE > ONFALSE) ? ONTRUE : ONFALSE);
-#else
-    // GCC and Clang support zero-sized array extensions natively.
-    static constexpr size_t Value = (((MODE & FLAG) != 0U) ? ONTRUE : ONFALSE);
-#endif
-};
-
 /*! \def   STK_ENDIAN_IDX_HI
     \brief Array index of the high 32-bit word when a 64-bit value is viewed as \c uint32_t[2].
     \note  Big-endian: 0 (high word first). Little-endian: 1 (high word second).
@@ -759,7 +750,7 @@ struct STK_ALLOCATE_COUNT
     \param[in] ARRAY: Array (not a pointer to it).
     \warning   Must be applied to an array whose size is known at the point of use, not to a pointer or a decayed parameter.
 */
-#define STK_STATIC_ARRAY_SIZE(ARRAY) static_cast<size_t>(sizeof(ARRAY) / sizeof(ARRAY[0]))
+#define STK_STATIC_ARRAY_SIZE(ARRAY) static_cast<size_t>(sizeof(ARRAY) / sizeof((ARRAY)[0]))
 
 // ----------------------------------------------------------------------------
 namespace stk {
@@ -792,6 +783,7 @@ constexpr __stk_forceinline T Align(T v, T align) noexcept
 template <typename T>
 constexpr __stk_forceinline bool IsPow2(T v) noexcept
 {
+    static_assert(std::is_unsigned<T>::value, "IsPow2: bitwise operations require an unsigned type");
     return (v > static_cast<T>(0)) && ((v & (v - static_cast<T>(1U))) == static_cast<T>(0));
 }
 
@@ -801,6 +793,7 @@ constexpr __stk_forceinline bool IsPow2(T v) noexcept
 template <typename T>
 constexpr __stk_forceinline T AlignPow2(T v, T align) noexcept
 {
+    static_assert(std::is_unsigned<T>::value, "AlignPow2: bitwise operations require an unsigned type");
     return (v + align - static_cast<T>(1U)) & ~(align - static_cast<T>(1U));
 }
 
@@ -833,18 +826,41 @@ __stk_forceinline uint32_t CountLeadingZeros(const uint32_t value) noexcept
     return ret_val;
 }
 
+/*! \struct ArraySize
+    \brief  Selects a static array element count at compile time based on a mode flag.
+    \note   On GCC/Clang: evaluates to ONTRUE if (MODE & FLAG) is non-zero, otherwise ONFALSE.
+            On MSVC/IAR: always evaluates to the maximum of ONTRUE and ONFALSE because these
+            compilers do not support zero-sized arrays.
+
+    \tparam MODE    Bitmask of active kernel modes (e.g., EKernelMode flags).
+    \tparam FLAG    The specific mode bit to test.
+    \tparam ONTRUE  Array count to use when FLAG is active.
+    \tparam ONFALSE Array count to use when FLAG is inactive (may be 0 on GCC/Clang).
+*/
+template <size_t MODE, size_t FLAG, size_t ONTRUE, size_t ONFALSE>
+struct ArraySize
+{
+#if defined(_MSC_VER) || defined(__ICCARM__)
+    // MSVC and IAR builds may over-allocate when the flag is not set to avoid compile errors.
+    static constexpr size_t Value = ((ONTRUE > ONFALSE) ? ONTRUE : ONFALSE);
+#else
+    // GCC and Clang support zero-sized array extensions natively.
+    static constexpr size_t Value = (((MODE & FLAG) != 0U) ? ONTRUE : ONFALSE);
+#endif
+};
+
 /*! \brief     A wrapper for a built-in memcpy, redefine to your own if required.
     \note      Can be overridden by defining _STK_CUSTOM_MEMCPY in system configuration.
 */
 #ifndef _STK_CUSTOM_MEMCPY
-static void STK_MEMCPY(void *const dest, const void *const src, size_t size);
+inline void MemCpy(void *const dest, const void *const src, size_t size);
 #endif
 
 /*! \brief     A wrapper for a built-in memset, redefine to your own if required.
     \note      Can be overridden by defining _STK_CUSTOM_MEMSET in system configuration.
 */
 #ifndef _STK_CUSTOM_MEMSET
-static void STK_MEMSET(void *const dest, uint8_t value, size_t size);
+inline void MemSet(void *const dest, uint8_t value, size_t size);
 #endif
 
 /*! \namespace stk::detail

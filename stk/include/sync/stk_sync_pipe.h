@@ -518,7 +518,7 @@ inline EWaitResult Pipe::WriteEx(const void *data, Timeout timeout_ticks)
 
     if (result == WAIT_RESULT_SIGNAL)
     {
-        STK_MEMCPY(Slot(m_head), data, m_element_size);
+        MemCpy(Slot(m_head), data, m_element_size);
         m_head = Next(m_head);
         m_count++;
 
@@ -585,12 +585,12 @@ inline EWaitResult Pipe::WriteBulkEx(const void *src, size_t count, size_t &writ
 
             if (to_write <= first_part)
             {
-                STK_MEMCPY(Slot(m_head), src_bytes + (written * m_element_size), to_write * m_element_size);
+                MemCpy(Slot(m_head), src_bytes + (written * m_element_size), to_write * m_element_size);
             }
             else
             {
-                STK_MEMCPY(Slot(m_head), src_bytes + (written                * m_element_size), first_part              * m_element_size);
-                STK_MEMCPY(Slot(0U),     src_bytes + ((written + first_part) * m_element_size), (to_write - first_part) * m_element_size);
+                MemCpy(Slot(m_head), src_bytes + (written                * m_element_size), first_part              * m_element_size);
+                MemCpy(Slot(0U),     src_bytes + ((written + first_part) * m_element_size), (to_write - first_part) * m_element_size);
             }
 
             written += to_write;
@@ -645,7 +645,7 @@ inline EWaitResult Pipe::ReadEx(void *data, Timeout timeout_ticks)
 
     if (result == WAIT_RESULT_SIGNAL)
     {
-        STK_MEMCPY(data, Slot(m_tail), m_element_size);
+        MemCpy(data, Slot(m_tail), m_element_size);
         m_tail = Next(m_tail);
         m_count--;
 
@@ -667,12 +667,12 @@ inline size_t Pipe::DrainLocked(uint8_t *const dst_bytes, const size_t count)
 
     if (to_read <= first_part)
     {
-        STK_MEMCPY(dst_bytes, Slot(m_tail), to_read * m_element_size);
+        MemCpy(dst_bytes, Slot(m_tail), to_read * m_element_size);
     }
     else
     {
-        STK_MEMCPY(dst_bytes,                                 Slot(m_tail), first_part             * m_element_size);
-        STK_MEMCPY(dst_bytes + (first_part * m_element_size), Slot(0U),     (to_read - first_part) * m_element_size);
+        MemCpy(dst_bytes,                                 Slot(m_tail), first_part             * m_element_size);
+        MemCpy(dst_bytes + (first_part * m_element_size), Slot(0U),     (to_read - first_part) * m_element_size);
     }
 
     m_tail   = (m_tail + to_read) % m_capacity;
@@ -1038,12 +1038,12 @@ public:
 
                     if (to_write <= first_part)
                     {
-                        STK_MEMCPY(&m_buffer[m_head], &src[written], to_write * sizeof(T));
+                        MemCpy(&m_buffer[m_head], &src[written], to_write * sizeof(T));
                     }
                     else
                     {
-                        STK_MEMCPY(&m_buffer[m_head], &src[written],              first_part              * sizeof(T));
-                        STK_MEMCPY(&m_buffer[0U],     &src[written + first_part], (to_write - first_part) * sizeof(T));
+                        MemCpy(&m_buffer[m_head], &src[written],              first_part              * sizeof(T));
+                        MemCpy(&m_buffer[0U],     &src[written + first_part], (to_write - first_part) * sizeof(T));
                     }
 
                     written += to_write;
@@ -1263,12 +1263,12 @@ public:
 
                     if (to_read <= first_part)
                     {
-                        STK_MEMCPY(&dst[read_count], &m_buffer[m_tail], to_read * sizeof(T));
+                        MemCpy(&dst[read_count], &m_buffer[m_tail], to_read * sizeof(T));
                     }
                     else
                     {
-                        STK_MEMCPY(&dst[read_count],              &m_buffer[m_tail], first_part              * sizeof(T));
-                        STK_MEMCPY(&dst[read_count + first_part], &m_buffer[0U],     (to_read - first_part)  * sizeof(T));
+                        MemCpy(&dst[read_count],              &m_buffer[m_tail], first_part              * sizeof(T));
+                        MemCpy(&dst[read_count + first_part], &m_buffer[0U],     (to_read - first_part)  * sizeof(T));
                     }
 
                     read_count += to_read;

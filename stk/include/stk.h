@@ -113,6 +113,17 @@ protected:
     */
     typedef StackMemoryWrapper<STACK_SIZE_MIN> ExitTrapStackMemory;
 
+    /*! \brief     Test whether a kernel mode bitmask contains the given EKernelMode flag.
+        \param[in] mode: Bitmask of EKernelMode flags (e.g. the \c TMode template parameter of the Kernel).
+        \param[in] flag: Flag to test.
+        \return    \c true if \a flag is set in \a mode.
+        \note      Single place where the EKernelMode enumerators are used as bit masks.
+    */
+    static constexpr bool HasMode(uint8_t mode, EKernelMode flag) noexcept
+    {
+        return ((static_cast<uint32_t>(mode) & static_cast<uint32_t>(flag)) != 0U);
+    }
+
     /*! \class KernelTask
         \brief Internal per-slot kernel descriptor that wraps a user ITask instance.
 
@@ -566,20 +577,28 @@ protected:
             {
                 STK_ASSERT(!IsWaiting());
 
+                EWaitResult result;
+
                 switch (GetState())
                 {
                 case STATE_TIMEOUT:
-                    return WAIT_RESULT_TIMEOUT;
+                    result = WAIT_RESULT_TIMEOUT;
+                    break;
                 case STATE_CANCELLED:
-                    return WAIT_RESULT_CANCELED;
+                    result = WAIT_RESULT_CANCELED;
+                    break;
                 case STATE_DELETED:
-                    return WAIT_RESULT_DELETED;
-                default: {
+                    result = WAIT_RESULT_DELETED;
+                    break;
+                default:
                     STK_ASSERT(m_state != STATE_NONE);
                     STK_ASSERT(m_state != STATE_WAIT);
                     STK_ASSERT(m_state == STATE_SIGNALED);
-                    return WAIT_RESULT_SIGNAL; }
+                    result = WAIT_RESULT_SIGNAL;
+                    break;
                 }
+
+                return result;
             }
 
             /*! \brief  Clear state.
@@ -1059,11 +1078,11 @@ protected:
         Stack             m_stack;      //!< Stack descriptor (SP register value + access mode + optional tid).
         volatile uint32_t m_state;      //!< Bitmask of EStateFlags. Written by task thread, read/cleared by kernel tick.
         volatile Timeout  m_time_sleep; //!< Sleep countdown: negative while sleeping (absolute value = ticks remaining), zero when awake.
-        HrtInfo           m_hrt        [STK_ALLOCATE_COUNT<TMode, KERNEL_HRT, 1U, 0U>::Value];         //!< HRT metadata. Zero-size (no memory) in non-HRT mode.
-        Weight            m_rt_weight  [STK_ALLOCATE_COUNT<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time weight for weighted-round-robin scheduling. Zero-size for unweighted strategies.
-        Weight            m_base_weight[STK_ALLOCATE_COUNT<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time override of ITask::GetWeight() (NO_WEIGHT = not overridden). Zero-size for unweighted strategies.
-        WaitObject        m_wait_obj   [STK_ALLOCATE_COUNT<TMode, KERNEL_SYNC, 1U, 0U>::Value];        //!< Embedded wait object for synchronization. Zero-size (no memory) if KERNEL_SYNC is not set.
-        TsInfo            m_ts         [STK_ALLOCATE_COUNT<TMode, KERNEL_TIMESLICE, 1U, 0U>::Value];   //!< Time-slice metadata. Zero-size (no memory) if KERNEL_TIMESLICE is not set.
+        HrtInfo           m_hrt        [ArraySize<TMode, KERNEL_HRT, 1U, 0U>::Value];         //!< HRT metadata. Zero-size (no memory) in non-HRT mode.
+        Weight            m_rt_weight  [ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time weight for weighted-round-robin scheduling. Zero-size for unweighted strategies.
+        Weight            m_base_weight[ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time override of ITask::GetWeight() (NO_WEIGHT = not overridden). Zero-size for unweighted strategies.
+        WaitObject        m_wait_obj   [ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value];        //!< Embedded wait object for synchronization. Zero-size (no memory) if KERNEL_SYNC is not set.
+        TsInfo            m_ts         [ArraySize<TMode, KERNEL_TIMESLICE, 1U, 0U>::Value];   //!< Time-slice metadata. Zero-size (no memory) if KERNEL_TIMESLICE is not set.
     };
 
     /*! \class KernelService
@@ -1592,7 +1611,7 @@ public:
     #endif
 
     #if !STK_TICKLESS_IDLE
-        STK_STATIC_ASSERT_DESC(((TMode & KERNEL_TICKLESS) == 0U),
+        STK_STATIC_ASSERT_DESC((!HasMode(TMode, KERNEL_TICKLESS)),
             "STK_TICKLESS_IDLE must be defined to 1 for KERNEL_TICKLESS");
     #endif
     }
@@ -3584,13 +3603,13 @@ protected:
 #endif
 
     // Kernel modes:
-    static constexpr bool IsStaticMode()    { return ((TMode & KERNEL_STATIC) != 0U); }
-    static constexpr bool IsDynamicMode()   { return ((TMode & KERNEL_DYNAMIC) != 0U); }
-    static constexpr bool IsHrtMode()       { return ((TMode & KERNEL_HRT) != 0U); }
-    static constexpr bool IsSyncMode()      { return ((TMode & KERNEL_SYNC) != 0U); }
-    static constexpr bool IsTicklessMode()  { return ((TMode & KERNEL_TICKLESS) != 0U); }
-    static constexpr bool IsTimesliceMode() { return ((TMode & KERNEL_TIMESLICE) != 0U); }
-    static constexpr bool IsTelemetryMode() { return ((TMode & KERNEL_TELEMETRY) != 0U); }
+    static constexpr bool IsStaticMode()    { return HasMode(TMode, KERNEL_STATIC); }
+    static constexpr bool IsDynamicMode()   { return HasMode(TMode, KERNEL_DYNAMIC); }
+    static constexpr bool IsHrtMode()       { return HasMode(TMode, KERNEL_HRT); }
+    static constexpr bool IsSyncMode()      { return HasMode(TMode, KERNEL_SYNC); }
+    static constexpr bool IsTicklessMode()  { return HasMode(TMode, KERNEL_TICKLESS); }
+    static constexpr bool IsTimesliceMode() { return HasMode(TMode, KERNEL_TIMESLICE); }
+    static constexpr bool IsTelemetryMode() { return HasMode(TMode, KERNEL_TELEMETRY); }
 
     // If hit here: Kernel<N> expects at least 1 task, e.g. N > 0
     STK_STATIC_ASSERT_N(TASKS_MAX, TASKS_MAX != 0U);
@@ -3600,26 +3619,26 @@ protected:
 
     // If hit here: KERNEL_STATIC and KERNEL_DYNAMIC can not be mixed, either one of these is possible.
     STK_STATIC_ASSERT_N(KERNEL_MODE_MIX_NOT_ALLOWED,
-        (((TMode & KERNEL_STATIC) & (TMode & KERNEL_DYNAMIC)) == 0U));
+        (!(HasMode(TMode, KERNEL_STATIC) && HasMode(TMode, KERNEL_DYNAMIC))));
 
     // If hit here: KERNEL_HRT must accompany KERNEL_STATIC or KERNEL_DYNAMIC.
-    STK_STATIC_ASSERT_N(KERNEL_MODE_HRT_ALONE, (((TMode & KERNEL_HRT) == 0U) ||
-        ((((TMode & KERNEL_HRT) != 0U)) && (((TMode & KERNEL_STATIC) != 0U) || ((TMode & KERNEL_DYNAMIC) != 0U)))));
+    STK_STATIC_ASSERT_N(KERNEL_MODE_HRT_ALONE, (!HasMode(TMode, KERNEL_HRT) ||
+        HasMode(TMode, KERNEL_STATIC) || HasMode(TMode, KERNEL_DYNAMIC)));
 
     // If hit here: KERNEL_TICKLESS is incompatible with KERNEL_HRT. Tickless suppresses the timer,
     // which destroys the precise periodicity HRT depends on.
     STK_STATIC_ASSERT_N(TICKLESS_HRT_CONFLICT,
-        (((TMode & KERNEL_TICKLESS) == 0U) || ((TMode & KERNEL_HRT) == 0U)));
+        (!HasMode(TMode, KERNEL_TICKLESS) || !HasMode(TMode, KERNEL_HRT)));
 
     // If hit here: KERNEL_TIMESLICE is incompatible with KERNEL_HRT, HRT tasks are scheduled by
     // periodicity and Yield() signals job completion.
     STK_STATIC_ASSERT_N(TIMESLICE_HRT_CONFLICT,
-        (((TMode & KERNEL_TIMESLICE) == 0U) || ((TMode & KERNEL_HRT) == 0U)));
+        (!HasMode(TMode, KERNEL_TIMESLICE) || !HasMode(TMode, KERNEL_HRT)));
 
     // If hit here: KERNEL_TIMESLICE requires a strategy with a sticky GetNext() and OnTaskTimeSlice()
     // (TIMESLICE_API == 1), e.g. SwitchStrategyPT32_TS.
     STK_STATIC_ASSERT_N(TIMESLICE_STRATEGY_UNSUPPORTED,
-        (((TMode & KERNEL_TIMESLICE) == 0U) || (TStrategy::TIMESLICE_API != 0)));
+        (!HasMode(TMode, KERNEL_TIMESLICE) || (TStrategy::TIMESLICE_API != 0)));
 
     // If hit here: Strategy which supports Priority Inheritance API must also support Weight API.
     STK_STATIC_ASSERT_N(KERNEL_MODE_MUST_BE_SET, (TStrategy::PRIORITY_INHERITANCE_API && TStrategy::WEIGHT_API) ||
@@ -3674,10 +3693,10 @@ protected:
     KernelTask      *m_task_now;        //!< Currently executing task, or \c nullptr before Start() or after all tasks exit.
     TaskStorageType  m_task_storage;    //!< Static pool of TSize KernelTask slots (free slots have m_user == nullptr).
     SleepTrapStack   m_sleep_trap[1];   //!< Sleep trap (always present): executed when all tasks are sleeping.
-    ExitTrapStack    m_exit_trap[STK_ALLOCATE_COUNT<TMode, KERNEL_DYNAMIC, 1U, 0U>::Value]; //!< Exit trap: zero-size in KERNEL_STATIC mode; one entry in KERNEL_DYNAMIC mode.
+    ExitTrapStack    m_exit_trap[ArraySize<TMode, KERNEL_DYNAMIC, 1U, 0U>::Value]; //!< Exit trap: zero-size in KERNEL_STATIC mode; one entry in KERNEL_DYNAMIC mode.
     EFsmState        m_fsm_state;       //!< Current FSM state. Drives context-switch decision on every tick.
     volatile EKernelState m_kstate;     //!< Current kernel state.
-    SyncObjectList   m_sync_list[STK_ALLOCATE_COUNT<TMode, KERNEL_SYNC, 1U, 0U>::Value]; //!< List of active sync objects. Zero-size (no memory) if KERNEL_SYNC is not set.
+    SyncObjectList   m_sync_list[ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value]; //!< List of active sync objects. Zero-size (no memory) if KERNEL_SYNC is not set.
 
     const EFsmState  m_fsm[FSM_STATE_MAX][FSM_EVENT_MAX] = {
     //    FSM_EVENT_SWITCH     FSM_EVENT_SLEEP     FSM_EVENT_WAKE    FSM_EVENT_EXIT

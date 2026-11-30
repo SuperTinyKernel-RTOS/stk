@@ -575,7 +575,7 @@ inline EWaitResult MessageQueue::PutEx(const void *msg_ptr, Timeout timeout_tick
 
     if (result == WAIT_RESULT_SIGNAL)
     {
-        STK_MEMCPY(Slot(m_head), msg_ptr, m_msg_size);
+        MemCpy(Slot(m_head), msg_ptr, m_msg_size);
         m_head = Next(m_head);
         m_count++;
 
@@ -604,7 +604,7 @@ inline EWaitResult MessageQueue::PutFrontEx(const void *msg_ptr, Timeout timeout
         // then write the message there; this makes the new message the head of
         // the logical sequence without touching m_head at all
         m_tail = Prev(m_tail);
-        STK_MEMCPY(Slot(m_tail), msg_ptr, m_msg_size);
+        MemCpy(Slot(m_tail), msg_ptr, m_msg_size);
         m_count++;
 
         m_cv_not_empty.NotifyOne_CS();
@@ -627,7 +627,7 @@ inline EWaitResult MessageQueue::GetEx(void *msg_ptr, Timeout timeout_ticks)
 
     if (result == WAIT_RESULT_SIGNAL)
     {
-        STK_MEMCPY(msg_ptr, Slot(m_tail), m_msg_size);
+        MemCpy(msg_ptr, Slot(m_tail), m_msg_size);
         m_tail = Next(m_tail);
         m_count--;
 
@@ -653,7 +653,7 @@ inline EWaitResult MessageQueue::PeekEx(void *msg_ptr, Timeout timeout_ticks)
     {
         // copy from the tail slot without advancing the index or decrementing
         // the count, so the message remains available for the next Get()
-        STK_MEMCPY(msg_ptr, Slot(m_tail), m_msg_size);
+        MemCpy(msg_ptr, Slot(m_tail), m_msg_size);
 
         // the message was not consumed: pass the wake-up on to the next waiter (if any),
         // otherwise a Get() waiter queued behind this Peek() would stay blocked although
@@ -681,7 +681,7 @@ inline EWaitResult MessageQueue::PeekFrontEx(void *msg_ptr, Timeout timeout_tick
         // the front-inserted message is at m_tail (PutFront retreats m_tail then
         // writes, so the newly placed message is always at the current m_tail);
         // for a pure-Put queue this is equally correct: m_tail is the oldest slot
-        STK_MEMCPY(msg_ptr, Slot(m_tail), m_msg_size);
+        MemCpy(msg_ptr, Slot(m_tail), m_msg_size);
 
         // the message was not consumed: pass the wake-up on to the next waiter (if any),
         // see PeekEx()

@@ -35,8 +35,8 @@ namespace tz { namespace nsec { namespace detail {
 enum EAccessMode : uint32_t
 {
     ACCESS_USER       = 0,        //!< Unprivileged access mode (access to some hardware is restricted, see CPU manual for details). If compiled as ARM TrustZone, this is also a Non-Secure mode.
-    ACCESS_PRIVILEGED = (1 << 0), //!< Privileged access mode (access to hardware is fully unrestricted).
-    ACCESS_SECURE     = (1 << 1)  //!< Secure access mode (ARM TrustZone, Secure binary)
+    ACCESS_PRIVILEGED = (1U << 0U), //!< Privileged access mode (access to hardware is fully unrestricted).
+    ACCESS_SECURE     = (1U << 1U)  //!< Secure access mode (ARM TrustZone, Secure binary)
 };
 
 /*! \enum  EKernelMode
@@ -44,13 +44,13 @@ enum EAccessMode : uint32_t
 */
 enum EKernelMode : uint8_t
 {
-    KERNEL_STATIC    = (1 << 0), //!< All tasks are static and can not exit.
-    KERNEL_DYNAMIC   = (1 << 1), //!< Tasks can be added or removed and therefore exit when done.
-    KERNEL_HRT       = (1 << 2), //!< Hard Real-Time (HRT) behavior (tasks are scheduled periodically and have an execution deadline, whole system is failed when task's deadline is failed).
-    KERNEL_SYNC      = (1 << 3), //!< Synchronization support (see \a Event).
-    KERNEL_TICKLESS  = (1 << 4), //!< Tickless mode. To use this mode STK_TICKLESS_IDLE must be defined to 1 in stk_config.h.
-    KERNEL_TIMESLICE = (1 << 5), //!< Time-slicing: running task is rotated behind its same-priority peers when its quantum (see ITask::GetTimeSlice) expires. Requires a strategy with TIMESLICE_API = 1, incompatible with KERNEL_HRT.
-    KERNEL_TELEMETRY = (1 << 6)  //!< Enable introspection functions for diagnostics / telemetry (see IKernel::GetTaskState).
+    KERNEL_STATIC    = (1U << 0U), //!< All tasks are static and can not exit.
+    KERNEL_DYNAMIC   = (1U << 1U), //!< Tasks can be added or removed and therefore exit when done.
+    KERNEL_HRT       = (1U << 2U), //!< Hard Real-Time (HRT) behavior (tasks are scheduled periodically and have an execution deadline, whole system is failed when task's deadline is failed).
+    KERNEL_SYNC      = (1U << 3U), //!< Synchronization support (see \a Event).
+    KERNEL_TICKLESS  = (1U << 4U), //!< Tickless mode. To use this mode STK_TICKLESS_IDLE must be defined to 1 in stk_config.h.
+    KERNEL_TIMESLICE = (1U << 5U), //!< Time-slicing: running task is rotated behind its same-priority peers when its quantum (see ITask::GetTimeSlice) expires. Requires a strategy with TIMESLICE_API = 1, incompatible with KERNEL_HRT.
+    KERNEL_TELEMETRY = (1U << 6U)  //!< Enable introspection functions for diagnostics / telemetry (see IKernel::GetTaskState).
 };
 
 /*! \enum  EKernelPanicId
@@ -105,8 +105,8 @@ enum EStackType : uint8_t
 */
 enum EConsts : uint32_t
 {
-    PERIODICITY_MAX      = 99000,             //!< Maximum periodicity (microseconds), 99 milliseconds (note: this value is the highest working on a real hardware and QEMU).
-    PERIODICITY_DEFAULT  = 1000,              //!< Default periodicity (microseconds), 1 millisecond.
+    PERIODICITY_MAX      = 99000U,            //!< Maximum periodicity (microseconds), 99 milliseconds (note: this value is the highest working on a real hardware and QEMU).
+    PERIODICITY_DEFAULT  = 1000U,             //!< Default periodicity (microseconds), 1 millisecond.
     STACK_SIZE_MIN       = STK_STACK_SIZE_MIN //!< Minimum stack size in elements of Word. Used as a lower bound for all stack allocations (user task, sleep trap, exit trap). See: StackMemoryDef, StackMemoryWrapper.
 };
 
@@ -115,8 +115,8 @@ enum EConsts : uint32_t
 */
 enum ESystemTaskId : uint32_t
 {
-    SYS_TASK_ID_SLEEP = 0xFFFFFFFF, //!< Sleep trap.
-    SYS_TASK_ID_EXIT  = 0xFFFFFFFE  //!< Exit trap.
+    SYS_TASK_ID_SLEEP = 0xFFFFFFFFU, //!< Sleep trap.
+    SYS_TASK_ID_EXIT  = 0xFFFFFFFEU //!< Exit trap.
 };
 
 /*! \enum  ETraceEventId
@@ -126,10 +126,10 @@ enum ESystemTaskId : uint32_t
 enum ETraceEventId : uint32_t
 {
     TRACE_EVENT_UNKNOWN = 0,        //!< Unknown / uninitialized trace event.
-    TRACE_EVENT_SWITCH  = 1000 + 0, //!< Task blocked by the context switch.
-    TRACE_EVENT_SLEEP   = 1000 + 1, //!< Task entered a sleep state.
-    TRACE_EVENT_WAIT    = 1000 + 2, //!< Task suspended on a sync object.
-    TRACE_EVENT_SUSPEND = 1000 + 3, //!< Task suspended via Suspend.
+    TRACE_EVENT_SWITCH  = 1000U + 0U, //!< Task blocked by the context switch.
+    TRACE_EVENT_SLEEP   = 1000U + 1U, //!< Task entered a sleep state.
+    TRACE_EVENT_WAIT    = 1000U + 2U, //!< Task suspended on a sync object.
+    TRACE_EVENT_SUSPEND = 1000U + 3U, //!< Task suspended via Suspend.
 };
 
 /*! \enum  EWaitResult
@@ -337,6 +337,14 @@ public:
         \param[in] size Number of elements available in the memory block.
     */
     ArrayView(T *ptr, size_t size) : m_ptr(ptr), m_size(size)
+    {}
+
+    /*! \brief     Construct an ArrayView over a built-in array (no array-to-pointer decay at the call site).
+        \tparam    N: Number of elements, deduced.
+        \param[in] arr: Reference to the array.
+    */
+    template <size_t N>
+    explicit ArrayView(T (&arr)[N]) : m_ptr(&arr[0]), m_size(N)
     {}
     
     /*! \brief     Subscript operator for element access.
@@ -593,15 +601,19 @@ namespace detail {
 template <class TStrategy>
 struct StrategyWaitOrderHint
 {
-    //! Chosen when TStrategy::WAIT_ORDER_HINT exists (an exact match for int is preferred).
-    template <class T, int V = static_cast<int>(T::WAIT_ORDER_HINT)>
-    static constexpr EWaitOrder Select(int) { return static_cast<EWaitOrder>(V); }
+    //! Overload-resolution tags: the more derived tag is an exact match and therefore preferred.
+    struct FallbackTag {};
+    struct PreferTag : FallbackTag {};
+
+    //! Chosen when TStrategy::WAIT_ORDER_HINT exists (an exact match for PreferTag is preferred).
+    template <class T, int32_t V = static_cast<int32_t>(T::WAIT_ORDER_HINT)>
+    static constexpr EWaitOrder Select(PreferTag) { return static_cast<EWaitOrder>(V); }
 
     //! Chosen otherwise: no hint.
     template <class T>
-    static constexpr EWaitOrder Select(long) { return WAIT_ORDER_AUTO; }
+    static constexpr EWaitOrder Select(FallbackTag) { return WAIT_ORDER_AUTO; }
 
-    static constexpr EWaitOrder Get() { return Select<TStrategy>(0); }
+    static constexpr EWaitOrder Get() { return Select<TStrategy>(PreferTag()); }
 };
 
 } // namespace detail
@@ -857,11 +869,12 @@ public:
     */
     static inline void WakeAll(IWaitObject::ListHeadType &wlist)
     {
-        for (IWaitObject *obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
-             obj != nullptr;
-             obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst()))
+        IWaitObject *obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
+
+        while (obj != nullptr)
         {
             obj->Wake(false);
+            obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
         }
     }
 
@@ -873,11 +886,12 @@ public:
     */
     static inline void DeleteAll(IWaitObject::ListHeadType &wlist)
     {
-        for (IWaitObject *obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
-             obj != nullptr;
-             obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst()))
+        IWaitObject *obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
+
+        while (obj != nullptr)
         {
             obj->WakeDeleted();
+            obj = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
         }
     }
 
@@ -1883,8 +1897,8 @@ public:
     {
         STK_STATIC_ASSERT(TMaxCount > 0U);
 
-        ITask *tasks[TMaxCount] = {};        
-        size_t count = EnumerateTasks(ArrayView<ITask *>(tasks, TMaxCount));
+        ITask *tasks[TMaxCount] = {};
+        const size_t count = EnumerateTasks(ArrayView<ITask *>(tasks));
         size_t i = 0U;
         bool fetch_next = true;
 

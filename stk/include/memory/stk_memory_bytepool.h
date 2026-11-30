@@ -535,7 +535,7 @@ private:
     */
     static __stk_forceinline void Fill(void *ptr, size_t size, uint8_t value)
     {
-        STK_MEMSET(ptr, value, size);
+        MemSet(ptr, value, size);
     }
 
     /*! \brief     Check that the header \a h (which must be inside the pool) looks intact.

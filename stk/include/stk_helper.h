@@ -69,8 +69,8 @@ template <size_t TStackSize> struct StackMemoryDef
 
     Usage example:
     \code
-    template <stk::EAccessMode _AccessMode>
-    class MyTask : public stk::Task<256, _AccessMode>
+    template <stk::EAccessMode TAccessMode>
+    class MyTask : public stk::Task<256, TAccessMode>
     {
     private:
         void Run()
@@ -92,7 +92,7 @@ template <size_t TStackSize> struct StackMemoryDef
            first, the Secure-side proxy pool slot is freed anyway, preventing permanent pool exhaustion.
     \see   tz::nsec::NsTask, IKernel::RemoveTask
 */
-template <size_t _StackSize, EAccessMode _AccessMode>
+template <size_t TStackSize, EAccessMode TAccessMode>
 class Task
 #ifdef _STK_CORTEX_M_TRUSTZONE_NON_SECURE
     : public tz::nsec::NsTask
@@ -101,11 +101,11 @@ class Task
 #endif
 {
 public:
-    enum { STACK_SIZE = _StackSize }; //!< Stack size in elements of Word, mirrors the _StackSize template parameter.
+    enum { STACK_SIZE = TStackSize }; //!< Stack size in elements of Word, mirrors the TStackSize template parameter.
 
-    const Word *GetStack()      const override { return const_cast<Word *>(m_stack); }
-    size_t GetStackSize()       const override { return _StackSize; }
-    EAccessMode GetAccessMode() const override { return _AccessMode; }
+    const Word *GetStack()      const override { return m_stack; }
+    size_t GetStackSize()       const override { return TStackSize; }
+    EAccessMode GetAccessMode() const override { return TAccessMode; }
 
     TId GetTid()                const          { return GetTidFromUserTask(this); }
 
@@ -116,7 +116,7 @@ protected:
         
         The constructor is protected to ensure that the Task class can only be 
         instantiated through a derived subclass. It handles the allocation (if applicable) 
-        and zero-initialization of the \ref m_stack member based on the \a _StackSize 
+        and zero-initialization of the \ref m_stack member based on the \a TStackSize 
         template parameter.
     */
     Task() : m_stack()
@@ -128,24 +128,24 @@ protected:
     STK_VIRT_DTOR ~Task() = default;
 
 private:
-    typename StackMemoryDef<_StackSize>::Type m_stack; //!< Stack memory region, STK_STACK_MEMORY_ALIGN-byte aligned.
+    typename StackMemoryDef<TStackSize>::Type m_stack; //!< Stack memory region, STK_STACK_MEMORY_ALIGN-byte aligned.
 };
 
 /*! \class TaskW
     \brief Partial implementation of the user task with a compile-time scheduling weight.
            Use when the kernel is configured with SwitchStrategySmoothWeightedRoundRobin.
 
-    \tparam _Weight:     Static scheduling weight (positive, the valid range is defined by the strategy).
+    \tparam TWeight:     Static scheduling weight (positive, the valid range is defined by the strategy).
                          Higher values cause this task to receive proportionally more CPU time.
-    \tparam _StackSize:  Stack size in elements of Word.
-    \tparam _AccessMode: Hardware access mode (ACCESS_USER or ACCESS_PRIVILEGED).
+    \tparam TStackSize:  Stack size in elements of Word.
+    \tparam TAccessMode: Hardware access mode (ACCESS_USER or ACCESS_PRIVILEGED).
 
     \note  Hard Real-Time mode (KERNEL_HRT) is not supported for weighted strategies.
 
     See Task for full usage example, implementation guidance, and TrustZone Non-Secure
     inheritance notes.
 */
-template <Weight _Weight, size_t _StackSize, EAccessMode _AccessMode>
+template <Weight TWeight, size_t TStackSize, EAccessMode TAccessMode>
 class TaskW
 #ifdef _STK_CORTEX_M_TRUSTZONE_NON_SECURE
     : public tz::nsec::NsTask
@@ -154,12 +154,12 @@ class TaskW
 #endif
 {
 public:
-    enum { STACK_SIZE = _StackSize }; //!< Stack size in elements of Word, mirrors the _StackSize template parameter.
+    enum { STACK_SIZE = TStackSize }; //!< Stack size in elements of Word, mirrors the TStackSize template parameter.
 
-    const Word *GetStack()      const override { return const_cast<Word *>(m_stack); }
-    size_t GetStackSize()       const override { return _StackSize; }
-    EAccessMode GetAccessMode() const override { return _AccessMode; }
-    Weight GetWeight()          const override { return _Weight; }
+    const Word *GetStack()      const override { return m_stack; }
+    size_t GetStackSize()       const override { return TStackSize; }
+    EAccessMode GetAccessMode() const override { return TAccessMode; }
+    Weight GetWeight()          const override { return TWeight; }
 
     TId GetTid()                const          { return GetTidFromUserTask(this); }
 
@@ -170,7 +170,7 @@ protected:
         
         The constructor is protected to ensure that the Task class can only be 
         instantiated through a derived subclass. It handles the allocation (if applicable) 
-        and zero-initialization of the \ref m_stack member based on the \a _StackSize 
+        and zero-initialization of the \ref m_stack member based on the \a TStackSize 
         template parameter.
     */
     TaskW() : m_stack() {}
@@ -181,7 +181,7 @@ protected:
     STK_VIRT_DTOR ~TaskW() = default;
 
 private:
-    typename StackMemoryDef<_StackSize>::Type m_stack; //!< Stack memory region, STK_STACK_MEMORY_ALIGN-byte aligned.
+    typename StackMemoryDef<TStackSize>::Type m_stack; //!< Stack memory region, STK_STACK_MEMORY_ALIGN-byte aligned.
 };
 
 /*! \class StackMemoryWrapper
@@ -189,25 +189,25 @@ private:
     \note  Wrapper (Adapter) design pattern. Use when the stack memory is declared separately
            from the task object (e.g. in a linker section or shared buffer) and needs to be
            passed to the kernel via the IStackMemory interface.
-    \tparam _StackSize Stack size in elements of Word. Must be >= STACK_SIZE_MIN.
+    \tparam TStackSize Stack size in elements of Word. Must be >= STACK_SIZE_MIN.
 */
-template <size_t _StackSize>
+template <size_t TStackSize>
 class StackMemoryWrapper : public IStackMemory
 {
 public:
     /*! \typedef MemoryType
-        \brief   The concrete array type that this wrapper accepts, equivalent to StackMemoryDef<_StackSize>::Type.
+        \brief   The concrete array type that this wrapper accepts, equivalent to StackMemoryDef<TStackSize>::Type.
     */
-    typedef typename StackMemoryDef<_StackSize>::Type MemoryType;
+    typedef typename StackMemoryDef<TStackSize>::Type MemoryType;
 
     /*! \brief     Construct a wrapper around an existing stack memory array.
         \param[in] stack: Pointer to the externally-owned memory array. Must remain valid for the
                    lifetime of this wrapper and of any kernel task using it.
-        \note      _StackSize must be >= STACK_SIZE_MIN; enforced by a compile-time assertion.
+        \note      TStackSize must be >= STACK_SIZE_MIN; enforced by a compile-time assertion.
     */
     explicit StackMemoryWrapper(MemoryType *stack) : m_stack(stack)
     {
-        STK_STATIC_ASSERT(_StackSize >= STACK_SIZE_MIN);
+        STK_STATIC_ASSERT(TStackSize >= STACK_SIZE_MIN);
     }
 
     /*! \brief Destructor.
@@ -220,7 +220,7 @@ public:
 
     /*! \brief Get number of elements in the wrapped stack array.
     */
-    size_t GetStackSize() const override { return _StackSize; }
+    size_t GetStackSize() const override { return TStackSize; }
 
 private:
     MemoryType *m_stack; //!< Pointer to the externally-owned stack memory array.
