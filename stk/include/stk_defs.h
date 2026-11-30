@@ -630,6 +630,7 @@
              (larger register file; smaller sizes may cause memory corruption on RP2350).
            - Standard RISC-V with FPU: 512 elements + (__riscv_flen * 2)
              (dedicated FP registers significantly expand the required frame size).
+           - ARM Cortex-R with FPU: 128 elements (all FPU registers are part of the task context).
     \note  Can be overridden to any larger value in stk_config.h if your application's
            interrupt nesting or stack frame size requires it.
 */
@@ -653,6 +654,9 @@
                 #define STK_STACK_SIZE_MIN (512U + (__riscv_flen * 2))
             #endif
         #endif
+    #elif defined(_STK_ARCH_ARM_CORTEX_R) && defined(__ARM_FP)
+        // ARM Cortex-R with FPU: the task context holds all FPU registers (up to 82 elements).
+        #define STK_STACK_SIZE_MIN 128U
     #else
         // ARM Cortex-M and other architectures
         #if STK_SEGGER_SYSVIEW

@@ -30,6 +30,14 @@ elseif (VENDOR_RPI)
     include(${ROOT_DIR}/deps/target/rpi/ProjectIncludeLib.cmake)
     set(LINKER_FLAGS "-Wl,-Map=${TARGET_NAME}.map")
     set(TARGET_BINARY ${TARGET_NAME}.elf)
+elseif (ARM_CORTEX_R)
+    include_directories(${STK_TARGET_ARM_CORTEX_R_BRANCH_PATH}/stk/include)
+    include(${STK_TARGET_ARM_CORTEX_R_BRANCH_PATH}/deps/target/arm-r/ProjectInclude.cmake)
+    include(${STK_TARGET_ARM_CORTEX_R_BRANCH_PATH}/deps/target/arm-r/ProjectIncludeLib.cmake)
+    set(LINKER_FLAGS "-Wl,-Map=${TARGET_NAME}.map")
+    set(CMAKE_C_LINK_FLAGS "${CMAKE_C_LINK_FLAGS} ${LINKER_FLAGS}")
+    set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} ${LINKER_FLAGS}")
+    set(TARGET_BINARY ${TARGET_NAME}.elf)
 elseif (RISCV)
     include(${ROOT_DIR}/deps/target/risc-v/ProjectInclude.cmake)
     include(${ROOT_DIR}/deps/target/risc-v/ProjectIncludeLib.cmake)
@@ -139,8 +147,6 @@ if (VENDOR_STM32)
         NAMES qemu-system-gnuarmeclipse qemu-system-gnuarmeclipse.exe qemu-system-arm qemu-system-arm.exe
         HINTS
             "$ENV{QEMU_ARM_PATH}"
-            "D:/Eclipse/xpack-qemu-arm-8.2.6-1/bin"
-            "/opt/xpack/qemu-arm/bin"
             "/usr/local/bin"
     )
 
@@ -162,6 +168,38 @@ if (VENDOR_STM32)
         message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': QEMU executable not found (set QEMU_ARM_EXECUTABLE or QEMU_ARM_PATH)")
     else()
         message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': QEMU_STM32_BOARD or QEMU_STM32_MCU is not set")
+    endif()
+endif()
+
+# Define a custom build target for running a Cortex-R binary in QEMU with semihosting
+if (ARM_CORTEX_R)
+    if (STK_ARM_R_BOARD STREQUAL "mps3-an536")
+        set(_qemu_r_args -M mps3-an536)                  # QEMU 9.0 or newer
+    else()
+        set(_qemu_r_args -M realview-pb-a8 -cpu cortex-r5f)
+    endif()
+
+    find_program(QEMU_ARM_R_EXECUTABLE
+        NAMES qemu-system-arm qemu-system-arm.exe
+        HINTS
+            "$ENV{QEMU_ARM_PATH}"
+            "/usr/local/bin"
+    )
+
+    if (QEMU_ARM_R_EXECUTABLE)
+        add_custom_target(qemu-${TARGET_BINARY}
+            COMMAND ${QEMU_ARM_R_EXECUTABLE} ${_qemu_r_args}
+                    -display none 
+                    -monitor none 
+                    -serial null
+                    -semihosting-config enable=on,target=native,userspace=on
+                    -kernel $<TARGET_FILE:${TARGET_BINARY}>
+            DEPENDS ${TARGET_BINARY}
+            USES_TERMINAL
+            COMMENT "Running ${TARGET_BINARY} in QEMU (${STK_ARM_R_BOARD})..."
+        )
+    else()
+        message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': qemu-system-arm not found (set QEMU_ARM_R_EXECUTABLE or QEMU_ARM_PATH)")
     endif()
 endif()
 

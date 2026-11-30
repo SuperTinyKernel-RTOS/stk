@@ -16,7 +16,8 @@
     \brief Hardware Abstraction Layer (HAL) declarations for the \c stk::hw namespace.
 
     Selects and includes the correct architecture back-end header based on the active
-    architecture macro (_STK_ARCH_ARM_CORTEX_M, _STK_ARCH_RISC_V, _STK_ARCH_X86_WIN32),
+    architecture macro (_STK_ARCH_ARM_CORTEX_M, _STK_ARCH_ARM_CORTEX_R, _STK_ARCH_RISC_V,
+    _STK_ARCH_X86_WIN32),
     then declares the portable \c stk::hw interface that the rest of the kernel uses:
      - Thread-local storage (TLS) read/write: GetTls, SetTls, GetTlsPtr, SetTlsPtr.
      - ISR context detection: IsInsideISR.
@@ -28,6 +29,7 @@
 // Architecture back-end selection.
 // Exactly one of the following macros must be defined by the build system (e.g. via -D compiler flag):
 //   _STK_ARCH_ARM_CORTEX_M  - ARM Cortex-M (M0/M0+/M3/M4/M7/M33/M55).
+//   _STK_ARCH_ARM_CORTEX_R  - ARM Cortex-R, AArch32 (R52, R5).
 //   _STK_ARCH_RISC_V        - RISC-V (RV32I/RV32E/RV64, with optional FPU).
 //   _STK_ARCH_X86_WIN32     - x86/x64 on Windows (simulation/test use only).
 //
@@ -36,6 +38,10 @@
 // headers or build checks to verify that a valid architecture was selected.
 #ifdef _STK_ARCH_ARM_CORTEX_M
     #include "arch/arm/cortex-m/stk_arch_arm-cortex-m.h"
+    #define _STK_ARCH_DEFINED
+#endif
+#ifdef _STK_ARCH_ARM_CORTEX_R
+    #include "arch/arm/cortex-r/stk_arch_arm-cortex-r.h"
     #define _STK_ARCH_DEFINED
 #endif
 #ifdef _STK_ARCH_RISC_V
@@ -674,7 +680,7 @@ namespace detail {
             cycle accumulator and the last sampled value of the 32-bit hardware counter (DWT->CYCCNT,
             Cortex-M3+). Cortex-M0/M0+ derives cycles from SysTick and leaves these members unused.
 */
-#ifdef _STK_ARCH_ARM_CORTEX_M
+#if defined(_STK_ARCH_ARM_CORTEX_M) || defined(_STK_ARCH_ARM_CORTEX_R)
 struct HiResClockState
 {
     Cycles   m_acc;  //!< Cycles accumulated since the instance was constructed.

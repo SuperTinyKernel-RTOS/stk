@@ -33,6 +33,7 @@ static inline void __stktest_relax_cpu()
 #define __stk_relax_cpu __stktest_relax_cpu
 #include <stk_config.h>
 #undef _STK_ARCH_ARM_CORTEX_M
+#undef _STK_ARCH_ARM_CORTEX_R
 #undef _STK_ARCH_RISC_V
 #undef _STK_ARCH_X86_WIN32
 #include <stk.h>

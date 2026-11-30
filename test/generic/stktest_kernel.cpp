@@ -545,6 +545,28 @@ TEST(Kernel, ExitTask)
     CHECK_EQUAL(2, strategy->GetSize());
 }
 
+TEST(Kernel, CancelTaskWaitOfExitingTask)
+{
+    Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
+    TaskMock<ACCESS_USER> task1, task2;
+    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start(); // task1 is the running one
+
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+
+    kernel.ScheduleTaskRemoval(&task1); // task1 is exiting, not yet removed
+    kernel.CancelTaskWait(&task1);      // must not revive it
+
+    for (int32_t i = 0; i < 100; ++i)
+        platform->ProcessTick();
+
+    CHECK_EQUAL_TEXT(1, strategy->GetSize(), "exiting task must be removed");
+}
+
 TEST(Kernel, ExitTaskReAddBeforeRemovalCompletedFails)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyRR, PlatformTestMock> kernel;

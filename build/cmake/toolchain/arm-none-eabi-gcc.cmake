@@ -20,6 +20,8 @@ option(ENABLE_SMALL      "enable Small build (Os)"   OFF)
 option(TARGET_CORTEX_M0  "target Arm Cortex-M0 CPU"  OFF)
 option(TARGET_CORTEX_M3  "target Arm Cortex-M3 CPU"  OFF)
 option(TARGET_CORTEX_M33 "target Arm Cortex-M33 CPU" OFF)
+option(TARGET_CORTEX_R5  "target Arm Cortex-R5 CPU"  OFF)
+option(TARGET_CORTEX_R52 "target Arm Cortex-R52 CPU" OFF)
 
 # CPU platform
 set(ARM TRUE)
@@ -134,7 +136,13 @@ if (NOT ENABLE_DEBUG_ABILITY)
 endif()
 
 # CPU
-if (TARGET_CORTEX_M0)
+if (TARGET_CORTEX_R52)
+    set(TOOLCHAIN_CPU "-mcpu=cortex-r52")
+    set(ARM_CORTEX_R TRUE)
+elseif (TARGET_CORTEX_R5)
+    set(TOOLCHAIN_CPU "-mcpu=cortex-r5")
+    set(ARM_CORTEX_R TRUE)
+elseif (TARGET_CORTEX_M0)
     set(TOOLCHAIN_CPU "-mcpu=cortex-m0")
 elseif (TARGET_CORTEX_M3)
     set(TOOLCHAIN_CPU "-mcpu=cortex-m3")
@@ -149,7 +157,12 @@ set(TOOLCHAIN_CPU_LINKER_FLAGS "${TOOLCHAIN_CPU_LINKER_FLAGS} ${TOOLCHAIN_CPU}")
 
 # FPU
 if (ENABLE_HARD_FP)
-    if (TARGET_CORTEX_M33)
+    if (TARGET_CORTEX_R52)
+        # set -mfpu=fpv5-sp-d16 here for a Cortex-R52 without Advanced SIMD
+        set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=neon-fp-armv8")
+    elseif (TARGET_CORTEX_R5)
+        set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=vfpv3-d16")
+    elseif (TARGET_CORTEX_M33)
         set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=fpv5-sp-d16")
     else()
         set(TOOLCHAIN_FPU "-mfloat-abi=hard -mfpu=fpv4-sp-d16")

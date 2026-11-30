@@ -1983,22 +1983,26 @@ public:
 
             const hw::CriticalSection::ScopedLock cs_;
 
-            bool canceled_wait = false;
-
-            if __stk_constexpr_cpp17 (IsSyncMode())
+            // an exiting task sleeps until its removal, waking it would keep it in the kernel forever
+            if (!task->IsPendingRemoval())
             {
-                // a task blocked in OnTaskWait() also counts as sleeping (ScheduleSleep(WAIT_INFINITE)), but
-                // its WaitObject is still linked into the sync object's wait list: waking only the task
-                // would leave a stale entry behind (later signaled or ticked as a timeout while the task is
-                // not waiting), so cancel the wait itself, this unlinks it, records WAIT_RESULT_CANCELED
-                // and wakes the task
-                canceled_wait = task->m_wait_obj[0].CancelIfWaiting();
-            }
+                bool canceled_wait = false;
 
-            if (!canceled_wait && task->IsSleeping() &&
-                ((task->m_state & KernelTask::STATE_SUSPENDED) == 0U))
-            {
-                task->Wake();
+                if __stk_constexpr_cpp17 (IsSyncMode())
+                {
+                    // a task blocked in OnTaskWait() also counts as sleeping (ScheduleSleep(WAIT_INFINITE)), but
+                    // its WaitObject is still linked into the sync object's wait list: waking only the task
+                    // would leave a stale entry behind (later signaled or ticked as a timeout while the task is
+                    // not waiting), so cancel the wait itself, this unlinks it, records WAIT_RESULT_CANCELED
+                    // and wakes the task
+                    canceled_wait = task->m_wait_obj[0].CancelIfWaiting();
+                }
+
+                if (!canceled_wait && task->IsSleeping() &&
+                    ((task->m_state & KernelTask::STATE_SUSPENDED) == 0U))
+                {
+                    task->Wake();
+                }
             }
         }
     }
