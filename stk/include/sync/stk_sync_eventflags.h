@@ -12,6 +12,10 @@
 
 #include "stk_sync_cv.h"
 
+#ifdef _MSC_VER
+    #undef ERROR_TIMEOUT
+#endif
+
 /*! \file  stk_sync_eventflags.h
     \brief Implementation of synchronization primitive: stk::sync::EventFlagsT and stk::sync::EventFlags.
 */

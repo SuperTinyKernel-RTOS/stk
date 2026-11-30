@@ -7,8 +7,8 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
-#include <new> // placement new
-#include <string.h> // memset
+#include <new>        // placement new
+#include <string.h>   // memset
 #include <functional> // std::function
 
 // fix placement new overridden by CppUTest
@@ -19,8 +19,8 @@
 #include <memory/stk_memory.h>
 
 #include <stdlib.h> // malloc, free
-#include <stddef.h>  // max_align_t
-#include <utility>   // std::move
+#include <stddef.h> // max_align_t
+#include <utility>  // std::move
 
 #include "stktest_memory_backend.h"
 

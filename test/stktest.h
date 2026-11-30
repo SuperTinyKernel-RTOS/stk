@@ -13,9 +13,6 @@
 #include <stdio.h>
 #include <exception>
 
-// lib: cpputest
-#include <CppUTest/TestHarness.h>
-
 //! __stk_relax_cpu handler.
 extern void (* g_RelaxCpuHandler)();
 
@@ -40,6 +37,9 @@ static inline void __stktest_relax_cpu()
 #include <arch/stk_arch_common.h>
 #include <sync/stk_sync.h>
 #include <time/stk_time.h>
+
+// lib: cpputest
+#include <CppUTest/TestHarness.h>
 
 #include "stktest_context.h"
 

@@ -15,10 +15,6 @@
 // backend defined in stktest_memory.cpp (malloc based, which does not use "new" itself). Keep the file out of the
 // build if that is not wanted: nothing else depends on it.
 
-#include <new> // placement new
-#include <string.h> // memset
-#include <stddef.h>
-
 // fix placement new overridden by CppUTest
 #undef CPPUTEST_USE_MEM_LEAK_DETECTION
 #define CPPUTEST_USE_MEM_LEAK_DETECTION 0
@@ -27,7 +23,7 @@
 #define STK_MEMORY_OVERRIDE_NEW_DELETE (1)
 
 #include "stktest.h"
-#include <memory/stk_memory.h>
+#include <memory/stk_memory_allocator.h>
 #include "stktest_memory_backend.h"
 
 #if STK_MEMORY_HAS_HEAP
@@ -99,7 +95,7 @@ TEST(MemoryNewDelete, NewImpl_Aligned)
     void *p = memory::detail::NewImpl(100, 64, true);
     CHECK_TRUE(p != NULL);
     ND_EQ(0, NdAddr(p) % 64);
-    memset(p, 0x77, 100);
+    MemSet(p, 0x77, 100);
 
     // an over-aligned block is released with the aligned flavor only
     memory::detail::DeleteImpl(p, true);

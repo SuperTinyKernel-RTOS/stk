@@ -728,14 +728,12 @@ namespace detail {
 inline void *NewImpl(std::size_t size, std::size_t alignment, bool throwing)
 {
     void *ptr = nullptr;
-
     const std::size_t n = ((size != 0U) ? size : 1U);
 
     for (;;)
     {
         // note: both paths go through the checked front-end (nullptr if no backend is linked in)
         ptr = ((alignment != 0U) ? MemoryAllocator::AllocateAligned(n, alignment) : MemoryAllocator::Allocate(n));
-
         if (ptr != nullptr)
         {
             break;
@@ -781,40 +779,62 @@ inline void DeleteImpl(void *ptr, bool aligned)
 } // namespace memory
 } // namespace stk
 
+#if STK_MEMORY_NEW_HAS_EXCEPTIONS && (__cplusplus < 201103L)
+    #define STK_NEW_BAD_ALLOC_SPEC throw(std::bad_alloc)
+#else
+    #define STK_NEW_BAD_ALLOC_SPEC
+#endif
+
+#if __cplusplus >= 201103L
+    #define STK_NOEXCEPT_SPEC noexcept
+#else
+    #define STK_NOEXCEPT_SPEC throw()
+#endif
+
+#if defined(__MINGW32__) || defined(__MINGW64__)
+    #define STK_NEW_DELETE_LINKAGE
+#else
+    #define STK_NEW_DELETE_LINKAGE __stk_weak
+#endif
+
 // throwing forms
-__stk_weak void *operator new(std::size_t size)   { return stk::memory::detail::NewImpl(size, 0U, true); }
-__stk_weak void *operator new[](std::size_t size) { return stk::memory::detail::NewImpl(size, 0U, true); }
+STK_NEW_DELETE_LINKAGE void *operator new(std::size_t size) STK_NEW_BAD_ALLOC_SPEC   { return stk::memory::detail::NewImpl(size, 0U, true); }
+STK_NEW_DELETE_LINKAGE void *operator new[](std::size_t size) STK_NEW_BAD_ALLOC_SPEC { return stk::memory::detail::NewImpl(size, 0U, true); }
 
 // non-throwing forms
-__stk_weak void *operator new(std::size_t size, const std::nothrow_t &) noexcept   { return stk::memory::detail::NewImpl(size, 0U, false); }
-__stk_weak void *operator new[](std::size_t size, const std::nothrow_t &) noexcept { return stk::memory::detail::NewImpl(size, 0U, false); }
+STK_NEW_DELETE_LINKAGE void *operator new(std::size_t size, const std::nothrow_t &) STK_NOEXCEPT_SPEC   { return stk::memory::detail::NewImpl(size, 0U, false); }
+STK_NEW_DELETE_LINKAGE void *operator new[](std::size_t size, const std::nothrow_t &) STK_NOEXCEPT_SPEC { return stk::memory::detail::NewImpl(size, 0U, false); }
 
 // deallocation
-__stk_weak void operator delete(void *ptr) noexcept   { stk::memory::detail::DeleteImpl(ptr, false); }
-__stk_weak void operator delete[](void *ptr) noexcept { stk::memory::detail::DeleteImpl(ptr, false); }
-__stk_weak void operator delete(void *ptr, const std::nothrow_t &) noexcept   { stk::memory::detail::DeleteImpl(ptr, false); }
-__stk_weak void operator delete[](void *ptr, const std::nothrow_t &) noexcept { stk::memory::detail::DeleteImpl(ptr, false); }
+STK_NEW_DELETE_LINKAGE void operator delete(void *ptr) STK_NOEXCEPT_SPEC   { stk::memory::detail::DeleteImpl(ptr, false); }
+STK_NEW_DELETE_LINKAGE void operator delete[](void *ptr) STK_NOEXCEPT_SPEC { stk::memory::detail::DeleteImpl(ptr, false); }
+STK_NEW_DELETE_LINKAGE void operator delete(void *ptr, const std::nothrow_t &) STK_NOEXCEPT_SPEC   { stk::memory::detail::DeleteImpl(ptr, false); }
+STK_NEW_DELETE_LINKAGE void operator delete[](void *ptr, const std::nothrow_t &) STK_NOEXCEPT_SPEC { stk::memory::detail::DeleteImpl(ptr, false); }
 
 #if __cplusplus >= 201402L
 // sized deallocation (the size is not needed by MemoryAllocator::Free())
-__stk_weak void operator delete(void *ptr, std::size_t) noexcept   { stk::memory::detail::DeleteImpl(ptr, false); }
-__stk_weak void operator delete[](void *ptr, std::size_t) noexcept { stk::memory::detail::DeleteImpl(ptr, false); }
+STK_NEW_DELETE_LINKAGE void operator delete(void *ptr, std::size_t) STK_NOEXCEPT_SPEC   { stk::memory::detail::DeleteImpl(ptr, false); }
+STK_NEW_DELETE_LINKAGE void operator delete[](void *ptr, std::size_t) STK_NOEXCEPT_SPEC { stk::memory::detail::DeleteImpl(ptr, false); }
 #endif
 
 #if defined(__cpp_aligned_new)
 // over-aligned forms (C++17): must pair with each other, hence AllocateAligned()/FreeAligned()
-__stk_weak void *operator new(std::size_t size, std::align_val_t al)   { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), true); }
-__stk_weak void *operator new[](std::size_t size, std::align_val_t al) { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), true); }
-__stk_weak void *operator new(std::size_t size, std::align_val_t al, const std::nothrow_t &) noexcept   { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), false); }
-__stk_weak void *operator new[](std::size_t size, std::align_val_t al, const std::nothrow_t &) noexcept { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), false); }
+STK_NEW_DELETE_LINKAGE void *operator new(std::size_t size, std::align_val_t al) STK_NEW_BAD_ALLOC_SPEC   { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), true); }
+STK_NEW_DELETE_LINKAGE void *operator new[](std::size_t size, std::align_val_t al) STK_NEW_BAD_ALLOC_SPEC { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), true); }
+STK_NEW_DELETE_LINKAGE void *operator new(std::size_t size, std::align_val_t al, const std::nothrow_t &) STK_NOEXCEPT_SPEC   { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), false); }
+STK_NEW_DELETE_LINKAGE void *operator new[](std::size_t size, std::align_val_t al, const std::nothrow_t &) STK_NOEXCEPT_SPEC { return stk::memory::detail::NewImpl(size, static_cast<std::size_t>(al), false); }
 
-__stk_weak void operator delete(void *ptr, std::align_val_t) noexcept   { stk::memory::detail::DeleteImpl(ptr, true); }
-__stk_weak void operator delete[](void *ptr, std::align_val_t) noexcept { stk::memory::detail::DeleteImpl(ptr, true); }
-__stk_weak void operator delete(void *ptr, std::align_val_t, const std::nothrow_t &) noexcept   { stk::memory::detail::DeleteImpl(ptr, true); }
-__stk_weak void operator delete[](void *ptr, std::align_val_t, const std::nothrow_t &) noexcept { stk::memory::detail::DeleteImpl(ptr, true); }
-__stk_weak void operator delete(void *ptr, std::size_t, std::align_val_t) noexcept   { stk::memory::detail::DeleteImpl(ptr, true); }
-__stk_weak void operator delete[](void *ptr, std::size_t, std::align_val_t) noexcept { stk::memory::detail::DeleteImpl(ptr, true); }
+STK_NEW_DELETE_LINKAGE void operator delete(void *ptr, std::align_val_t) STK_NOEXCEPT_SPEC   { stk::memory::detail::DeleteImpl(ptr, true); }
+STK_NEW_DELETE_LINKAGE void operator delete[](void *ptr, std::align_val_t) STK_NOEXCEPT_SPEC { stk::memory::detail::DeleteImpl(ptr, true); }
+STK_NEW_DELETE_LINKAGE void operator delete(void *ptr, std::align_val_t, const std::nothrow_t &) STK_NOEXCEPT_SPEC   { stk::memory::detail::DeleteImpl(ptr, true); }
+STK_NEW_DELETE_LINKAGE void operator delete[](void *ptr, std::align_val_t, const std::nothrow_t &) STK_NOEXCEPT_SPEC { stk::memory::detail::DeleteImpl(ptr, true); }
+STK_NEW_DELETE_LINKAGE void operator delete(void *ptr, std::size_t, std::align_val_t) STK_NOEXCEPT_SPEC   { stk::memory::detail::DeleteImpl(ptr, true); }
+STK_NEW_DELETE_LINKAGE void operator delete[](void *ptr, std::size_t, std::align_val_t) STK_NOEXCEPT_SPEC { stk::memory::detail::DeleteImpl(ptr, true); }
 #endif // __cpp_aligned_new
+
+#undef STK_NEW_BAD_ALLOC_SPEC
+#undef STK_NOEXCEPT_SPEC
+#undef STK_NEW_DELETE_LINKAGE
 
 #endif // STK_MEMORY_OVERRIDE_NEW_DELETE
 

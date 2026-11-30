@@ -15,6 +15,9 @@
 #ifdef _STK_CORTEX_M_TRUSTZONE_NON_SECURE
     #include "arch/arm/cortex-m/stk_arch_arm-tz.h"
 #endif
+#ifdef _MSC_VER
+    #undef Yield
+#endif
 
 /*! \file  stk_helper.h
     \brief Contains helper implementations which simplify user-side code.

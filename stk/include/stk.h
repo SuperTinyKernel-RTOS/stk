@@ -2657,12 +2657,11 @@ protected:
 
         // consume elapsed and update to ticks to sleep
     #if STK_TICKLESS_IDLE
-        ticks = (
+        ticks = (UpdateTasks(elapsed_ticks));
     #else
         // notify compiler that we ignore a return value of UpdateTasks
-        STK_UNUSED(
+        STK_UNUSED(UpdateTasks(elapsed_ticks));
     #endif
-        UpdateTasks(elapsed_ticks));
 
         // time-slice accounting for the task that just ran (after sleep/wake updates, before the FSM picks next);
         // the slice is charged while locked too, but rotation is deferred until unlock (see UpdateTimeslice)

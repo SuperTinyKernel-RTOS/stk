@@ -293,8 +293,10 @@
 */
 #if defined(__GNUC__) || defined(__ICCARM__)
     #define __stk_aligned(x) __attribute__((aligned(x)))
+#elif defined(_MSC_VER)
+    #define __stk_aligned(x) __declspec(align(x))
 #else
-    #define __stk_aligned(x)
+    #error "__stk_aligned(x) is not implemented for this compiler. Add a definition to stk_defs.h."
 #endif
 
 /*! \def   __stk_weak
@@ -411,7 +413,17 @@
 #elif defined(__ICCARM__)
     static __stk_forceinline void __stk_full_memfence() { __DMB(); }
 #elif defined(_MSC_VER)
-    static __stk_forceinline void __stk_full_memfence() { __stk_dmb(); }
+    static __stk_forceinline void __stk_full_memfence() 
+    { 
+    #if defined(_M_ARM64) || defined(_M_ARM64EC)
+        __dmb(_ARM64_BARRIER_SY);
+    #elif defined(_M_AMD64) || defined(_M_IX86)
+        _mm_mfence();
+    #else
+        volatile long barrier = 0L;
+        _InterlockedOr(&barrier, 0L);
+    #endif
+    }
 #else
     #error "__stk_full_memfence() is not implemented for this compiler. Add a definition to stk_defs.h."
 #endif
