@@ -20,6 +20,7 @@
 
 #include <stdlib.h> // malloc, free
 #include <stddef.h> // max_align_t
+#include <stdint.h> // SIZE_MAX
 #include <utility>  // std::move
 
 #include "stktest_memory_backend.h"
@@ -395,6 +396,172 @@ TEST(MemoryBytePool, ExternalStorage_Null)
     CHECK_FALSE(pool.IsStorageValid());
     BP_EQ(0, pool.GetSize());
     CHECK_TRUE(pool.TryAlloc(8) == NULL);
+}
+
+#if (SIZE_MAX > 0xFFFFFFFFUL)
+// block sizes are 32-bit: an area larger than 4 GB is trimmed to the largest 32-bit multiple of BLOCK_ALIGN (Init())
+TEST(MemoryBytePool, ExternalStorage_TrimmedTo32BitLimit)
+{
+    BpFixture f;
+
+    // the pool touches only the headers it creates, so a small real buffer stands in for a huge area; every block
+    // lives at the start of it (the first one and the tail split off by the allocation)
+    alignas(memory::BytePool::BLOCK_ALIGN) uint8_t buf[512];
+
+    const size_t limit = (static_cast<size_t>(0xFFFFFFFFUL) & ~(memory::BytePool::BLOCK_ALIGN - 1U));
+    const size_t huge  = (static_cast<size_t>(1U) << 32) + 4096U; // does not fit 32 bits
+
+    memory::BytePool pool(buf, huge, "huge");
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(limit, pool.GetSize());
+    BP_EQ(limit, pool.GetStats().capacity);
+    BP_EQ(limit - memory::BytePool::HEADER_SIZE - BP_GUARD, pool.GetMaxRequest());
+
+    // the trimmed pool works: the block is carved from the start of the area and returned back
+    void *p = pool.TryAlloc(BP_SLOT);
+    CHECK_TRUE(p != NULL);
+    CHECK_TRUE(reinterpret_cast<uintptr_t>(p) >= reinterpret_cast<uintptr_t>(buf));
+    CHECK_TRUE(reinterpret_cast<uintptr_t>(p) + BP_SLOT <= reinterpret_cast<uintptr_t>(buf) + sizeof(buf));
+    BP_EQ(BP_R, pool.GetStats().allocated);
+
+    CHECK_TRUE(pool.Free(p));
+    BP_EQ(0, pool.GetStats().allocated);
+}
+
+// a size exactly at the limit is not trimmed any further
+TEST(MemoryBytePool, ExternalStorage_At32BitLimit)
+{
+    BpFixture f;
+
+    alignas(memory::BytePool::BLOCK_ALIGN) uint8_t buf[512];
+
+    const size_t limit = (static_cast<size_t>(0xFFFFFFFFUL) & ~(memory::BytePool::BLOCK_ALIGN - 1U));
+
+    memory::BytePool pool(buf, limit, "limit");
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(limit, pool.GetSize());
+}
+#endif // SIZE_MAX > 0xFFFFFFFF
+
+// the walk over the blocks finds a header which was overwritten (e.g. by an overrun of the preceding payload): the
+// corruption is asserted, the allocation stops scanning and fails instead of following a bogus block size
+TEST(MemoryBytePool, TryAlloc_CorruptedHeader)
+{
+    // 0: invalid state, 1: size below the smallest block, 2: size not a multiple of the alignment,
+    // 3: size reaching beyond the end of the pool
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        BpFixture f;
+        BpExpectAssert ea; // pool metadata is corrupted (asserted)
+
+        alignas(memory::BytePool::BLOCK_ALIGN) uint8_t buf[512];
+        memory::BytePool pool(buf, sizeof(buf), "corrupt");
+
+        // one used block followed by the free tail
+        void *a = pool.TryAlloc(BP_SLOT);
+        CHECK_TRUE(a != NULL);
+
+        // header layout: uint32_t size, uint32_t state (see BytePool::BlockHeader)
+        uint8_t *const hdr  = (static_cast<uint8_t *>(a) - memory::BytePool::HEADER_SIZE);
+        uint32_t *const tail = reinterpret_cast<uint32_t *>(hdr + reinterpret_cast<const uint32_t *>(hdr)[0]);
+
+        switch (kind)
+        {
+        case 0: tail[1] = 0xDEADBEEFUL; break;
+        case 1: tail[0] = 0U; break;
+        case 2: tail[0] = static_cast<uint32_t>(sizeof(buf) - BP_R - 1U); break;
+        default: tail[0] = static_cast<uint32_t>(sizeof(buf) * 2U); break;
+        }
+
+        // the scan has to cross the corrupted header to find free memory: the allocation fails
+        CHECK_TRUE(pool.TryAlloc(BP_SLOT) == NULL);
+        BP_EQ(1, pool.GetAllocFailCount());
+
+        // the block in front of the corruption is intact and can still be returned
+        CHECK_TRUE(pool.Free(a));
+    }
+}
+
+// GetInfo() walks the whole pool: a corrupted header is asserted and the walk stops there, the part in front of the
+// corruption is still reported, nothing behind it is
+TEST(MemoryBytePool, GetInfo_CorruptedHeader)
+{
+    // 0: invalid state, 1: size below the smallest block, 2: size not a multiple of the alignment,
+    // 3: size reaching beyond the end of the pool
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        BpFixture f;
+        BpExpectAssert ea; // pool metadata is corrupted (asserted)
+
+        alignas(memory::BytePool::BLOCK_ALIGN) uint8_t buf[512];
+        memory::BytePool pool(buf, sizeof(buf), "corrupt");
+
+        // layout: [free hole][used b][free tail]
+        void *a = pool.TryAlloc(BP_SLOT);
+        void *b = pool.TryAlloc(BP_SLOT);
+        CHECK_TRUE(a != NULL && b != NULL);
+        CHECK_TRUE(pool.Free(a));
+
+        // sanity: intact pool reports the hole and the tail as two free runs
+        {
+            size_t available = 0, largest = 0, fragments = 0;
+            pool.GetInfo(available, largest, fragments);
+            BP_EQ(2, fragments);
+        }
+
+        // header layout: uint32_t size, uint32_t state (see BytePool::BlockHeader)
+        uint8_t *const hdr_b = (static_cast<uint8_t *>(b) - memory::BytePool::HEADER_SIZE);
+        uint32_t *const tail = reinterpret_cast<uint32_t *>(hdr_b + reinterpret_cast<const uint32_t *>(hdr_b)[0]);
+
+        switch (kind)
+        {
+        case 0: tail[1] = 0xDEADBEEFUL; break;
+        case 1: tail[0] = 0U; break;
+        case 2: tail[0] = static_cast<uint32_t>(sizeof(buf) - (2U * BP_R) - 1U); break;
+        default: tail[0] = static_cast<uint32_t>(sizeof(buf) * 2U); break;
+        }
+
+        size_t available = 0, largest = 0, fragments = 0;
+        pool.GetInfo(available, largest, fragments);
+
+        // only the hole in front of the used block was accounted before the walk stopped
+        const size_t hole = (BP_R - memory::BytePool::HEADER_SIZE - BP_GUARD);
+        BP_EQ(hole, available);
+        BP_EQ(hole, largest);
+        BP_EQ(1, fragments);
+
+        CHECK_TRUE(pool.Free(b));
+    }
+}
+
+// corruption of the very first header: the walk stops at once and reports nothing
+TEST(MemoryBytePool, GetInfo_CorruptedFirstHeader)
+{
+    BpFixture f;
+    BpExpectAssert ea;
+
+    alignas(memory::BytePool::BLOCK_ALIGN) uint8_t buf[512];
+    memory::BytePool pool(buf, sizeof(buf), "corrupt");
+
+    void *a = pool.TryAlloc(BP_SLOT);
+    CHECK_TRUE(a != NULL);
+
+    uint32_t *const hdr   = (reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(a) - memory::BytePool::HEADER_SIZE));
+    const uint32_t  state = hdr[1];
+
+    hdr[1] = 0xDEADBEEFUL;
+
+    size_t available = 1, largest = 1, fragments = 1;
+    pool.GetInfo(available, largest, fragments);
+    BP_EQ(0, available);
+    BP_EQ(0, largest);
+    BP_EQ(0, fragments);
+
+    // restore the header so that the block can be returned
+    hdr[1] = state;
+    CHECK_TRUE(pool.Free(a));
 }
 
 TEST(MemoryBytePool, StaticPool)
@@ -1639,6 +1806,180 @@ TEST(MemoryBlockPool, ExternalStorage_CapacityTrimmed)
     CHECK_TRUE(pool.Free(a));
     CHECK_TRUE(pool.Free(b));
 }
+
+// storage larger than requested: the capacity is clamped to the requested number of blocks (Setup(): n > requested),
+// the surplus bytes are left unused and the contract assert is not raised (n == requested after the clamp)
+TEST(MemoryBlockPool, ExternalStorage_OversizedBuffer_ClampedToRequested)
+{
+    BpFixture f;
+
+    const size_t extra = 3U;
+    alignas(BlockPool::ALIGN_DEFAULT) uint8_t buf[BlockPool::RequiredStorageSize(BK_N + extra, BK_RAW)];
+    BlockPool pool(BK_N, BK_RAW, buf, sizeof(buf));
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(BK_N, pool.GetCapacity());
+    BP_EQ(BK_N, pool.GetFreeCount());
+    BP_EQ(BK_N * BK_BLOCK, pool.GetStats().capacity);
+
+    // exactly the requested number of blocks can be allocated, all within the buffer
+    void *p[BK_N];
+    for (size_t i = 0; i < BK_N; ++i)
+    {
+        p[i] = pool.TryAlloc();
+        CHECK_TRUE(p[i] != NULL);
+        CHECK_TRUE(BkAddr(p[i]) >= BkAddr(buf));
+        CHECK_TRUE(BkAddr(p[i]) + BK_BLOCK <= BkAddr(buf) + sizeof(buf));
+    }
+    CHECK_TRUE(pool.TryAlloc() == NULL);
+    BP_EQ(1, pool.GetAllocFailCount());
+
+    for (size_t i = 0; i < BK_N; ++i)
+        CHECK_TRUE(pool.Free(p[i]));
+
+    BP_EQ(BK_N, pool.GetFreeCount());
+}
+
+// misaligned and oversized at the same time: clamped to the requested blocks after the head is skipped
+TEST(MemoryBlockPool, ExternalStorage_OversizedBuffer_Misaligned)
+{
+    BpFixture f;
+
+    alignas(BlockPool::ALIGN_DEFAULT) uint8_t buf[BlockPool::RequiredStorageSize(BK_N * 2U, BK_RAW) + BlockPool::ALIGN_DEFAULT];
+    uint8_t *const start = buf + 1;
+    const size_t   size  = sizeof(buf) - 1U;
+
+    BlockPool pool(BK_N, BK_RAW, start, size);
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(BK_N, pool.GetCapacity());
+
+    void *p[BK_N];
+    for (size_t i = 0; i < BK_N; ++i)
+    {
+        p[i] = pool.TryAlloc();
+        CHECK_TRUE(p[i] != NULL);
+        BP_EQ(0, BkAddr(p[i]) % BlockPool::ALIGN_DEFAULT);
+    }
+    CHECK_TRUE(pool.TryAlloc() == NULL);
+
+    // return the blocks: the pool must not be destroyed with outstanding allocations
+    for (size_t i = 0; i < BK_N; ++i)
+        CHECK_TRUE(pool.Free(p[i]));
+
+    BP_EQ(BK_N, pool.GetFreeCount());
+}
+
+#if STK_MEMORY_BLOCKPOOL_BITMAP
+// the blocks alone fit but the bitmap does not: the capacity is reduced until blocks + bitmap fit into the storage
+// (Setup(): the while loop). Only possible if the pool has a bitmap (STK_MEMORY_BLOCKPOOL_BITMAP), otherwise
+// blocks are the only consumer of the storage and the loop is never entered.
+TEST(MemoryBlockPool, ExternalStorage_CapacityTrimmed_BitmapDoesNotFit)
+{
+    BpFixture f;
+    BpExpectAssert ea; // the buffer must hold the requested capacity including the bitmap (asserted, trimmed in release builds)
+
+    // room for BK_N blocks and not a single byte for the bitmap
+    alignas(BlockPool::ALIGN_DEFAULT) uint8_t buf[BK_N * BK_BLOCK];
+    BlockPool pool(BK_N, BK_RAW, buf, sizeof(buf));
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(BK_N - 1U, pool.GetCapacity());
+    BP_EQ(BK_N - 1U, pool.GetFreeCount());
+    BP_EQ((BK_N - 1U) * BK_BLOCK, pool.GetStats().capacity);
+
+    // the trimmed pool is fully usable and the bitmap does not overlap the last block
+    void *p[BK_N - 1U];
+    for (size_t i = 0; i < (BK_N - 1U); ++i)
+    {
+        p[i] = pool.TryAlloc();
+        CHECK_TRUE(p[i] != NULL);
+        CHECK_TRUE(BkAddr(p[i]) + BK_BLOCK + BlockPool::BitmapBytes(BK_N - 1U) <= BkAddr(buf) + sizeof(buf));
+    }
+    CHECK_TRUE(pool.TryAlloc() == NULL);
+
+    for (size_t i = 0; i < (BK_N - 1U); ++i)
+        CHECK_TRUE(pool.Free(p[i]));
+}
+
+// the bitmap is only partially covered by the storage (1 byte of 2): still one block is given up
+TEST(MemoryBlockPool, ExternalStorage_CapacityTrimmed_BitmapPartiallyFits)
+{
+    BpFixture f;
+    BpExpectAssert ea;
+
+    const size_t n = 16U; // 2 bitmap bytes
+
+    alignas(BlockPool::ALIGN_DEFAULT) uint8_t buf[BlockPool::RequiredStorageSize(n, BK_RAW)];
+    BlockPool pool(n, BK_RAW, buf, (n * BK_BLOCK) + 1U);
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(n - 1U, pool.GetCapacity());
+    BP_EQ((n - 1U) * BK_BLOCK, pool.GetStats().capacity);
+
+    void *p[16];
+    for (size_t i = 0; i < (n - 1U); ++i)
+    {
+        p[i] = pool.TryAlloc();
+        CHECK_TRUE(p[i] != NULL);
+    }
+    CHECK_TRUE(pool.TryAlloc() == NULL);
+
+    for (size_t i = 0; i < (n - 1U); ++i)
+        CHECK_TRUE(pool.Free(p[i]));
+
+    BP_EQ(n - 1U, pool.GetFreeCount());
+}
+
+// same with a misaligned start: the head bytes skipped to align the first block are not usable, what is left holds
+// exactly BK_N blocks and no bitmap, so one block is given up
+TEST(MemoryBlockPool, ExternalStorage_CapacityTrimmed_BitmapDoesNotFit_Misaligned)
+{
+    BpFixture f;
+    BpExpectAssert ea; // the buffer must hold the requested capacity including the bitmap (asserted, trimmed in release builds)
+
+    alignas(BlockPool::ALIGN_DEFAULT) uint8_t buf[(BK_N * BK_BLOCK) + BlockPool::ALIGN_DEFAULT];
+
+    // 1 byte past an aligned address: ALIGN_DEFAULT - 1 head bytes are skipped, BK_N * BK_BLOCK bytes remain
+    uint8_t *const start = buf + 1;
+    const size_t   size  = ((BK_N * BK_BLOCK) + BlockPool::ALIGN_DEFAULT - 1U);
+
+    BlockPool pool(BK_N, BK_RAW, start, size);
+
+    CHECK_TRUE(pool.IsStorageValid());
+    BP_EQ(BK_N - 1U, pool.GetCapacity());
+
+    void *p[BK_N - 1U];
+    for (size_t i = 0; i < (BK_N - 1U); ++i)
+    {
+        p[i] = pool.TryAlloc();
+        CHECK_TRUE(p[i] != NULL);
+        BP_EQ(0, BkAddr(p[i]) % BlockPool::ALIGN_DEFAULT);
+        CHECK_TRUE(BkAddr(p[i]) >= BkAddr(start));
+        CHECK_TRUE(BkAddr(p[i]) + BK_BLOCK + BlockPool::BitmapBytes(BK_N - 1U) <= BkAddr(start) + size);
+    }
+    CHECK_TRUE(pool.TryAlloc() == NULL);
+
+    for (size_t i = 0; i < (BK_N - 1U); ++i)
+        CHECK_TRUE(pool.Free(p[i]));
+}
+
+// the bitmap does not fit and nothing is left after giving up blocks: the pool is invalid (n reaches 0)
+TEST(MemoryBlockPool, ExternalStorage_CapacityTrimmed_BitmapLeavesNoBlock)
+{
+    BpFixture f;
+    BpExpectAssert ea;
+
+    // exactly one block: with the bitmap it does not fit any more
+    alignas(BlockPool::ALIGN_DEFAULT) uint8_t buf[BK_BLOCK];
+    BlockPool pool(1U, BK_RAW, buf, sizeof(buf));
+
+    CHECK_FALSE(pool.IsStorageValid());
+    BP_EQ(0, pool.GetCapacity());
+    BP_EQ(0, pool.GetStats().capacity);
+    CHECK_TRUE(pool.TryAlloc() == NULL);
+}
+#endif // STK_MEMORY_BLOCKPOOL_BITMAP
 
 TEST(MemoryBlockPool, ExternalStorage_TooSmallForOneBlock)
 {

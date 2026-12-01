@@ -8,7 +8,8 @@
 # 
 
 function(target_add_coverage_compiler_options _TARGET)
-    target_compile_options(${_TARGET} PRIVATE "-O0" "-g" "--coverage" "-fprofile-arcs" "-ftest-coverage")
+    target_compile_options(${_TARGET} PRIVATE "-m64" "-O0" "-g" "--coverage" "-fprofile-arcs" "-ftest-coverage")
+    target_link_options(${_TARGET} PRIVATE "-m64" "--coverage")
 endfunction()
 
 function(target_add_coverage_linker_options _TARGET)

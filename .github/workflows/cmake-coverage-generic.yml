@@ -74,3 +74,20 @@ jobs:
         name: coverage-pr
         path: cov-artifact/
         retention-days: 7
+        
+    - name: Ensure HTML coverage report
+      run: |
+        mkdir -p ${{ github.workspace }}/cov-report
+        if [ ! -f "${{ github.workspace }}/cov-report/index.html" ]; then
+          genhtml ${{ github.workspace }}/cov-build/coverage.info \
+            --output-directory ${{ github.workspace }}/cov-report
+        fi
+
+    - name: Upload HTML coverage artifact
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-html-${{ github.event_name }}-${{ github.run_id }}
+        path: ${{ github.workspace }}/cov-report/
+        retention-days: 7
+        if-no-files-found: warn
