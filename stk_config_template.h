@@ -121,6 +121,7 @@
 #define STK_TIMER_HANDLER_STACK_SIZE 256U   /* Stack size of timer handler tasks */
 #define STK_TIMER_COMMAND_QUEUE_SIZE 32U    /* Capacity of TimerHost command queue */
 #define STK_MEMORY_PLACEMENT_NEW     1U     /* Enable C++ placement new operator support in memory allocator */
+#define STK_MEMORY_BLOCKPOOL_BITMAP  0U     /* BlockMemoryPool per-block allocated bitmap (O(1) double-free detection in release builds) */
 
 
 // =============================================================================

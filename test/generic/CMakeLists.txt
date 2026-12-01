@@ -42,3 +42,36 @@ list(APPEND TARGET_LIBS cpputest)
 
 # Finalize
 include(${ROOT_DIR}/build/cmake/MakeExecutable.cmake)
+
+# Extra executables: memory tests only, built with non-default BlockMemoryPool/BytePool configurations.
+# Only stktest_memory.cpp depends on these macros, so the rest of the suite is not rebuilt for them. In a coverage
+# build the results of all executables are accumulated by lcov into a single report. Lines that exist only in a
+# non-default configuration are not compiled (and therefore not reported) by the main executable at all.
+option(TEST_GENERIC_MEMORY_VARIANTS "build test: Generic memory tests in additional pool configurations" OFF)
+
+function(add_memory_test_variant SUFFIX)
+    set(_name ${TARGET_NAME}-memory-${SUFFIX})
+    add_executable(${_name} ${ROOT_DIR}/test/stktest.cpp ${ROOT_DIR}/test/generic/stktest_memory.cpp)
+    target_compile_definitions(${_name} PRIVATE ${ARGN})
+    add_dependencies(${_name} ${TARGET_DEPS})
+    target_link_libraries(${_name} ${TARGET_LIBS})
+    add_test(NAME ${_name} COMMAND ${_name})
+
+    # note: only the compiler options function (it also adds --coverage to the link line), the linker one is bound to TARGET_BINARY
+    if (ENABLE_COVERAGE AND GCC AND NOT CMAKE_CROSSCOMPILING)
+        target_add_coverage_compiler_options(${_name})
+    endif()
+endfunction()
+
+if (TEST_GENERIC_MEMORY_VARIANTS AND BUILD_TESTS)
+    # BlockMemoryPool allocated bitmap: O(1) double-free detection (excludes the O(n) free-list walk of POOL_CHECKS from the build)
+    add_memory_test_variant(bitmap STK_MEMORY_BLOCKPOOL_BITMAP=1)
+
+    # Everything else that is off by default: diagnostics (O(n) double-free walk, block-start validation, fill patterns),
+    # BytePool overrun guard word, BytePool next-fit search and debug names of the pools
+    add_memory_test_variant(full
+        STK_MEMORY_POOL_CHECKS=1
+        STK_MEMORY_BYTEPOOL_GUARD=1
+        STK_MEMORY_BYTEPOOL_NEXT_FIT=1
+        STK_SYNC_DEBUG_NAMES=1)
+endif()

@@ -191,6 +191,9 @@
 // Enable C++ placement new operator support in memory allocator (0 or 1)
 #cmakedefine STK_MEMORY_PLACEMENT_NEW @STK_MEMORY_PLACEMENT_NEW@
 
+// Per-block "allocated" bitmap in BlockMemoryPool: O(1) double-free detection in release builds (0 or 1)
+#cmakedefine STK_MEMORY_BLOCKPOOL_BITMAP @STK_MEMORY_BLOCKPOOL_BITMAP@
+
 
 // =============================================================================
 // C INTERFACE (stk_c.h, stk_c_time.h, stk_c_memory.h, see BUILD_C_IFACE)
