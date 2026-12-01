@@ -360,7 +360,7 @@ private:
 
     IKernelTask::ListHeadType m_tasks;        //!< Runnable tasks eligible for scheduling.
     IKernelTask::ListHeadType m_sleep;        //!< Sleeping (blocked) tasks not eligible for scheduling.
-    IKernelTask              *m_yielded[STK_ALLOCATE_COUNT<NoSleepYield, 1U, 1U, 0U>::Value]; //!< Task that just yielded, skipped by the next GetNext() only. Zero-size without NoSleepYield on GCC/Clang, one entry on MSVC/IAR.
+    IKernelTask              *m_yielded[ArraySize<NoSleepYield, 1U, 1U, 0U>::Value]; //!< Task that just yielded, skipped by the next GetNext() only. Zero-size without NoSleepYield on GCC/Clang, one entry on MSVC/IAR.
     int32_t                   m_total_weight; //!< Sum of static weights (GetWeight()) of all tasks currently in \c m_tasks. Sleeping tasks are excluded. Updated on every AddActive() / RemoveActive() call. Used as the post-selection deduction amount in GetNext() and as the wake-up boost value in OnTaskWake().
 };
 

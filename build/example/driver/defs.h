@@ -11,7 +11,6 @@
 #define DRIVER_DEFS_H_
 
 #ifdef __cplusplus
-    #include <cstdbool>
     #include <cstdint>
     #include <cassert>
 #else

@@ -567,7 +567,7 @@ private:
     */
     static __stk_forceinline void Fill(void *ptr, size_t size, uint8_t value)
     {
-        STK_MEMSET(ptr, value, size);
+        MemSet(ptr, value, size);
     }
 
 #if STK_MEMORY_BLOCKPOOL_BITMAP

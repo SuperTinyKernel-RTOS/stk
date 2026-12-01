@@ -62,6 +62,7 @@ set(STK_STACK_SIZE_MIN                ""   CACHE STRING "Minimum stack size in W
 set(STK_CS_NESTINGS_MAX               ""   CACHE STRING "Maximum critical section nesting depth, empty = default (see stk_defs.h for details)")
 set(STK_TIMER_THREADS_COUNT           ""   CACHE STRING "Number of threads handling timers in TimerHost, empty = default (see stk_defs.h for details)")
 set(STK_TIMER_COMMAND_QUEUE_SIZE      ""   CACHE STRING "Capacity of TimerHost command queue, empty = default (see stk_defs.h for details)")
+set(STK_MEMORY_BLOCKPOOL_BITMAP       ""   CACHE STRING "BlockMemoryPool per-block allocated bitmap (0 or 1), empty = default (0, see stk_memory_blockpool.h for details)")
 
 # ==============================================================================
 # C Interface (see stk_c.h, stk_c_time.h, stk_c_memory.h), empty = default

@@ -34,7 +34,7 @@ using namespace stk;
 
 typedef UINT MMRESULT;
 typedef MMRESULT (WINAPI * timeBeginPeriodF)(UINT uPeriod);
-static timeBeginPeriodF timeBeginPeriod = nullptr;
+static timeBeginPeriodF s_timeBeginPeriod = nullptr;
 
 #define STK_X86_WIN32_CRITICAL_SECTION CRITICAL_SECTION
 #define STK_X86_WIN32_CRITICAL_SECTION_INIT(SES) ::InitializeCriticalSection(SES)
@@ -226,10 +226,10 @@ static struct Context final : public PlatformContext
         }
         STK_ASSERT(winmm != nullptr);
 
-        timeBeginPeriod = (timeBeginPeriodF)GetProcAddress(winmm, "timeBeginPeriod");
-        STK_ASSERT(timeBeginPeriod != nullptr);
+        s_timeBeginPeriod = (timeBeginPeriodF)GetProcAddress(winmm, "timeBeginPeriod");
+        STK_ASSERT(s_timeBeginPeriod != nullptr);
 
-        timeBeginPeriod(1);
+        s_timeBeginPeriod(1);
     }
 
     void UnloadWindowsAPI()
@@ -436,7 +436,7 @@ void Context::ConfigureTime()
     }
 
     // increase precision of ticks to at least 1 ms (although Windows timers will still be quite coarse and have jitter of +1 ms)
-    timeBeginPeriod(1);
+    s_timeBeginPeriod(1);
 }
 
 void Context::StartActiveTask()
