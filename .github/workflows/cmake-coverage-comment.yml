@@ -31,7 +31,7 @@ jobs:
         path: cov-artifact
         run-id: ${{ github.event.workflow_run.id }}
         github-token: ${{ secrets.GITHUB_TOKEN }}
-
+        
     - name: Validate PR number
       id: pr
       run: |
@@ -40,6 +40,18 @@ jobs:
           echo "Invalid PR number in artifact"; exit 1
         fi
         echo "number=$PR" >> "$GITHUB_OUTPUT"
+
+    - name: Generate HTML report from coverage artifact
+      run: |
+        mkdir -p cov-html
+        genhtml cov-artifact/coverage.info --output-directory cov-html
+
+    - name: Upload PR HTML coverage artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-html-pr-${{ steps.pr.outputs.number }}
+        path: cov-html/
+        retention-days: 7
 
     - name: Build coverage report
       id: report
