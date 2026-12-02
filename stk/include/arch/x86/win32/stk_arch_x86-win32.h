@@ -36,8 +36,6 @@ public:
     void Stop() override;
     void InitStack(EStackType stack_type, Stack *stack, IStackMemory *stack_memory, ITask *user_task) override;
     uint32_t GetTickResolution() const override;
-    Cycles GetSysTimerCount() const override;
-    uint32_t GetSysTimerFrequency() const override;
     void ForceContextSwitch(TId id) override;
     void ProcessTick() override;
     void ProcessHardFault() override;

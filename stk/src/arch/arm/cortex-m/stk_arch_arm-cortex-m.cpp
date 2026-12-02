@@ -3802,16 +3802,6 @@ uint32_t PlatformArmCortexM::GetTickResolution() const
     return GetContext().m_tick_resolution;
 }
 
-Cycles PlatformArmCortexM::GetSysTimerCount() const
-{
-    return static_cast<Cycles>(HW_SysTickValue());
-}
-
-uint32_t PlatformArmCortexM::GetSysTimerFrequency() const
-{
-    return HW_CoreClockFrequency();
-}
-
 void PlatformArmCortexM::ForceContextSwitch(TId id)
 {
     HW_ForceContextSwitch(id);
@@ -3963,8 +3953,6 @@ public:
     stk::TId GetTid() const override;
     stk::Ticks GetTicks() const override;
     uint32_t GetTickResolution() const override;
-    stk::Cycles GetSysTimerCount() const override;
-    uint32_t GetSysTimerFrequency() const override;
     void Delay(stk::Timeout ticks) override;
     bool Sleep(stk::Timeout ticks) override;
     bool SleepUntil(stk::Ticks timestamp) override;
@@ -4018,20 +4006,6 @@ uint32_t KernelServiceSvcProxy::GetTickResolution() const
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_tick_resolution;
-}
-
-STK_MPU_SHARED_CODE_SECTION
-stk::Cycles KernelServiceSvcProxy::GetSysTimerCount() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerCount();
-}
-
-STK_MPU_SHARED_CODE_SECTION
-uint32_t KernelServiceSvcProxy::GetSysTimerFrequency() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerFrequency();
 }
 
 STK_MPU_SHARED_CODE_SECTION
@@ -4280,7 +4254,7 @@ bool stk::hw::IsPrivilegedContext()
 STK_MPU_KERNEL_CODE_SECTION
 stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
 {
-#if (__CORTEX_M >= 3U)
+#if (__CORTEX_M >= 3U) && (__CORTEX_M != 23U)
     HW_DWTEnableCounter();
     m_prev = HW_DWTGetCounter();
 #endif
@@ -4289,7 +4263,7 @@ stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
 STK_MPU_KERNEL_CODE_SECTION
 Cycles stk::hw::HiResClock::GetCycles()
 {
-#if (__CORTEX_M >= 3U)
+#if (__CORTEX_M >= 3U) && (__CORTEX_M != 23U)
     // high resolution clock for Cortex-M3+ using DWT peripheral
     const uint32_t current = HW_DWTGetCounter();
 

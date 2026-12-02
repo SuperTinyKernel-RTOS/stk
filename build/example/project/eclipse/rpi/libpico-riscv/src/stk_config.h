@@ -7,15 +7,7 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
-#include "example.h"
+#ifndef STK_CONFIG_H_
+#define STK_CONFIG_H_
 
-int main(int argc, char* argv[])
-{
-    (void)argc;
-    (void)argv;
-
-    RunExample();
-
-    // should not reach here
-    return 1;
-}
+#endif /* STK_CONFIG_H_ */

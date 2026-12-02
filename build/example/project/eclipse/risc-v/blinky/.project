@@ -296,17 +296,7 @@
 			<locationURI>PARENT-6-PROJECT_LOC/stk/include/time/stk_time_util.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stk/src/arch/arm</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
 			<name>deps/stk/src/arch/risc-v</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>deps/stk/src/arch/x86</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -316,29 +306,9 @@
 			<locationURI>PARENT-6-PROJECT_LOC/stk/include/arch/risc-v/stk_arch_risc-v.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stk/src/arch/arm/cortex-m</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
 			<name>deps/stk/src/arch/risc-v/stk_arch_risc-v.cpp</name>
 			<type>1</type>
 			<locationURI>PARENT-6-PROJECT_LOC/stk/src/arch/risc-v/stk_arch_risc-v.cpp</locationURI>
-		</link>
-		<link>
-			<name>deps/stk/src/arch/x86/win32</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>deps/stk/src/arch/arm/cortex-m/stk_arch_arm-cortex-m.cpp</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/stk/src/arch/arm/cortex-m/stk_arch_arm-cortex-m.cpp</locationURI>
-		</link>
-		<link>
-			<name>deps/stk/src/arch/x86/win32/stk_arch_x86-win32.cpp</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/stk/src/arch/x86/win32/stk_arch_x86-win32.cpp</locationURI>
 		</link>
 	</linkedResources>
 	<variableList>

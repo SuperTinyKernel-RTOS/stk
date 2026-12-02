@@ -47,6 +47,11 @@
 			<locationURI>PARENT-4-PROJECT_LOC/main.cpp</locationURI>
 		</link>
 		<link>
+			<name>deps/rpi/boards</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
 			<name>deps/rpi/src</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
@@ -70,6 +75,11 @@
 			<name>src/blinky_mpu_armv8/example.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/blinky_mpu_armv8/example.h</locationURI>
+		</link>
+		<link>
+			<name>deps/rpi/boards/pico2_w</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
 			<name>deps/rpi/src/mpu</name>
@@ -135,6 +145,16 @@
 			<name>deps/stk/src/arch</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/rpi/boards/pico2_w/memmap_mpu.ld</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/rpi/boards/pico2_w/memmap_mpu.ld</locationURI>
+		</link>
+		<link>
+			<name>deps/rpi/boards/pico2_w/pico_flash_region.ld</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/rpi/boards/pico2_w/pico_flash_region.ld</locationURI>
 		</link>
 		<link>
 			<name>deps/rpi/src/mpu/stk_pico_mpu_init.c</name>

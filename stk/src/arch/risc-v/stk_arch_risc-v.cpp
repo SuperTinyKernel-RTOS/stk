@@ -151,13 +151,13 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
     \note   Must be large enough to accommodate TrySwitchContext() and the scheduler call chain.
             Increase if STK_KERNEL_PANIC or other deep call paths are added to the ISR.
 */
-#define STK_RISCV_ISR_STACK_SIZE 256U
+#define STK_RISCV_ISR_STACK_SIZE stk::Max(256U, STK_STACK_SIZE_MIN)
 
 /*! \def   STK_TIMER_CLOCK_FREQUENCY
     \brief System clock frequency in Hz. Default: 1 MHz.
 */
 #ifndef STK_TIMER_CLOCK_FREQUENCY
-    #define STK_TIMER_CLOCK_FREQUENCY 1000000U
+    #define STK_TIMER_CLOCK_FREQUENCY (1000000U)
 #endif
 
 // Spin lock timeout.
@@ -3287,16 +3287,6 @@ uint32_t PlatformRiscV::GetTickResolution() const
     return GetContext().m_tick_resolution;
 }
 
-Cycles PlatformRiscV::GetSysTimerCount() const
-{
-    return static_cast<Cycles>(HW_GetMtime());
-}
-
-uint32_t PlatformRiscV::GetSysTimerFrequency() const
-{
-    return HW_MtimeClockFrequency();
-}
-
 void PlatformRiscV::ForceContextSwitch(TId id)
 {
     const ScopedHwIrqLock cs_;
@@ -3476,8 +3466,6 @@ public:
     stk::TId GetTid() const override;
     stk::Ticks GetTicks() const override;
     uint32_t GetTickResolution() const override;
-    stk::Cycles GetSysTimerCount() const override;
-    uint32_t GetSysTimerFrequency() const override;
     void Delay(stk::Timeout ticks) override;
     bool Sleep(stk::Timeout ticks) override;
     bool SleepUntil(stk::Ticks timestamp) override;
@@ -3531,20 +3519,6 @@ uint32_t KernelServiceSvcProxy::GetTickResolution() const
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_tick_resolution;
-}
-
-STK_MPU_SHARED_CODE_SECTION
-stk::Cycles KernelServiceSvcProxy::GetSysTimerCount() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerCount();
-}
-
-STK_MPU_SHARED_CODE_SECTION
-uint32_t KernelServiceSvcProxy::GetSysTimerFrequency() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerFrequency();
 }
 
 STK_MPU_SHARED_CODE_SECTION

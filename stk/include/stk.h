@@ -1103,10 +1103,6 @@ protected:
 
         uint32_t GetTickResolution() const override  { return m_kernel->m_platform.GetTickResolution(); }
 
-        Cycles GetSysTimerCount() const override { return m_kernel->m_platform.GetSysTimerCount(); }
-
-        uint32_t GetSysTimerFrequency() const override { return m_kernel->m_platform.GetSysTimerFrequency(); }
-
         void Delay(Timeout ticks) override
         {
             STK_ASSERT(!hw::IsInsideISR());

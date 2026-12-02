@@ -31,8 +31,6 @@ namespace stk
         TId GetTid() const override { return 0; }
         Ticks GetTicks() const override { return ticks; }
         uint32_t GetTickResolution() const override { return resolution; }
-        Cycles GetSysTimerCount() const override { return 0; }
-        uint32_t GetSysTimerFrequency() const override { return 0; }
         void Delay(Timeout ticks) override { (void)ticks; }
         bool Sleep(Timeout ticks) override { (void)ticks; return false; }
         bool SleepUntil(Ticks timestamp) override { (void)timestamp; return false; }

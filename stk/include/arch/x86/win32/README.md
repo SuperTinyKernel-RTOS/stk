@@ -175,7 +175,7 @@ The Win32 port is a **functional simulation**, not a real-time simulation. Timin
 | `GetFrequency()` | `QueryPerformanceFrequency` | Returns the QPC frequency truncated to `uint32_t` (typically 10 MHz on modern Windows). |
 | `GetTimeUs()` | `(GetCycles() * 1000000ULL) / GetFrequency()` | Accurate to ~100 ns on modern Windows hardware. |
 
-QPC is monotonic and not affected by wall-clock adjustments. It is safe to call from any task thread. The clock origin is captured when the clock object is first used (function-local static, first call to `HiResClock` or `GetSysTimerCount()`), so `GetCycles()` counts from that moment.
+QPC is monotonic and not affected by wall-clock adjustments. It is safe to call from any task thread. The clock origin is captured when the clock object is first used (function-local static, first call to `HiResClock`), so `GetCycles()` counts from that moment.
 
 ---
 

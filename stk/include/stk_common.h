@@ -1441,18 +1441,6 @@ public:
     */
     virtual uint32_t GetTickResolution() const = 0;
 
-    /*! \brief     Get system timer count value.
-        \note      ISR-safe.
-        \return    64-bit count value.
-    */
-    virtual Cycles GetSysTimerCount() const = 0;
-
-    /*! \brief     Get system timer frequency.
-        \note      ISR-safe.
-        \return    Frequency (Hz).
-    */
-    virtual uint32_t GetSysTimerFrequency() const = 0;
-
     /*! \brief     Force context switch.
     */
     virtual void ForceContextSwitch(TId id) = 0;
@@ -1987,18 +1975,6 @@ public:
         \return    Microseconds in one tick.
     */
     virtual uint32_t GetTickResolution() const = 0;
-
-    /*! \brief     Get system timer count value.
-        \note      ISR-safe.
-        \return    64-bit count value.
-    */
-    virtual Cycles GetSysTimerCount() const = 0;
-
-    /*! \brief     Get system timer frequency.
-        \note      ISR-safe.
-        \return    Frequency (Hz).
-    */
-    virtual uint32_t GetSysTimerFrequency() const = 0;
 
     /*! \brief     Delay calling process.
         \note      Unlike Sleep this function delays code execution by spinning in a loop until deadline expiry.
