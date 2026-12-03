@@ -66,7 +66,7 @@ static sync::RWMutex g_TestRWMutex;
 
 // Cancellation test state (see CancelWaitTask)
 static ITask * volatile g_Victim                 = nullptr;      // task whose wait gets cancelled (task 1)
-static volatile TId     g_VictimTid              = TID_NONE;     // same, as TId (for SleepCancel)
+static volatile TId::ValueType     g_VictimTid              = TID_NONE.Value;     // same, as TId (for SleepCancel)
 static volatile int32_t g_VictimResult[2]        = {-100, -100}; // EWaitResult of task 1 / task 3 (-100 = not set)
 static volatile int64_t g_VictimElapsed[2]       = {0, 0};       // ms spent acquiring the lock by task 1 / task 3
 
@@ -95,7 +95,7 @@ static volatile int32_t               g_DeleteParam        = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_VictimTid);
+        stk::SleepCancel(TId(g_VictimTid));
     else
         g_Kernel.CancelTaskWait(g_Victim);
 }
@@ -836,7 +836,7 @@ private:
         stk::Sleep(_STK_RWMUTEX_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         const bool    reader  = VictimIsReader();
         const Timeout timeout = (m_scenario == CW_WRITER_NOT_TIMEOUT ? 300 : WAIT_INFINITE);
@@ -1102,7 +1102,7 @@ private:
         stk::Sleep(_STK_RWMUTEX_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         sync::RWMutex *const rw = g_DeleteRW; // created by task 0 before it went to sleep
 
@@ -1279,7 +1279,7 @@ static void ResetTestState()
     g_InstancesDone = 0;
 
     g_Victim    = nullptr;
-    g_VictimTid = TID_NONE;
+    g_VictimTid = TID_NONE.Value;
 
     g_DeleteRW           = nullptr;
     g_DeleteVictim2      = nullptr;

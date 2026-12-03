@@ -180,12 +180,14 @@ Defines every kernel interface, type alias, and enumeration. Key contents:
 | Type      | Underlying  | Purpose                                              |
 |-----------|-------------|------------------------------------------------------|
 | `Word`    | `uintptr_t` | Native CPU word; used for stack, registers, pointers |
-| `TId`     | `Word`      | Task/thread identifier                               |
+| `TId`     | `struct { Word Value; }` | Task/thread identifier (strong type, see note below) |
 | `Timeout` | `int32_t`   | Tick-based timeout (`WAIT_INFINITE`, `NO_WAIT`)      |
 | `Ticks`   | `int64_t`   | Elapsed tick counter                                 |
 | `Time`    | `int64_t`   | Wall-clock-style time value (milliseconds)           |
 | `Cycles`  | `uint64_t`  | High-resolution cycle counter                        |
 | `Weight`  | `int32_t`   | Scheduling weight/priority value                     |
+
+**`TId` note:** `TId` is a strongly typed, trivially copyable, standard-layout wrapper of a single `Word` (`TId::Value`, raw type `TId::ValueType`), so it is passed and returned in a register exactly like a plain integer but cannot be mixed up with other integers (weights, timeouts, ticks). Construct it explicitly with `TId(raw)`, compare with `==` / `!=`, use `MakeIsrTid()` / `IsIsrTid()` for ISR ids. To share an id between contexts keep a `volatile TId::ValueType` and wrap it on read. Use `TId::ValueType` where a plain integer is required: the C API (`stk_tid_t`) and the Arm TrustZone gateway (`NSC_*`) functions, which must not take or return class types.
 
 **Key constants:** `TID_ISR_N` (upper 20-bit ISR sentinel), `TID_NONE` (0), `WAIT_INFINITE` (`INT32_MAX`), `NO_WAIT` (0), `NO_WEIGHT` (-1), `DEFAULT_WEIGHT` (1), `NO_TIME_SLICE` (0, see [Time-slicing](#time-slicing-kernel_timeslice)).
 

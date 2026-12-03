@@ -71,7 +71,7 @@ static stk::memory::BlockMemoryPool *g_Pool = nullptr;
 
 // Cancellation test state (see CancelAllocTask)
 static ITask * volatile g_Victim                 = nullptr;      // task whose wait gets cancelled (task 1)
-static volatile TId     g_VictimTid              = TID_NONE;     // same, as TId (for SleepCancel)
+static volatile TId::ValueType     g_VictimTid              = TID_NONE.Value;     // same, as TId (for SleepCancel)
 static volatile int32_t g_VictimResult[2]        = {-100, -100}; // EWaitResult of task 1 / task 2 (-100 = not set)
 static volatile bool    g_VictimGotBlock[2]      = {false, false}; // true if task 1 / task 2 received a block
 static volatile int64_t g_VictimElapsed[2]       = {0, 0};       // ms spent in the allocation call by task 1 / task 2
@@ -105,7 +105,7 @@ static volatile int32_t                 g_DeleteParam        = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_VictimTid);
+        stk::SleepCancel(TId(g_VictimTid));
     else
         g_Kernel.CancelTaskWait(g_Victim);
 }
@@ -809,7 +809,7 @@ private:
         stk::Sleep(_STK_POOL_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         void *blk = nullptr;
         EWaitResult r;
@@ -1057,7 +1057,7 @@ private:
         stk::Sleep(_STK_POOL_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         stk::memory::BlockMemoryPool *const pool = g_DeletePool; // created by task 0 before it went to sleep
 
@@ -1245,7 +1245,7 @@ static void ResetTestState()
     g_SharedCounter = 0;
 
     g_Victim             = nullptr;
-    g_VictimTid          = TID_NONE;
+    g_VictimTid = TID_NONE.Value;
     g_VictimSleepElapsed = 0;
 
     g_DeletePool          = nullptr;

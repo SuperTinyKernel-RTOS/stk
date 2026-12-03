@@ -71,7 +71,7 @@ static sync::EventFlags::SyncContext g_SyncCtx[2];
 
 // Cancellation test state (see CancelWaitTask)
 static ITask * volatile g_Victim                 = nullptr;     // task whose wait gets cancelled (task 1)
-static volatile TId     g_VictimTid              = TID_NONE;    // same, as TId (for SleepCancel)
+static volatile TId::ValueType     g_VictimTid              = TID_NONE.Value;    // same, as TId (for SleepCancel)
 static volatile uint32_t g_VictimResult[2]       = {0, 0};      // value returned by Wait() in task 1 / task 2 (0 = not set, Wait() never returns 0)
 static volatile int32_t  g_VictimEx              = 99;          // EWaitResult returned by the WaitEx() overload in task 1 (99 = not set)
 static volatile uint32_t g_VictimActual          = 0;           // actual_flags reported by that overload in task 1
@@ -97,7 +97,7 @@ static volatile int32_t g_DeleteParam            = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_VictimTid);
+        stk::SleepCancel(TId(g_VictimTid));
     else
         g_Kernel.CancelTaskWait(g_Victim);
 }
@@ -726,7 +726,7 @@ private:
         stk::Sleep(_STK_EF_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         if (m_scenario == CW_EX_CANCELED)
         {
@@ -1585,7 +1585,7 @@ static void ResetTestState(uint32_t initial_flags = 0U)
     g_TestComplete  = false;
 
     g_Victim             = nullptr;
-    g_VictimTid          = TID_NONE;
+    g_VictimTid = TID_NONE.Value;
     g_VictimSleepElapsed = 0;
     g_VictimEx           = 99;
     g_VictimActual       = 0;

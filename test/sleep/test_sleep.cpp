@@ -80,7 +80,7 @@ static volatile int32_t g_Result[_STK_SLEEP_TEST_TASKS_MAX] = {0};  // per-task 
 static volatile int32_t g_Result2 = 0;                              // second wait result (victim only)
 static volatile int32_t g_Elapsed2 = 0;                             // second wait time (victim only)
 static volatile int32_t g_Flag = 0;
-static volatile TId     g_Tid[_STK_SLEEP_TEST_TASKS_MAX] = {0};
+static volatile TId::ValueType     g_Tid[_STK_SLEEP_TEST_TASKS_MAX] = {0};
 static ITask *volatile  g_TaskPtr[_STK_SLEEP_TEST_TASKS_MAX] = {nullptr};
 
 // Kernel (KERNEL_SYNC is required by CancelTaskWait and Wait)
@@ -557,7 +557,7 @@ private:
         case SC_SLEEP_CANCEL:
         case SC_SLEEPUNTIL_CANCEL:
         case SC_WAIT_SLEEPCANCEL:
-            stk::SleepCancel(g_Tid[0]);
+            stk::SleepCancel(TId(g_Tid[0]));
             break;
         case SC_CANCELWAIT_ON_SLEEP:
         case SC_WAIT_CANCEL:
@@ -638,7 +638,7 @@ private:
 
     void Run()
     {
-        g_Tid[m_task_id] = stk::GetTid();
+        g_Tid[m_task_id] = stk::GetTid().Value;
         g_TaskPtr[m_task_id] = this;
 
         switch (m_task_id)

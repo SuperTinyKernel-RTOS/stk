@@ -52,6 +52,9 @@
 
 using namespace stk;
 
+// stk_tid_t is the raw value of stk::TId (see TId::Value), they must match
+STK_STATIC_ASSERT_DESC(sizeof(stk_tid_t) == sizeof(TId::ValueType), "stk_tid_t mismatch with TId::ValueType");
+
 #define STK_C_TASKS_MAX (STK_C_KERNEL_MAX_TASKS)
 
 // Forward decl.
@@ -782,7 +785,7 @@ stk_tid_t stk_task_get_id(const stk_task_t *tsk)
 {
     STK_ASSERT(tsk != nullptr);
 
-    return stk::GetTidFromUserTask(&tsk->handle);
+    return stk::GetTidFromUserTask(&tsk->handle).Value;
 }
 
 size_t stk_task_get_stack_space(const stk_task_t *tsk)
@@ -869,7 +872,7 @@ hw::HiResClock *stk_hires_clock_get_instance(stk_hires_clock_t *clk)
 // -----------------------------------------------------------------------------
 // Kernel services (available inside tasks)
 // -----------------------------------------------------------------------------
-stk_tid_t     stk_tid(void)                      { return stk::GetTid(); }
+stk_tid_t     stk_tid(void)                      { return stk::GetTid().Value; }
 stk_tick_t    stk_ticks(void)                    { return stk::GetTicks(); }
 uint32_t      stk_tick_resolution(void)          { return stk::GetTickResolution(); }
 stk_time_t    stk_time_now_ms(void)              { return stk::GetTimeNowMs(); }
@@ -882,7 +885,7 @@ void          stk_sleep(stk_timeout_t ticks)     { stk::Sleep(ticks); }
 void          stk_delay_ms(stk_timeout_t ms)     { stk::DelayMs(ms); }
 void          stk_sleep_ms(stk_timeout_t ms)     { stk::SleepMs(ms); }
 bool          stk_sleep_until(stk_tick_t ts)     { return stk::SleepUntil(ts); }
-void          stk_sleep_cancel(stk_tid_t tid)    { stk::SleepCancel(tid); }
+void          stk_sleep_cancel(stk_tid_t tid)    { stk::SleepCancel(stk::TId(tid)); }
 void          stk_yield(void)                    { stk::Yield(); }
 void          stk_exit_task(void)                { stk::ExitTask(); }
 

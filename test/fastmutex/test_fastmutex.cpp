@@ -52,7 +52,7 @@ static volatile int32_t g_ExpectedCounter = 0;
 static volatile int32_t g_AcquisitionOrder[_STK_FMUTEX_TEST_TASKS_MAX] = {0};
 static volatile int32_t g_OrderIndex = 0;
 static volatile int32_t g_InstancesDone = 0;
-static volatile TId     g_Task1Tid = TID_NONE;
+static volatile TId::ValueType     g_Task1Tid = TID_NONE.Value;
 static ITask *volatile  g_WaiterTask = nullptr;
 
 // Delete-with-waiter test state (see DeleteWithWaiterTask): a dedicated mutex which is destroyed while a task waits
@@ -69,8 +69,8 @@ static sync::FastMutex g_TestMutex;
 
 // Cancellation test state (see CancelWaitTask)
 static ITask * volatile g_Victim                 = nullptr;      // task whose wait gets cancelled (task 1)
-static volatile TId     g_VictimTid              = TID_NONE;     // same, as TId (for SleepCancel, handoff checks)
-static volatile TId     g_SecondTid              = TID_NONE;     // second waiter (task 2), for handoff checks
+static volatile TId::ValueType     g_VictimTid              = TID_NONE.Value;     // same, as TId (for SleepCancel, handoff checks)
+static volatile TId::ValueType     g_SecondTid              = TID_NONE.Value;     // second waiter (task 2), for handoff checks
 static volatile int32_t g_VictimResult[2]        = {-100, -100}; // EWaitResult of task 1 / task 2 (-100 = not set)
 static volatile int32_t g_VictimOwner[2]         = {-1, -1};     // 1/0: task 1 / task 2 owned the mutex after its wait ended (-1 = not set)
 static volatile int64_t g_VictimElapsed[2]       = {0, 0};       // ms spent in the lock attempt by task 1 / task 2
@@ -86,7 +86,7 @@ static volatile int32_t g_CancelParam            = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_VictimTid);
+        stk::SleepCancel(TId(g_VictimTid));
     else
         g_Kernel.CancelTaskWait(g_Victim);
 }
@@ -428,7 +428,7 @@ private:
 
             // ownership must have been passed to task 1 already
             bool handed_off = g_TestMutex.IsLocked() &&
-                              (g_TestMutex.GetOwner() == g_Task1Tid);
+                              (g_TestMutex.GetOwner() == TId(g_Task1Tid));
 
             // if ownership was not handed off (barging), TryLock() succeeds: release it so that
             // a failure of this test does not leave the mutex locked for the following tests
@@ -446,7 +446,7 @@ private:
         {
             stk::Sleep(_STK_FMUTEX_TEST_SHORT_SLEEP);
 
-            g_Task1Tid = CurrentTid();
+            g_Task1Tid = CurrentTid().Value;
             g_TestMutex.Lock(); // blocks until task 0 releases
 
             // keep the lock long enough for task 0 to run its checks
@@ -812,7 +812,7 @@ private:
         stk::Sleep(_STK_FMUTEX_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         const Timeout timeout = (m_scenario == CW_NOT_TIMEOUT ? 300 : WAIT_INFINITE);
 
@@ -863,7 +863,7 @@ private:
 
         stk::Sleep(2 * _STK_FMUTEX_TEST_SHORT_SLEEP); // block after task 1
 
-        g_SecondTid = stk::GetTid();
+        g_SecondTid = stk::GetTid().Value;
 
         const int64_t start = GetTimeNowMs();
         const EWaitResult r = g_TestMutex.TimedLockEx(WAIT_INFINITE);
@@ -948,7 +948,7 @@ private:
 
             g_TestMutex.Unlock();                            // must hand the mutex over to the second waiter
 
-            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == g_SecondTid);
+            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == TId(g_SecondTid));
 
             stk::Sleep(_STK_FMUTEX_TEST_SHORT_SLEEP * 5);    // second waiter holds for a while, then releases
 
@@ -969,7 +969,7 @@ private:
             g_TestMutex.Unlock();
             CancelVictim(m_use_sleep_cancel);
 
-            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == g_VictimTid);
+            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == TId(g_VictimTid));
 
             stk::Sleep(_STK_FMUTEX_TEST_SHORT_SLEEP * 3); // victim holds briefly, then releases
 
@@ -990,7 +990,7 @@ private:
 
             g_TestMutex.Unlock();                            // now the retried Lock() receives the mutex
 
-            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == g_VictimTid);
+            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == TId(g_VictimTid));
 
             stk::Sleep(_STK_FMUTEX_TEST_SHORT_SLEEP * 3);
 
@@ -1016,7 +1016,7 @@ private:
 
             g_TestMutex.Unlock();
 
-            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == g_VictimTid);
+            const bool handoff = g_TestMutex.IsLocked() && (g_TestMutex.GetOwner() == TId(g_VictimTid));
 
             stk::Sleep(_STK_FMUTEX_TEST_SHORT_SLEEP * 3);
 
@@ -1148,15 +1148,15 @@ static void ResetTestState()
     g_ExpectedCounter = 0;
     g_OrderIndex = 0;
     g_InstancesDone = 0;
-    g_Task1Tid = TID_NONE;
+    g_Task1Tid = TID_NONE.Value;
     g_WaiterTask = nullptr;
 
     for (int32_t i = 0; i < _STK_FMUTEX_TEST_TASKS_MAX; ++i)
         g_AcquisitionOrder[i] = 0;
 
     g_Victim             = nullptr;
-    g_VictimTid          = TID_NONE;
-    g_SecondTid          = TID_NONE;
+    g_VictimTid = TID_NONE.Value;
+    g_SecondTid = TID_NONE.Value;
     g_VictimSleepElapsed = 0;
 
     for (int32_t i = 0; i < 2; ++i)

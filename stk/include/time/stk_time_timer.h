@@ -590,7 +590,7 @@ public:
     explicit TimerHost() 
       : m_task_tick_memory(), m_task_handler_memory(), m_task_tick(), m_task_process(),
         m_active(), m_ready_list(), m_ready_event(false, false), m_now(0), m_polled(false), m_ready(false),
-        m_shutdown(false), m_running(), m_kernel(nullptr), m_tick_tid(TID_NONE)
+        m_shutdown(false), m_running(), m_kernel(nullptr), m_tick_tid(TID_NONE.Value)
     {}
 
     /*! \brief Destructor.
@@ -1104,7 +1104,7 @@ private:
     volatile bool                 m_shutdown;                                     //!< true once CMD_SHUTDOWN was received (task mode): handlers exit after draining m_ready_list
     Timer *volatile               m_running[STK_TIMER_THREADS_COUNT];             //!< timers whose callback is being executed by a handler task (one slot per handler: set inside the claim critical section, cleared and polled lock-free), see WaitCallbackDone()
     IKernel                      *m_kernel;                                       //!< kernel of the task mode (nullptr in polled mode)
-    volatile TId                  m_tick_tid;                                     //!< id of the tick task (TID_NONE until it runs), commands must not be waited for from it
+    volatile TId::ValueType       m_tick_tid;                                     //!< id of the tick task (TID_NONE until it runs), commands must not be waited for from it
 };
 
 // ---------------------------------------------------------------------------
@@ -1393,7 +1393,7 @@ inline void TimerHost::UpdateTime()
     Timeout next_sleep = NO_WAIT;
 
     // synchronous callers must never wait from this task (it is the one which completes their commands)
-    m_tick_tid = GetTid();
+    m_tick_tid = GetTid().Value;
 
     while (ProcessCommands(next_sleep))
     {
@@ -2173,7 +2173,7 @@ inline bool TimerHost::CanWait() const
     // task (the tick task completes the commands), not from an ISR, with the kernel scheduling (otherwise
     // nobody runs the tick task).
     return (m_ready && !m_polled && (m_kernel != nullptr) && !hw::IsInsideISR() &&
-            (m_kernel->GetState() == IKernel::KSTATE_RUNNING) && (GetTid() != m_tick_tid));
+            (m_kernel->GetState() == IKernel::KSTATE_RUNNING) && (GetTid() != TId(m_tick_tid)));
 }
 
 inline void TimerHost::CancelPending(Timer &tmr)

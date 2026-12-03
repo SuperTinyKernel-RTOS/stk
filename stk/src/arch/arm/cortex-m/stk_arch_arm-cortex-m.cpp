@@ -630,7 +630,7 @@ __stk_forceinline void HW_ForceContextSwitch(TId id)
         "MOV r0, %0     \n"     /* move id parameter into r0 */
         "SVC %1         \n"     /* trigger SVC interrupt */
         : /* output: none */
-        : "r" (id),
+        : "r" (id.Value),
           "I" (SVC_FORCE_SWITCH) /* 'r' uses any general register, mapped to r0 in assembly */
         : "r0", "memory"        /* r0 is clobbered with id, protect against compiler reordering */
     );
@@ -3132,7 +3132,7 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
         const ScopedDriverLock cs_;
     #endif
 
-        ctx.OnForceContextSwitch(exc_frame->R0);
+        ctx.OnForceContextSwitch(TId(exc_frame->R0));
         break; }
 
 #if STK_MPU
@@ -3787,11 +3787,14 @@ bool NSC_stk_hw_IsInsideISR()
 }
 
 /*! \brief  NSC gateway: for handling inside exception only (debugging).
+    \note   Returns the raw value of the id (\c TId::ValueType, a single register wide integer) and
+            not \c TId: only plain integers must be used in the signature of a Secure entry function,
+            the Non-Secure side wraps the value back with TId(value).
 */
 STK_TZ_NSC_GATEWAY
-TId NSC_stk_debug_GetCurrentTId()
+TId::ValueType NSC_stk_debug_GetCurrentTId()
 {
-    return GetContext().GetCurrentTId();
+    return GetContext().GetCurrentTId().Value;
 }
 
 // ############################################################################
@@ -3845,7 +3848,7 @@ TId PlatformArmCortexM::GetTid() const
     // return special TId which denotes ISR
     if (isr != 0U)
     {
-        const TId isr_tid = (TID_ISR_N | isr);
+        const TId isr_tid = MakeIsrTid(isr);
         STK_ASSERT(IsIsrTid(isr_tid));
         result = isr_tid;
     }

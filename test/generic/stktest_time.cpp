@@ -28,7 +28,7 @@ namespace stk
         int32_t resolution;
 
         static IKernelService *GetInstance() { return NULL; }
-        TId GetTid() const override { return 0; }
+        TId GetTid() const override { return TID_NONE; }
         Ticks GetTicks() const override { return ticks; }
         uint32_t GetTickResolution() const override { return resolution; }
         void Delay(Timeout ticks) override { (void)ticks; }
@@ -636,7 +636,7 @@ TEST(TimerHost, Polled_Process_Empty)
 
     CHECK_EQUAL(WAIT_INFINITE, p.host.Process());
     CHECK_TRUE(p.host.IsEmpty());
-    CHECK_FALSE(p.host.IsHostTid(1));
+    CHECK_FALSE(p.host.IsHostTid(TId(1)));
     CHECK_FALSE(p.host.IsHostTid(TID_NONE));
 }
 

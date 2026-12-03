@@ -119,7 +119,7 @@ public:
         \return    True if lock acquired (including a recursive acquisition by the owner), false if
                    the lock is owned by another thread.
     */
-    bool TryLock() { return TimedLock(NO_WAIT); }
+    bool TryLock() override { return TimedLock(NO_WAIT); }
 
     /*! \brief     Release lock.
         \warning   ISR-safe.

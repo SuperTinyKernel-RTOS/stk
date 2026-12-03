@@ -184,14 +184,14 @@ static void InitMpuSharedData()
     const size_t data_size = __stk_mpu_shared_data_end - __stk_mpu_shared_data_start;
     if (data_size > 0)
     {
-        STK_MEMCPY(__stk_mpu_shared_data_start, __stk_mpu_shared_data_source__, data_size);
+        MemCpy(__stk_mpu_shared_data_start, __stk_mpu_shared_data_source__, data_size);
     }
 
     // zero-fill the BSS region
     const size_t bss_size = __stk_mpu_shared_bss_end - __stk_mpu_shared_bss_start;
     if (bss_size > 0)
     {
-        STK_MEMSET(__stk_mpu_shared_bss_start, 0, bss_size);
+        MemCpy(__stk_mpu_shared_bss_start, 0, bss_size);
     }
 }
 PICO_RUNTIME_INIT_FUNC(InitMpuSharedData, "00100");
@@ -206,7 +206,7 @@ static void InitSecureData()
     const size_t data_size = __secure_data_end - __secure_data_start;
     if (data_size > 0)
     {
-        STK_MEMCPY(__secure_data_start, __secure_data_source__, data_size);
+        MemCpy(__secure_data_start, __secure_data_source__, data_size);
     }
 }
 PICO_RUNTIME_INIT_FUNC(InitSecureData, "00100");
@@ -499,7 +499,7 @@ class PlatformEventHandler final : public stk::IPlatform::IEventOverrider
             printf("\r\n================== HARD FAULT DETECTED ===================\r\n");
         }
 
-        printf("ITask *: 0x%08X:\r\n", (unsigned int)tid);
+        printf("ITask *: 0x%08X:\r\n", (unsigned int)tid.Value);
 
         printf("EXC_RETURN: 0x%08X\r\n\r\n", (unsigned int)ctx->EXC_RETURN);
 

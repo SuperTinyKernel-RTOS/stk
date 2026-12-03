@@ -108,7 +108,7 @@ stk_tid_t stk_mutex_get_owner(const stk_mutex_t *mtx)
 {
     STK_ASSERT(mtx != nullptr);
 
-    return static_cast<stk_tid_t>(mtx->handle.GetOwner());
+    return static_cast<stk_tid_t>(mtx->handle.GetOwner().Value);
 }
 
 bool stk_mutex_is_locked(const stk_mutex_t *mtx)
@@ -157,7 +157,7 @@ stk_tid_t stk_mutex_get_next_waiter(const stk_mutex_t *mtx)
 {
     STK_ASSERT(mtx != nullptr);
 
-    return static_cast<stk_tid_t>(mtx->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(mtx->handle.GetNextWaiter().Value);
 }
 
 Mutex *stk_mutex_get_instance(stk_mutex_t *mtx)
@@ -229,7 +229,7 @@ stk_tid_t stk_fastmutex_get_owner(const stk_fastmutex_t *mtx)
 {
     STK_ASSERT(mtx != nullptr);
 
-    return static_cast<stk_tid_t>(mtx->handle.GetOwner());
+    return static_cast<stk_tid_t>(mtx->handle.GetOwner().Value);
 }
 
 bool stk_fastmutex_is_locked(const stk_fastmutex_t *mtx)
@@ -271,7 +271,7 @@ stk_tid_t stk_fastmutex_get_next_waiter(const stk_fastmutex_t *mtx)
 {
     STK_ASSERT(mtx != nullptr);
 
-    return static_cast<stk_tid_t>(mtx->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(mtx->handle.GetNextWaiter().Value);
 }
 
 FastMutex *stk_fastmutex_get_instance(stk_fastmutex_t *mtx)
@@ -436,7 +436,7 @@ stk_tid_t stk_cv_get_next_waiter(const stk_cv_t *cv)
 {
     STK_ASSERT(cv != nullptr);
 
-    return static_cast<stk_tid_t>(cv->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(cv->handle.GetNextWaiter().Value);
 }
 
 ConditionVariable *stk_cv_get_instance(stk_cv_t *cv)
@@ -549,7 +549,7 @@ stk_tid_t stk_event_get_next_waiter(const stk_event_t *ev)
 {
     STK_ASSERT(ev != nullptr);
 
-    return static_cast<stk_tid_t>(ev->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(ev->handle.GetNextWaiter().Value);
 }
 
 Event *stk_event_get_instance(stk_event_t *ev)
@@ -672,7 +672,7 @@ stk_tid_t stk_sem_get_next_waiter(const stk_sem_t *sem)
 {
     STK_ASSERT(sem != nullptr);
 
-    return static_cast<stk_tid_t>(sem->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(sem->handle.GetNextWaiter().Value);
 }
 
 SemaphoreT<stk_sem_val_t> *stk_sem_get_instance(stk_sem_t *sem)
@@ -825,7 +825,7 @@ stk_tid_t stk_ef_get_next_waiter(const stk_ef_t *ef)
 {
     STK_ASSERT(ef != nullptr);
 
-    return static_cast<stk_tid_t>(ef->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(ef->handle.GetNextWaiter().Value);
 }
 
 EventFlagsT<stk_ef_val_t> *stk_ef_get_instance(stk_ef_t *ef)
@@ -1356,7 +1356,7 @@ stk_tid_t stk_msgq_get_next_waiter(const stk_msgq_t *mq)
 {
     STK_ASSERT(mq != nullptr);
 
-    return static_cast<stk_tid_t>(mq->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(mq->handle.GetNextWaiter().Value);
 }
 
 MessageQueue *stk_msgq_get_instance(stk_msgq_t *mq)

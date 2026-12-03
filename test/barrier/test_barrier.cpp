@@ -94,7 +94,7 @@ static const uint8_t                  DELETED_FILL    = 0xDD;
 // Cancellation test state (see CancelWaitTask); the first index is the task id
 static const int32_t    CR_NOT_SET      = -100; // result not recorded yet
 static ITask * volatile g_CancelTask[_STK_BARRIER_TEST_TASKS_MAX];      // published by every task when it starts
-static volatile TId     g_CancelTid[_STK_BARRIER_TEST_TASKS_MAX];       // same, as TId (for SleepCancel)
+static volatile TId::ValueType     g_CancelTid[_STK_BARRIER_TEST_TASKS_MAX];       // same, as TId (for SleepCancel)
 static volatile int32_t g_CancelResult[_STK_BARRIER_TEST_TASKS_MAX][2]; // Barrier::EResult of the 1st / 2nd WaitEx() call
 static volatile int64_t g_CancelElapsed[_STK_BARRIER_TEST_TASKS_MAX][2];// ms spent in the 1st / 2nd WaitEx() call
 static volatile int32_t g_CancelDone[_STK_BARRIER_TEST_TASKS_MAX];      // 1 once the task has finished its script
@@ -113,7 +113,7 @@ static volatile int32_t  g_DeleteParam     = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_CancelTid[1]);
+        stk::SleepCancel(TId(g_CancelTid[1]));
     else
         g_Kernel.CancelTaskWait(g_CancelTask[1]);
 }
@@ -531,7 +531,7 @@ private:
 
         // publish this task for the canceller (task 1 is the victim) and for the watchdog
         g_CancelTask[m_task_id] = static_cast<ITask *>(this);
-        g_CancelTid[m_task_id]  = stk::GetTid();
+        g_CancelTid[m_task_id] = stk::GetTid().Value;
 
         if (m_task_id == (_STK_BARRIER_TEST_TASKS_MAX - 1))
         {
@@ -851,7 +851,7 @@ private:
 
         // publish this task for the watchdog
         g_CancelTask[m_task_id] = static_cast<ITask *>(this);
-        g_CancelTid[m_task_id]  = stk::GetTid();
+        g_CancelTid[m_task_id] = stk::GetTid().Value;
 
         if (m_task_id == (_STK_BARRIER_TEST_TASKS_MAX - 1))
         {
@@ -1033,7 +1033,7 @@ static void ResetTestState()
         g_Phase2Sum[i] = 0;
 
         g_CancelTask[i] = nullptr;
-        g_CancelTid[i]  = TID_NONE;
+        g_CancelTid[i] = TID_NONE.Value;
         g_CancelDone[i] = 0;
 
         for (int32_t call = 0; call < 2; ++call)

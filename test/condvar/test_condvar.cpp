@@ -67,7 +67,7 @@ static sync::ConditionVariable g_TestCond;
 
 // Cancellation test state (see CancelWaitTask)
 static ITask * volatile g_Victim                 = nullptr;      // task whose wait gets cancelled (task 1)
-static volatile TId     g_VictimTid              = TID_NONE;     // same, as TId (for SleepCancel)
+static volatile TId::ValueType     g_VictimTid              = TID_NONE.Value;     // same, as TId (for SleepCancel)
 static volatile int32_t g_VictimResult[2]        = {-100, -100}; // EWaitResult of task 1 / task 2 (-100 = not set)
 static volatile int64_t g_VictimElapsed[2]       = {0, 0};       // ms spent in WaitEx() by task 1 / task 2
 static volatile int32_t g_VictimOwnsMutex[2]     = {0, 0};       // 1 if task 1 / task 2 owned g_TestMutex on return from WaitEx()
@@ -96,7 +96,7 @@ static volatile int32_t g_DeleteParam            = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_VictimTid);
+        stk::SleepCancel(TId(g_VictimTid));
     else
         g_Kernel.CancelTaskWait(g_Victim);
 }
@@ -651,7 +651,7 @@ private:
         stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         const Timeout timeout = (m_scenario == CW_NOT_TIMEOUT ? 300 : WAIT_INFINITE);
 
@@ -662,7 +662,7 @@ private:
 
         g_VictimElapsed[0]    = GetTimeNowMs() - start;
         g_VictimResult[0]     = static_cast<int32_t>(r);
-        g_VictimOwnsMutex[0]  = (g_TestMutex.GetOwner() == g_VictimTid ? 1 : 0);
+        g_VictimOwnsMutex[0]  = (g_TestMutex.GetOwner() == TId(g_VictimTid) ? 1 : 0);
 
         g_TestMutex.Unlock();
 
@@ -864,7 +864,7 @@ private:
         stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         sync::ConditionVariable *const cond = g_DeleteCond; // created by task 0 before it went to sleep
 
@@ -876,7 +876,7 @@ private:
         const EWaitResult r = (cond != nullptr ? cond->WaitEx(g_TestMutex, WAIT_INFINITE) : WAIT_RESULT_FAIL);
 
         g_VictimElapsed[0]   = GetTimeNowMs() - start;
-        g_VictimOwnsMutex[0] = (g_TestMutex.GetOwner() == g_VictimTid ? 1 : 0);
+        g_VictimOwnsMutex[0] = (g_TestMutex.GetOwner() == TId(g_VictimTid) ? 1 : 0);
         g_VictimResult[0]    = static_cast<int32_t>(r);
 
         // the kernel is in a sane state: a wait on another condition variable works and the task is not stuck in a wait
@@ -884,7 +884,7 @@ private:
         const EWaitResult r2 = g_TestCond.WaitEx(g_TestMutex, 20);
 
         g_DeleteCheckElapsed = GetTimeNowMs() - start2;
-        g_DeleteCheckOwns    = (g_TestMutex.GetOwner() == g_VictimTid ? 1 : 0);
+        g_DeleteCheckOwns    = (g_TestMutex.GetOwner() == TId(g_VictimTid) ? 1 : 0);
         g_DeleteCheckResult  = static_cast<int32_t>(r2);
 
         g_TestMutex.Unlock();
@@ -1017,7 +1017,7 @@ static void ResetTestState()
         g_AcquisitionOrder[i] = 0;
 
     g_Victim             = nullptr;
-    g_VictimTid          = TID_NONE;
+    g_VictimTid = TID_NONE.Value;
     g_VictimSleepElapsed = 0;
 
     g_DeleteVictim2      = nullptr;

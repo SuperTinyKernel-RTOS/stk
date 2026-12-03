@@ -2329,7 +2329,7 @@ protected:
             SleepTrapStackMemory wrapper(&sleep.memory);
             sleep.stack.access_mode = ACCESS_PRIVILEGED;
         #if STK_STACK_NEEDS_TASK_ID
-            sleep.stack.tid  = SYS_TASK_ID_SLEEP;
+            sleep.stack.tid  = TId(SYS_TASK_ID_SLEEP);
         #endif
 
             STK_UNUSED(m_platform.InitStack(STACK_SLEEP_TRAP, &sleep.stack, &wrapper, nullptr));
@@ -2343,7 +2343,7 @@ protected:
             ExitTrapStackMemory wrapper(&exit.memory);
             exit.stack.access_mode = ACCESS_PRIVILEGED;
         #if STK_STACK_NEEDS_TASK_ID
-            exit.stack.tid = SYS_TASK_ID_EXIT;
+            exit.stack.tid = TId(SYS_TASK_ID_EXIT);
         #endif
 
             STK_UNUSED(m_platform.InitStack(STACK_EXIT_TRAP, &exit.stack, &wrapper, nullptr));

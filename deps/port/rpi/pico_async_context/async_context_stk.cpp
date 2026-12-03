@@ -209,13 +209,13 @@ void async_context_stk_wake_up(async_context_t *self_base)
 {
     async_context_stk_t *self = (async_context_stk_t *)self_base;
 
-    if (self->task_tid == stk::TID_NONE)
+    if (self->task_tid == stk::TID_NONE.Value)
     {
         return; // worker task hasn't started running yet
     }
 
     // short-circuit: GetTid() is not evaluated in an ISR
-    if (stk::hw::IsInsideISR() || (stk::GetTid() != self->task_tid))
+    if (stk::hw::IsInsideISR() || (stk::GetTid() != stk::TId(self->task_tid)))
     {
         self->task_wake_sem.TrySignal();
         self->work_needed_sem.TrySignal();
@@ -337,7 +337,7 @@ void async_context_stk_release_lock(async_context_t *self_base)
     {
         // Always process on outermost unlock exit, to catch cases (e.g. lwIP) where there's no
         // explicit notification when a timer is added.
-        if (self->task_tid != stk::GetTid())
+        if (stk::TId(self->task_tid) != stk::GetTid())
         {
             // Defer the wakeup until after we release the lock, otherwise it can wake the task
             // only to have it immediately block on us again.
@@ -448,7 +448,7 @@ void async_context_stk::Worker::Run()
 
     // TId is only known once the task actually starts running; record it so wake_up() can tell
     // whether it is being called from this same task (avoiding a redundant self-wake).
-    self->task_tid = stk::GetTid();
+    self->task_tid = stk::GetTid().Value;
 
     do
     {
@@ -510,7 +510,7 @@ bool async_context_stk_init(async_context_stk_t *self, async_context_stk_config_
     self->timer_host       = config->timer_host;
     self->nesting          = 0U;
     self->task_should_exit = false;
-    self->task_tid         = stk::TID_NONE;
+    self->task_tid         = stk::TID_NONE.Value;
 
     self->timer.Bind(self);
     self->task.Bind(self, config->task_stack, config->task_stack_size,

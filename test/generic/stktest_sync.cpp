@@ -428,9 +428,9 @@ struct WaiterListStub final : public SyncObjectBase
     }
 };
 
-static const TId TEST_TID_1 = 0x100;
-static const TId TEST_TID_2 = 0x200;
-static const TId TEST_TID_3 = 0x300;
+static const TId TEST_TID_1 = TId(0x100);
+static const TId TEST_TID_2 = TId(0x200);
+static const TId TEST_TID_3 = TId(0x300);
 
 TEST(Sync, WaiterIntrospection_Empty)
 {
@@ -3612,8 +3612,8 @@ TEST(Sync, Semaphore_InsideISR_BlockingWait_Asserts)
 // (settable), simulates blocked waiters (wait list entries) and scripts the outcome of Wait(). Together with the
 // recording of the priority-inheritance calls this drives every path of the mutex logic.
 
-static const TId MTX_OWNER  = 0x10; // another task, owns the mutex
-static const TId MTX_CALLER = 0x20; // the "current task" by default
+static const TId MTX_OWNER  = TId(0x10); // another task, owns the mutex
+static const TId MTX_CALLER = TId(0x20); // the "current task" by default
 
 struct MtxServiceFake : public KernelServiceMock
 {
@@ -3673,7 +3673,7 @@ struct MtxServiceFake : public KernelServiceMock
             r = script[script_idx++];
 
         // the caller is a blocked waiter while the wait lasts
-        WaitObjectStub *const w = AddWaiter(sobj, static_cast<TId>(m_tid));
+        WaitObjectStub *const w = AddWaiter(sobj, m_tid);
 
         // actions of the other tasks which happen while the caller is blocked
         if (on_wait)
@@ -3682,7 +3682,7 @@ struct MtxServiceFake : public KernelServiceMock
         if ((r == WAIT_RESULT_SIGNAL) && handover && (unlocker != NULL))
         {
             // the owner releases the mutex: ownership is handed over to the waiter (us)
-            const size_t saved = m_tid;
+            const TId saved = m_tid;
             m_tid = owner_tid;
             unlocker->Unlock();
             m_tid = saved;
@@ -3998,7 +3998,7 @@ MTX_TEST(Unlock_HandsOverToWaiters)
     MtxFixture f;
     M m;
 
-    const TId W1 = 0x31, W2 = 0x32;
+    const TId W1 = TId(0x31), W2 = TId(0x32);
 
     CHECK_TRUE(m.TryLock());
 
@@ -4238,17 +4238,17 @@ TEST(Sync, Mutex_Recursive_HandOverResetsDepth)
     m.Lock();
     m.Lock();
 
-    f.fake.AddWaiter(MTX_SOBJ(m), 0x31);
+    f.fake.AddWaiter(MTX_SOBJ(m), TId(0x31));
 
     m.Unlock();
     CHECK_EQUAL(1, m.GetRecursionCount());
     CHECK_EQUAL(MTX_CALLER, m.GetOwner()); // still nested
 
     m.Unlock();
-    CHECK_EQUAL(0x31, m.GetOwner());
+    CHECK_EQUAL(TId(0x31), m.GetOwner());
     CHECK_EQUAL(1, m.GetRecursionCount());
 
-    f.fake.m_tid = 0x31;
+    f.fake.m_tid = TId(0x31);
     m.Unlock();
     CHECK_EQUAL(0, m.GetRecursionCount());
 }
@@ -4934,9 +4934,9 @@ TEST(Sync, Semaphore_Signal_HandsTokenToFirstWaiter_Fifo)
     MtxFixture f;
     sync::Semaphore sem;
 
-    WaitObjectStub *w1 = f.fake.AddWaiter(MTX_SOBJ(sem), 0x31);
-    WaitObjectStub *w2 = f.fake.AddWaiter(MTX_SOBJ(sem), 0x32);
-    WaitObjectStub *w3 = f.fake.AddWaiter(MTX_SOBJ(sem), 0x33);
+    WaitObjectStub *w1 = f.fake.AddWaiter(MTX_SOBJ(sem), TId(0x31));
+    WaitObjectStub *w2 = f.fake.AddWaiter(MTX_SOBJ(sem), TId(0x32));
+    WaitObjectStub *w3 = f.fake.AddWaiter(MTX_SOBJ(sem), TId(0x33));
 
     sem.Signal();
     CHECK_EQUAL(1, w1->m_wake_count);
@@ -4969,7 +4969,7 @@ TEST(Sync, Semaphore_TrySignal_WithWaiter_IgnoresLimits)
     MtxFixture f;
     sync::Semaphore sem(0U, 1U);
 
-    WaitObjectStub *w = f.fake.AddWaiter(MTX_SOBJ(sem), 0x31);
+    WaitObjectStub *w = f.fake.AddWaiter(MTX_SOBJ(sem), TId(0x31));
 
     CHECK_TRUE(sem.TrySignal(static_cast<uint16_t>(0U)));
     CHECK_EQUAL(1, w->m_wake_count);
@@ -4992,8 +4992,8 @@ TEST(Sync, Semaphore_Destroyed_WithWaiters_ReleasedAsDeleted)
         sync::Semaphore sem;
         sobj = MTX_SOBJ(sem);
 
-        w1 = f.fake.AddWaiter(sobj, 0x31);
-        w2 = f.fake.AddWaiter(sobj, 0x32);
+        w1 = f.fake.AddWaiter(sobj, TId(0x31));
+        w2 = f.fake.AddWaiter(sobj, TId(0x32));
     }
 
     CHECK_EQUAL(1, w1->m_delete_count);

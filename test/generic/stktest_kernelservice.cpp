@@ -117,8 +117,8 @@ TEST(KernelService, GetTid)
     platform->ProcessTick();
 
     // task/thread id is a pointer to the user task
-    size_t tid = stk::GetTid();
-    CHECK_EQUAL(tid, (size_t)&task);
+    TId tid = stk::GetTid();
+    CHECK_EQUAL(tid, TId(hw::PtrToWord(&task)));
 }
 
 TEST(KernelService, GetTickResolution)

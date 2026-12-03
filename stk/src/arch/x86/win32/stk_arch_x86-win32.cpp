@@ -150,7 +150,7 @@ static struct Context final : public PlatformContext
         m_winmm_dll(nullptr),
         m_timer_thread(nullptr),
         m_switch_event(nullptr),
-        m_pending_switch_id(TID_NONE),
+        m_pending_switch_id(TID_NONE.Value),
         m_tls(TLS_OUT_OF_INDEXES),
         m_tasks(),
         m_task_threads(),
@@ -177,7 +177,7 @@ static struct Context final : public PlatformContext
         m_stop_signal       = false;
         m_csu_nesting       = 0;
         m_timer_tid         = 0;
-        m_pending_switch_id = TID_NONE;
+        m_pending_switch_id = TID_NONE.Value;
     #if STK_TICKLESS_IDLE
         m_sleep_ticks       = 0;
     #endif
@@ -345,7 +345,7 @@ static struct Context final : public PlatformContext
     HMODULE                        m_winmm_dll;     //!< Winmm.dll (loaded with LoadLibrary)
     HANDLE                         m_timer_thread;  //!< timer thread handle
     HANDLE                         m_switch_event;  //!< signaled by a task thread to ask TimerThread to perform a forced context switch on its behalf
-    volatile TId                   m_pending_switch_id; //!< target task id of the pending forced switch requested via m_switch_event (written by task threads, read by TimerThread)
+    volatile TId::ValueType        m_pending_switch_id; //!< target task id of the pending forced switch requested via m_switch_event (written by task threads, read by TimerThread)
     DWORD                          m_tls;           //!< TLS
     std::list<TaskContext *>       m_tasks;         //!< list of task internal contexts
     std::vector<HANDLE>            m_task_threads;  //!< task threads
@@ -642,7 +642,7 @@ void Context::ForceContextSwitch(TId id)
     {
         // notify TimerThread to cause a context switch,
         // note: the id must be published before the event is signaled (SetEvent() is a full barrier)
-        m_pending_switch_id = id;
+        m_pending_switch_id = id.Value;
         __stk_full_memfence();
         SetEvent(m_switch_event);
     }
@@ -654,7 +654,7 @@ void Context::OnForceContextSwitch()
 
     // read the requested id once (under m_cs) so that a concurrent request from another task
     // cannot change it between the read and its use, a stale id is ignored by the kernel
-    const TId id = m_pending_switch_id;
+    const TId id = TId(m_pending_switch_id);
 
     if (m_handler->OnForceContextSwitch(id, m_stack_idle, m_stack_active))
     {
