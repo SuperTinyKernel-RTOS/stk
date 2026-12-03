@@ -20,22 +20,22 @@ using namespace stk::test;
 
 STK_TEST_DECL_ASSERT;
 
-#define _STK_TIMER_TEST_TIMEOUT     1000
-#define _STK_TIMER_TEST_SHORT_SLEEP 10
-#define _STK_TIMER_TEST_LONG_SLEEP  100
+#define _STK_TIMER_TEST_TIMEOUT       1000
+#define _STK_TIMER_TEST_SHORT_SLEEP   10
+#define _STK_TIMER_TEST_LONG_SLEEP    100
 
 #ifdef __ARM_ARCH_6M__ // ARM Cortex-M0
-#define _STK_TIMER_TEST_TASKS_MAX   2
-#define _STK_TIMER_STACK_SIZE       256
-#define STK_TASK
+    #define _STK_TIMER_TEST_TASKS_MAX 2
+    #define _STK_TIMER_STACK_SIZE     256
+    #define STK_TASK
 #elif defined(_STK_ARCH_RISC_V)
-#define _STK_TIMER_TEST_TASKS_MAX   5
-#define _STK_TIMER_STACK_SIZE       384
-#define STK_TASK                    static
+    #define _STK_TIMER_TEST_TASKS_MAX 5
+    #define _STK_TIMER_STACK_SIZE     384
+    #define STK_TASK                  static
 #else
-#define _STK_TIMER_TEST_TASKS_MAX   5
-#define _STK_TIMER_STACK_SIZE       256
-#define STK_TASK                    static
+    #define _STK_TIMER_TEST_TASKS_MAX 5
+    #define _STK_TIMER_STACK_SIZE     256
+    #define STK_TASK                  static
 #endif
 
 namespace stk {
