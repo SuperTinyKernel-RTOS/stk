@@ -818,7 +818,8 @@ __stk_forceinline void HW_CriticalSectionEnd(Word ses)
     __ISB();
 }
 
-/*! \class  ScopedHwIrqLock
+#if (STK_ARCH_CPU_COUNT == 1)
+/*! \class  ScopedDriverLock
     \brief  RAII wrapper over HW_CriticalSectionStart()/HW_CriticalSectionEnd(): masks local interrupts
             for the lifetime of the object and restores the previous state on scope exit (any path).
     \note   M-mode only (accesses mstatus). It is NOT hw::CriticalSection: no nesting counter, no multi-hart
@@ -827,23 +828,26 @@ __stk_forceinline void HW_CriticalSectionEnd(Word ses)
             which leave through mret, panic handler): those restore mstatus by other means.
     \note   Force-inlined: generates the same code as the explicit Start/End pair.
 */
-class ScopedHwIrqLock
+class ScopedDriverLock
 {
 public:
-    __stk_forceinline ScopedHwIrqLock() : m_ses(HW_CriticalSectionStart())
+    __stk_forceinline ScopedDriverLock() : m_ses(HW_CriticalSectionStart())
     {}
 
-    __stk_forceinline ~ScopedHwIrqLock()
+    __stk_forceinline ~ScopedDriverLock()
     {
         HW_CriticalSectionEnd(m_ses);
     }
 
-    ScopedHwIrqLock(const ScopedHwIrqLock &) = delete;
-    ScopedHwIrqLock &operator=(const ScopedHwIrqLock &) = delete;
+    ScopedDriverLock(const ScopedDriverLock &) = delete;
+    ScopedDriverLock &operator=(const ScopedDriverLock &) = delete;
 
 private:
     const Word m_ses;
 };
+#else
+typedef hw::CriticalSection::ScopedLock ScopedDriverLock;
+#endif
 
 /*! \brief     Attempt to acquire a spin-lock without blocking (RISC-V).
     \details   Uses a GCC built-in atomic test-and-set with acquire memory ordering.
@@ -1645,7 +1649,7 @@ struct Context final : public PlatformContext
     __stk_forceinline void ProcessTick()
     {
         // process tick - scheduler may update m_stack_active to point at a new task
-        const ScopedHwIrqLock cs_;
+        const ScopedDriverLock cs_;
 
     #if STK_TICKLESS_IDLE
         Timeout ticks = m_sleep_ticks;
@@ -2954,7 +2958,7 @@ void drv::OnTaskExit()
 
     {
         // scoped: the section must end before the idle loop below (which never returns)
-        const ScopedHwIrqLock cs_;
+        const ScopedDriverLock cs_;
 
         ctx.m_handler->OnTaskExit(ctx.m_stack_active);
     }
@@ -3289,7 +3293,9 @@ uint32_t PlatformRiscV::GetTickResolution() const
 
 void PlatformRiscV::ForceContextSwitch(TId id)
 {
-    const ScopedHwIrqLock cs_;
+    // use hw::CriticalSection unconditionally to pair it with external Wake() - required
+    // for multi-core CPU
+    const hw::CriticalSection::ScopedLock cs_;
 
     Context &ctx = GetContext();
     STK_ASSERT(ctx.m_started);

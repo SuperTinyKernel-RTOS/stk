@@ -2265,6 +2265,10 @@ public:
     {
         m_task_now->ScheduleSleep(ticks);
     }
+    void WakeActiveTask()
+    {
+        m_task_now->Wake();
+    }
 #endif
 
 protected:
@@ -2698,14 +2702,22 @@ protected:
 
         STK_ASSERT(task != nullptr);
 
-        // note: called from inside ISR, therefore protection by critical section is not needed
+        // note: on Cortex-M this runs inside the SVC ISR; on RISC-V it runs in task context, so the platform
+        // driver must hold the same lock as the sync primitives (hw::CriticalSection) around this call, to
+        // serialize with Wake() issued from another core
 
         if (task->GetTid() == id)
         {
             // current task is busy-waiting to be de-scheduled
             if (task->IsSleeping())
             {
-                if ((task->m_state & KernelTask::STATE_SLEEP_PENDING) != 0U)
+                const bool sleep_pending = ((task->m_state & KernelTask::STATE_SLEEP_PENDING) != 0U);
+                const bool wake_pending  = ((task->m_state & KernelTask::STATE_WAKE_PENDING)  != 0U);
+
+                // if Wake() already raced in (signal from another core/ISR before this forced switch ran),
+                // do not consume the pending flags here: leave it to the tick, UpdateTaskState() reads
+                // WAKE_PENDING before clearing it and handles this race correctly
+                if (sleep_pending && !wake_pending)
                 {
                     // the lock holder is leaving the CPU (exit, the only way: see OnTaskExit): release the lock, it must not leak
                     if (m_kstate == KSTATE_LOCKED)

@@ -368,7 +368,7 @@ inline bool ISyncObject::Tick(Timeout elapsed_ticks)
     // each core may call Tick() concurrently for the same sync object,
     // and ISyncObject::Tick() is not re-entrant.
 #if (STK_ARCH_CPU_COUNT > 1)
-    const hw::CriticalSection::ScopedLock cs_;
+    hw::CriticalSection::ScopedLock cs_;
 #endif
 
     IWaitObject *itr = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
