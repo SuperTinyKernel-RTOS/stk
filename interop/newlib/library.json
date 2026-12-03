@@ -1,0 +1,62 @@
+{
+  "name": "SuperTinyKernel-Newlib",
+  "version": "1.8.0",
+  "description": "Newlib retargetable-locking shim for SuperTinyKernel RTOS: makes malloc(), stdio and other Newlib services thread-safe. Requires the SuperTinyKernel package (built with KERNEL_SYNC) and a Newlib built with _RETARGETABLE_LOCKING.",
+  "keywords": [
+    "rtos",
+    "newlib",
+    "thread-safe",
+    "locking",
+    "kernel",
+    "embedded"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SuperTinyKernel-RTOS/stk.git"
+  },
+  "authors": [
+    {
+      "name": "Neutron Code Limited",
+      "email": "contact@supertinykernel.org",
+      "url": "https://supertinykernel.org",
+      "maintainer": true
+    }
+  ],
+  "license": "MIT",
+  "homepage": "https://supertinykernel.org",
+  "frameworks": "*",
+  "platforms": [
+    "ststm32",
+    "nxpimxrt",
+    "nxplpc",
+    "freescalekinetis",
+    "raspberrypi",
+    "nordicnrf51",
+    "nordicnrf52",
+    "atmelsam",
+    "siliconlabsefm32",
+    "maxim32",
+    "teensy",
+    "titiva",
+    "infineonxmc",
+    "renesas-ra",
+    "gd32v",
+    "sifive"
+  ],
+  "dependencies": [
+    {
+      "name": "SuperTinyKernel",
+      "version": ">=1.8.0 <2.0.0"
+    }
+  ],
+  "export": {
+    "include": [
+      "src",
+      "README.md"
+    ]
+  },
+  "build": {
+    "srcDir": "src",
+    "libArchive": false
+  }
+}

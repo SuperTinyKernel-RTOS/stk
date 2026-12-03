@@ -17,6 +17,9 @@ and updates:
 
   * stk/include/stk_version.h  -> STK_VERSION_MAJOR / STK_VERSION_MINOR / STK_VERSION_PATCH
   * library.json               -> "version"
+  * interop/**/library.json    -> "version" and the range ">=X.Y.Z <(X+1).0.0" of the "SuperTinyKernel"
+                                  dependency (PlatformIO packages of the interoperability layers, they are
+                                  released in lockstep with the kernel)
 
 The version must be plain Semantic Versioning ``MAJOR.MINOR.PATCH`` without leading
 zeros (e.g. 1.8.0, 1.10.0). Each field must be in 0..255 because stk_version.h packs
@@ -37,6 +40,10 @@ ROOT = Path(__file__).resolve().parent
 VERSION_FILE = ROOT / "version.txt"
 HEADER_FILE = ROOT / "stk" / "include" / "stk_version.h"
 LIBRARY_JSON = ROOT / "library.json"
+# PlatformIO manifests of the interoperability layers (interop/c, interop/freertos, ...)
+INTEROP_LIBRARY_JSONS = sorted(ROOT.glob("interop/**/library.json"))
+# Name of the core package which the interoperability packages depend on
+CORE_PACKAGE_NAME = "SuperTinyKernel"
 
 # Plain SemVer core: no leading zeros, no pre-release/build suffix.
 SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
@@ -93,23 +100,41 @@ def update_header(text, parts):
     return text
 
 
-def update_library_json(text, version):
-    """Replace the top-level "version" value, keeping the file formatting as is."""
+def update_library_json(text, version, parts, name="library.json"):
+    """Replace the top-level "version" value and, if the manifest depends on the core package, the version
+       range of that dependency, keeping the file formatting as is."""
     try:
         data = json.loads(text)
     except ValueError as e:
-        fail("%s is not valid JSON: %s" % (LIBRARY_JSON.name, e))
+        fail("%s is not valid JSON: %s" % (name, e))
     if "version" not in data:
-        fail('%s has no "version" field' % LIBRARY_JSON.name)
+        fail('%s has no "version" field' % name)
 
     pattern = re.compile(r'^(\s*"version"\s*:\s*")[^"]*(")', re.MULTILINE)
     text, count = pattern.subn(lambda m: m.group(1) + version + m.group(2), text, count=1)
     if count != 1:
-        fail('could not locate the "version" line in %s' % LIBRARY_JSON.name)
+        fail('could not locate the "version" line in %s' % name)
 
-    # Make sure the result is still valid JSON with the expected value.
-    if json.loads(text)["version"] != version:
-        fail("internal error: %s was not updated correctly" % LIBRARY_JSON.name)
+    # Dependency on the core package (interoperability packages): same major, at least this version.
+    has_core_dep = any(isinstance(d, dict) and d.get("name") == CORE_PACKAGE_NAME
+                       for d in data.get("dependencies", []))
+    dep_range = None
+    if has_core_dep:
+        dep_range = ">=%s <%d.0.0" % (version, parts[0] + 1)
+        dep_pattern = re.compile(r'("name"\s*:\s*"%s"\s*,\s*"version"\s*:\s*")[^"]*(")' % re.escape(CORE_PACKAGE_NAME))
+        text, count = dep_pattern.subn(lambda m: m.group(1) + dep_range + m.group(2), text)
+        if count != 1:
+            fail('could not locate the "%s" dependency ("name" followed by "version") in %s'
+                 % (CORE_PACKAGE_NAME, name))
+
+    # Make sure the result is still valid JSON with the expected values.
+    result = json.loads(text)
+    if result["version"] != version:
+        fail("internal error: %s was not updated correctly" % name)
+    if has_core_dep:
+        deps = [d for d in result["dependencies"] if d.get("name") == CORE_PACKAGE_NAME]
+        if len(deps) != 1 or deps[0].get("version") != dep_range:
+            fail("internal error: dependency range in %s was not updated correctly" % name)
     return text
 
 
@@ -121,14 +146,15 @@ def main():
 
     version, parts = read_version()
 
-    for path in (HEADER_FILE, LIBRARY_JSON):
+    manifests = [LIBRARY_JSON] + INTEROP_LIBRARY_JSONS
+
+    for path in [HEADER_FILE] + manifests:
         if not path.is_file():
             fail("%s not found" % path.relative_to(ROOT))
 
-    targets = (
-        (HEADER_FILE, lambda t: update_header(t, parts)),
-        (LIBRARY_JSON, lambda t: update_library_json(t, version)),
-    )
+    targets = [(HEADER_FILE, lambda t: update_header(t, parts))]
+    for path in manifests:
+        targets.append((path, lambda t, n=path.relative_to(ROOT).as_posix(): update_library_json(t, version, parts, n)))
 
     out_of_sync = False
     for path, updater in targets:

@@ -1,0 +1,69 @@
+{
+  "name": "SuperTinyKernel-CMSIS-RTOS2",
+  "version": "1.8.0",
+  "description": "CMSIS-RTOS2 (cmsis_os2.h) compatibility layer on top of SuperTinyKernel RTOS: run CMSIS-RTOS2 applications on STK. Requires the SuperTinyKernel package; do not combine with another CMSIS-RTOS2 kernel.",
+  "keywords": [
+    "rtos",
+    "cmsis",
+    "cmsis-rtos2",
+    "kernel",
+    "scheduler",
+    "real-time",
+    "compatibility",
+    "embedded"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SuperTinyKernel-RTOS/stk.git"
+  },
+  "authors": [
+    {
+      "name": "Neutron Code Limited",
+      "email": "contact@supertinykernel.org",
+      "url": "https://supertinykernel.org",
+      "maintainer": true
+    }
+  ],
+  "license": "MIT",
+  "homepage": "https://supertinykernel.org",
+  "frameworks": "*",
+  "platforms": [
+    "ststm32",
+    "nxpimxrt",
+    "nxplpc",
+    "freescalekinetis",
+    "raspberrypi",
+    "nordicnrf51",
+    "nordicnrf52",
+    "atmelsam",
+    "siliconlabsefm32",
+    "maxim32",
+    "teensy",
+    "titiva",
+    "infineonxmc",
+    "renesas-ra",
+    "gd32v",
+    "sifive"
+  ],
+  "headers": [
+    "cmsis_os2.h"
+  ],
+  "dependencies": [
+    {
+      "name": "SuperTinyKernel",
+      "version": ">=1.8.0 <2.0.0"
+    }
+  ],
+  "export": {
+    "include": [
+      "include",
+      "src",
+      "README.md"
+    ]
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include",
+    "libArchive": false
+  }
+}

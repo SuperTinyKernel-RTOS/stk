@@ -25,6 +25,7 @@ option(BUILD_C_IFACE                  "Build C interface"                     OF
 option(BUILD_EXAMPLES                 "Build Examples"                        OFF)
 option(BUILD_TESTS                    "Build Tests"                           OFF)
 option(BUILD_DOC                      "Build Documentation"                   OFF)
+option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
 
 # ==============================================================================
 # Feature Toggles (Mapped to stk_config.h.in)
@@ -173,6 +174,10 @@ if (BUILD_TESTS)
 endif()
 if (BUILD_DOC)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/doc)
+endif()
+if (BUILD_PIO_PACKAGES)
+    include(build/cmake/PioPackages.cmake)
+    stk_add_pio_packages(ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 # Create stk_config.h

@@ -1,0 +1,68 @@
+{
+  "name": "SuperTinyKernel-C",
+  "version": "1.8.0",
+  "description": "C interface (stk_c.h) of SuperTinyKernel RTOS for use in pure C projects. Requires the SuperTinyKernel package.",
+  "keywords": [
+    "rtos",
+    "kernel",
+    "scheduler",
+    "real-time",
+    "c",
+    "c-api",
+    "embedded"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SuperTinyKernel-RTOS/stk.git"
+  },
+  "authors": [
+    {
+      "name": "Neutron Code Limited",
+      "email": "contact@supertinykernel.org",
+      "url": "https://supertinykernel.org",
+      "maintainer": true
+    }
+  ],
+  "license": "MIT",
+  "homepage": "https://supertinykernel.org",
+  "frameworks": "*",
+  "platforms": [
+    "ststm32",
+    "nxpimxrt",
+    "nxplpc",
+    "freescalekinetis",
+    "raspberrypi",
+    "nordicnrf51",
+    "nordicnrf52",
+    "atmelsam",
+    "siliconlabsefm32",
+    "maxim32",
+    "teensy",
+    "titiva",
+    "infineonxmc",
+    "renesas-ra",
+    "gd32v",
+    "sifive"
+  ],
+  "headers": [
+    "stk_c.h"
+  ],
+  "dependencies": [
+    {
+      "name": "SuperTinyKernel",
+      "version": ">=1.8.0 <2.0.0"
+    }
+  ],
+  "export": {
+    "include": [
+      "include",
+      "src",
+      "README.md"
+    ]
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include",
+    "libArchive": false
+  }
+}

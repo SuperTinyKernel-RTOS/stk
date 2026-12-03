@@ -1,18 +1,17 @@
 {
   "name": "SuperTinyKernel",
   "version": "1.8.0",
-  "description": "Lightweight, deterministic, bare-metal C++ RTOS for ARM Cortex-M and RISC-V MCUs. Includes x86/Windows simulator and 100% unit-test code coverage.",
+  "description": "Lightweight, deterministic, preemptive C++ RTOS kernel (thread scheduler) for ARM Cortex-M and RISC-V MCUs, with an x86/Windows simulator for host debugging.",
   "keywords": [
     "rtos",
     "kernel",
     "scheduler",
-    "deterministic",
     "real-time",
+    "deterministic",
     "bare-metal",
     "cpp",
     "cortex-m",
     "riscv",
-    "emulator",
     "embedded"
   ],
   "repository": {
@@ -46,36 +45,27 @@
     "infineonxmc",
     "renesas-ra",
     "gd32v",
-    "sifive",
-    "espressif32",
-    "native"
+    "sifive"
+  ],
+  "headers": [
+    "stk.h"
   ],
   "export": {
-    "exclude": [
-      ".github",
-      "build/benchmark",
-      "build/test",
-      "build/example",
-      "deps/cpputest",
-      "deps/infineon",
-      "deps/lwip",
-      "deps/mbedtls",
-      "deps/tinyusb",
-      "deps/target/rpi",
-      "deps/target/stm32fx",
-      "docs",
-      "test",
-      "LICENSES",
-      "REUSE.toml",
-      "coverage.sh",
-      ".gitignore",
-      "update_version.py",
-      "version.txt"
+    "include": [
+      "stk/include",
+      "stk/src",
+      "stk_config_template.h",
+      "LICENSE",
+      "README.md"
     ]
   },
   "build": {
     "srcDir": "stk/src",
     "includeDir": "stk/include",
+    "srcFilter": [
+      "+<*>",
+      "-<memory/>"
+    ],
     "libArchive": false
   }
 }

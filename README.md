@@ -1319,6 +1319,94 @@ static Kernel<KERNEL_STATIC, 3, sched::SwitchStrategyRoundRobin, PlatformDefault
 - Use STK’s x86 development mode for rapid development
 - Deploy to MCU when ready
 
+### Add using PlatformIO:
+
+STK is available as a [PlatformIO](https://platformio.org) library (`SuperTinyKernel`), so it can be added to a PlatformIO project of any platform and framework without cloning or copying anything manually.
+
+#### 1. Add STK to `platformio.ini`
+
+```ini
+[env:disco_f407vg]
+platform = ststm32
+board = disco_f407vg
+debug_tool = jlink
+upload_protocol = jlink
+framework = arduino
+lib_deps =
+    SuperTinyKernel @ ^1.9.0
+build_flags =
+    -Iinclude
+```
+
+To build from the Git repository instead of the PlatformIO Registry (e.g. to try the latest `main` or a tag):
+```ini
+lib_deps =
+    https://github.com/SuperTinyKernel-RTOS/stk.git
+    ; or a specific tag: https://github.com/SuperTinyKernel-RTOS/stk.git#1.9.0
+```
+
+#### 2. Create stk_config.h
+
+Create `include/stk_config.h` in your PlatformIO project (next to `src/`). It selects the target architecture and carries all STK configuration options:
+```cpp
+#ifndef STK_CONFIG_H_
+#define STK_CONFIG_H_
+
+// Device header of your MCU (provided by your framework or the MCU vendor), e.g. for STM32F4:
+#include "stm32f4xx.h"
+
+// Target architecture: _STK_ARCH_ARM_CORTEX_M or _STK_ARCH_RISC_V
+#define _STK_ARCH_ARM_CORTEX_M
+
+// Use osSystickHandler of `arduino` for STK_SYSTICK_HANDLER
+#define STK_SYSTICK_HANDLER osSystickHandler
+
+#endif /* STK_CONFIG_H_ */
+```
+The package includes `stk_config_template.h` (in `.pio/libdeps/<env>/SuperTinyKernel/`) which lists all available options (tickless mode, TLS, MPU, handler names, ...), use it as a starting point.
+
+#### 3. Initialize STK in your code
+
+Include `stk_config.h` and `stk.h` and continue as described in [Initialize STK in your code](#4-initialize-stk-in-your-code) above.
+
+> **Notes:**
+> - PlatformIO compiles all architecture sources of STK, only the one which matches `_STK_ARCH_xxx` in `stk_config.h` produces code.
+> - The ready-made memory allocator backends (`memory/stk_memory_allocator_default.h`, `memory/stk_memory_allocator_malloc.h`) are not compiled into the library. If you need one, include its header in exactly one source file of your project.
+
+#### Additional packages
+
+Optional layers are published as separate PlatformIO packages, each one depends on `SuperTinyKernel` (it is installed automatically) and is released with the same version number as the kernel:
+
+| Package                       | Provides                                                   | Source folder        |
+|-------------------------------|------------------------------------------------------------|----------------------|
+| `SuperTinyKernel-C`           | C interface (`stk_c.h`) for pure C projects                | `interop/c`          |
+| `SuperTinyKernel-FreeRTOS`    | FreeRTOS API on top of STK                                 | `interop/freertos`   |
+| `SuperTinyKernel-ThreadX`     | Eclipse ThreadX API on top of STK                          | `interop/threadx`    |
+| `SuperTinyKernel-CMSIS-RTOS2` | CMSIS-RTOS2 API on top of STK                              | `interop/cmsis/rtos2`|
+| `SuperTinyKernel-Newlib`      | Newlib retargetable locking (thread-safe `malloc`, stdio)  | `interop/newlib`     |
+
+```ini
+lib_deps =
+    SuperTinyKernel-C @ ^1.8.0
+```
+
+- Each package has its own README in the source folder listed above, with its configuration options.
+- The FreeRTOS, ThreadX and CMSIS-RTOS2 layers each instantiate their own kernel, use only one of them in a firmware and do not combine them with the original RTOS.
+- The options of the C interface (`STK_C_KERNEL_MAX_TASKS`, `STK_C_CPU_COUNT`, `STK_C_KERNEL_TYPE_CPU_0`, ...) must be the same for the library and for your code, define them in `stk_config.h`.
+- The FreeRTOS layer needs your `FreeRTOSConfig.h` in the include path of the project (see `interop/freertos/README.md`).
+- The POSIX and Infineon abstraction layers are not published as PlatformIO packages (the POSIX layer provides headers such as `time.h` and `signal.h` which would replace the toolchain's ones), copy `interop/posix` or `interop/cyabs_rtos` into your project if you need them.
+
+#### Building the packages (maintainers)
+
+The packages are described by `library.json` in the repository root and by `interop/**/library.json`, all of them carry the version of `version.txt` (`update_version.py` keeps them in sync). To build the package tarballs configure with `-DBUILD_PIO_PACKAGES=ON` (requires [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html), `pio` must be in `PATH` or passed as `-DPLATFORMIO_EXECUTABLE=<path>`) and build the `pio_packages` target:
+
+```sh
+cmake -S . -B build-pio -DBUILD_PIO_PACKAGES=ON
+cmake --build build-pio --target pio_packages
+```
+
+The `<name>-<version>.tar.gz` files are written to `build-pio/pio-packages`, publish them with `pio pkg publish <tarball>`. Configuration fails if a manifest is out of sync with `version.txt`.
+
 ### Alternative Method 1: Copy STK directly into project files manually:
 
 STK can be integrated by simply copying its source files from `stk/` folder.
