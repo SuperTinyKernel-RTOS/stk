@@ -45,6 +45,7 @@ option(EXAMPLE_HTTPD_TLS                 "build example: Httpd TLS"             
 option(EXAMPLE_LOW_POWER                 "build example: Low Power"                 OFF)
 option(EXAMPLE_LOW_POWER_C               "build example: Low Power C"               OFF)
 option(EXAMPLE_ONCE                      "build example: Once"                      OFF)
+option(EXAMPLE_PIPE_STRESS_MC            "build example: Pipe Stress MC"            OFF)
 option(EXAMPLE_SECURE_TASK               "build example: Secure Task"               OFF)
 option(EXAMPLE_SLEEP                     "build example: Sleep"                     OFF)
 option(EXAMPLE_SYNC                      "build example: Sync"                      OFF)
@@ -175,6 +176,10 @@ endif()
 
 if (EXAMPLE_ALL OR EXAMPLE_ONCE)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/once)
+endif()
+
+if (EXAMPLE_ALL OR EXAMPLE_PIPE_STRESS_MC)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/pipe_stress_mc)
 endif()
 
 if (EXAMPLE_ALL OR EXAMPLE_SECURE_TASK)

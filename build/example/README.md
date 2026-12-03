@@ -22,7 +22,7 @@ The LED driver (BSP) is chosen from the target core (`EXAMPLE_BSP=auto`); overri
 | `blinky_mpu`, `blinky_mpu-hard` | `-DENABLE_MPU=ON -DENABLE_MPU_STACK_GUARD=ON` (MPU linker scripts from `EXAMPLE_MPU_LD_DIR`); `blinky_mpu-hard` also `-DEXAMPLE_BSP=nxpimxrt1050` |
 | `low_power`, `low_power_c` | `-DENABLE_TICKLESS=ON`; `low_power` also `-DSTK_SLEEP_TRAP_STACK_SIZE=256` |
 | `blinky_c-pthread` | toolchain with newlib built with `_RETARGETABLE_LOCKING` (e.g. Arm GNU Toolchain) |
-| `blinky_mc`, `blinky-trustzone-*`, `blinky_mpu_armv8`, `blinky_mpu-trustzone-*`, `httpd*` | Raspberry Pi Pico SDK (`pico_sdk_init()` before this project) |
+| `blinky_mc`, `pipe_stress_mc`, `blinky-trustzone-*`, `blinky_mpu_armv8`, `blinky_mpu-trustzone-*`, `httpd*` | Raspberry Pi Pico SDK (`pico_sdk_init()` before this project) |
 | `audio_mic`, `audio_mic_c` | TinyUSB targets (`tinyusb_device`, `tinyusb_board`) |
 
 ## Adding an example
