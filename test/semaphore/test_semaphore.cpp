@@ -71,7 +71,7 @@ static sync::Semaphore g_TestSemaphore;
 
 // Cancellation test state (see CancelWaitTask)
 static ITask * volatile g_Victim                 = nullptr;      // task whose wait gets cancelled (task 1)
-static volatile TId     g_VictimTid              = TID_NONE;     // same, as TId (for SleepCancel)
+static volatile TId::ValueType     g_VictimTid              = TID_NONE.Value;     // same, as TId (for SleepCancel)
 static volatile int32_t g_VictimResult[2]        = {-100, -100}; // EWaitResult of task 1 / task 2 (-100 = not set)
 static volatile int64_t g_VictimElapsed[2]       = {0, 0};       // ms spent in the wait by task 1 / task 2
 static volatile int64_t g_VictimSleepElapsed     = 0;            // ms spent in Sleep() by task 1 after its wait ended
@@ -100,7 +100,7 @@ static volatile int32_t                 g_DeleteParam        = 0;
 static void CancelVictim(bool use_sleep_cancel)
 {
     if (use_sleep_cancel)
-        stk::SleepCancel(g_VictimTid);
+        stk::SleepCancel(TId(g_VictimTid));
     else
         g_Kernel.CancelTaskWait(g_Victim);
 }
@@ -998,7 +998,7 @@ private:
         stk::Sleep(_STK_SEM_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         const Timeout timeout = (m_scenario == CW_NOT_TIMEOUT ? 300 : WAIT_INFINITE);
 
@@ -1247,7 +1247,7 @@ private:
         stk::Sleep(_STK_SEM_TEST_SHORT_SLEEP);
 
         g_Victim    = static_cast<ITask *>(this);
-        g_VictimTid = stk::GetTid();
+        g_VictimTid = stk::GetTid().Value;
 
         sync::Semaphore *const sem = g_DeleteSem; // created by task 0 before it went to sleep
 
@@ -1392,7 +1392,7 @@ static void ResetTestState(uint32_t initial_count = 0, uint32_t max_count = sync
         g_AcquisitionOrder[i] = 0;
 
     g_Victim             = nullptr;
-    g_VictimTid          = TID_NONE;
+    g_VictimTid = TID_NONE.Value;
     g_VictimSleepElapsed = 0;
 
     g_DeleteSem          = nullptr;

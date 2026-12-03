@@ -1171,7 +1171,7 @@ TEST(MemoryBytePool, TimedAllocEx_WakedByFree)
 TEST(MemoryBytePool, Free_WakesAllWaiters)
 {
     BpFixture f;
-    BpWaiter w1(1), w2(2); // declared before the pool: they must outlive it
+    BpWaiter w1(TId(1)), w2(TId(2)); // declared before the pool: they must outlive it
     memory::StaticBytePool<2 * BP_R> pool;
 
     void *a = pool.TryAlloc(BP_SLOT);
@@ -2530,7 +2530,7 @@ TEST(MemoryBlockPool, TimedAllocEx_WakedByFree)
 TEST(MemoryBlockPool, Free_WakesExactlyOneWaiter)
 {
     BpFixture f;
-    BpWaiter w1(1), w2(2); // declared before the pool: they must outlive it
+    BpWaiter w1(TId(1)), w2(TId(2)); // declared before the pool: they must outlive it
     memory::StaticBlockPool<BK_RAW, 1> pool("fifo", WAIT_ORDER_FIFO);
 
     void *a = pool.TryAlloc();
@@ -2554,7 +2554,7 @@ TEST(MemoryBlockPool, Free_WakesExactlyOneWaiter)
 
     // the second waiter is still blocked and is the next one to be served
     BP_EQ(1, pool.GetWaitList().GetSize());
-    BP_EQ(2, pool.GetNextWaiter());
+    CHECK_EQUAL(TId(2), pool.GetNextWaiter());
 
     w2.Detach(); // not a kernel task: leave the wait list before the pool goes away
 

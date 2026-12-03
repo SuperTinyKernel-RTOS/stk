@@ -402,7 +402,7 @@ class PlatformEventHandler final : public stk::IPlatform::IEventOverrider
         printf(" regions granted to it - see entry dump below for what\r\n");
         printf(" WAS active for this task at fault time)\r\n");
         printf("Exception: %s\r\n", (exc_id == stk::HW_EXCEPT_MEMACCESS) ? "HW_EXCEPT_MEMACCESS" : "HW_EXCEPT_FATAL");
-        printf("ITask *: 0x%08X\r\n\r\n", (unsigned int)tid);
+        printf("ITask *: 0x%08X\r\n\r\n", (unsigned int)tid.Value);
 
         printf("--- Trap CSRs ---\r\n");
         printf("mcause:  0x%08X (%s)\r\n", (unsigned int)ctx->mcause, GetCauseName(ctx->mcause));

@@ -563,7 +563,7 @@ class PlatformEventHandler final : public stk::IPlatform::IEventOverrider
             printf("\r\n================== HARD FAULT DETECTED ===================\r\n");
         }
 
-        printf("ITask *: 0x%08X:\r\n", (unsigned int)tid);
+        printf("ITask *: 0x%08X:\r\n", (unsigned int)tid.Value);
 
         printf("EXC_RETURN: 0x%08X\r\n\r\n", (unsigned int)ctx->EXC_RETURN);
 

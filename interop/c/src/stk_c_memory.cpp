@@ -529,7 +529,7 @@ stk_tid_t stk_blockpool_get_next_waiter(const stk_blockpool_t *pool)
 
     const sync::ScopedCriticalSection cs_;
 
-    return static_cast<stk_tid_t>(pool->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(pool->handle.GetNextWaiter().Value);
 }
 
 BlockMemoryPool *stk_blockpool_get_instance(stk_blockpool_t *pool)
@@ -738,7 +738,7 @@ stk_tid_t stk_bytepool_get_next_waiter(const stk_bytepool_t *pool)
 
     const sync::ScopedCriticalSection cs_;
 
-    return static_cast<stk_tid_t>(pool->handle.GetNextWaiter());
+    return static_cast<stk_tid_t>(pool->handle.GetNextWaiter().Value);
 }
 
 BytePool *stk_bytepool_get_instance(stk_bytepool_t *pool)

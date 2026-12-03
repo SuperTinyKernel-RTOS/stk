@@ -250,7 +250,7 @@ public:
         \return    True if the exclusive lock was acquired, false otherwise.
         \warning   ISR-safe.
     */
-    bool TryLock() { return TimedLock(NO_WAIT); }
+    bool TryLock() override { return TimedLock(NO_WAIT); }
 
     /*! \brief     Release the exclusive writer lock (IMutex interface).
         \details   Releases the lock and prioritizes waking waiting writers (the next one is selected

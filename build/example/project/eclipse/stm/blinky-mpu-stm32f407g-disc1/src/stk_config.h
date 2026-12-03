@@ -19,7 +19,9 @@
 #define STK_TICKLESS_IDLE (0)
 
 // Enable MPU support
+#ifndef STK_MPU
 #define STK_MPU              (1)
+#endif
 #define STK_MPU_STACK_GUARD  (1)
 #define STK_MPU_TASK_REGIONS (2) // set to 8 for more protection of MPU against modifications (reprogrammed fully on every context switch)
 

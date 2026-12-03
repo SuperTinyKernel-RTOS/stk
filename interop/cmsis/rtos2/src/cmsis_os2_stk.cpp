@@ -401,7 +401,7 @@ public:
     {
         // tid is hw::PtrToWord(this) where 'this' is the StkThread* - cast it back.
         return reinterpret_cast<osThreadId_t>(static_cast<void *>(
-            reinterpret_cast<StkThread *>(static_cast<uintptr_t>(tid))));
+            reinterpret_cast<StkThread *>(static_cast<uintptr_t>(tid.Value))));
     }
 
     // ---- Members ----

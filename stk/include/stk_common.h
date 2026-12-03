@@ -208,10 +208,50 @@ enum EHwException : int8_t
 */
 typedef uintptr_t Word;
 
-/*! \typedef TId
+/*! \struct  TId
     \brief   Task (thread) id.
+    \details Strongly typed wrapper of a single native word. The type is deliberately trivially copyable,
+             standard-layout and has the same size, alignment and calling convention (it is passed
+             and returned in a single core register) as \c Word, so it costs nothing compared to a plain integer
+             while preventing accidental mixing of task ids with other integers (weights, timeouts, ticks, etc.).
+    \note    The type has no user-provided copy operations on purpose. For example, a volatile-qualified copy
+             constructor or assignment operator would make the type non-trivially copyable and force the
+             compiler to pass and return it by hidden pointer. To share a task id between contexts store
+             a <code>volatile TId::ValueType</code> and wrap it into TId on read.
+    \note    Do not use TId (or any other class) in the signature of a Secure-state entry function
+             (cmse_nonsecure_entry), use TId::ValueType there (see the TrustZone port).
+    \see     TID_NONE, TID_ISR_N, IsIsrTid
 */
-typedef Word TId;
+struct TId
+{
+    /*! \typedef ValueType
+        \brief   Underlying raw type of the id value. Use it in places which require a plain integer
+                  (e.g. TrustZone gateway functions, C interface).
+    */
+    typedef Word ValueType;
+
+    ValueType Value; //!< raw id value
+
+    /*! \brief     Construct TId with a value of TID_NONE.
+    */
+    constexpr TId() noexcept : Value(0U)
+    {}
+
+    /*! \brief     Construct TId from a raw value.
+        \param[in] value: Raw id value.
+    */
+    constexpr explicit TId(ValueType value) noexcept : Value(value)
+    {}
+
+    constexpr bool operator==(const TId &other) const noexcept { return (Value == other.Value); }
+    constexpr bool operator!=(const TId &other) const noexcept { return (Value != other.Value); }
+};
+
+// TId must remain exactly as cheap as a plain word (it is passed and returned in a single register)
+STK_STATIC_ASSERT_DESC(sizeof(TId) == sizeof(Word), "TId must have the size of Word");
+STK_STATIC_ASSERT_DESC(sizeof(TId::ValueType) == sizeof(Word), "TId::ValueType must have the size of Word");
+STK_STATIC_ASSERT_DESC(std::is_trivially_copyable<TId>::value, "TId must be trivially copyable (passed in a register)");
+STK_STATIC_ASSERT_DESC(std::is_standard_layout<TId>::value, "TId must be standard layout");
 
 /*! \typedef Timeout
     \brief   Timeout time (ticks).
@@ -263,12 +303,12 @@ typedef int32_t Weight;
            against this constant directly.
     \see   IsIsrTid()
 */
-static constexpr TId TID_ISR_N = static_cast<TId>(0xFFFFF000U);
+static constexpr TId TID_ISR_N = TId(static_cast<TId::ValueType>(0xFFFFF000U));
 
 /*! \var     TID_NONE
     \brief   Reserved task/thread id representing zero/none thread id.
 */
-static constexpr TId TID_NONE = static_cast<TId>(0U);
+static constexpr TId TID_NONE = TId(static_cast<TId::ValueType>(0U));
 
 /*! \var     WAIT_INFINITE
     \brief   Timeout value: block indefinitely until the synchronization object is signaled.
@@ -309,7 +349,16 @@ static constexpr Timeout NO_TIME_SLICE = 0;
     \note      ISR-safe (bitmask arithmetic only, no kernel calls).
     \see       TID_ISR_N
 */
-static constexpr bool IsIsrTid(TId id) { return ((id & TID_ISR_N) == TID_ISR_N); }
+static constexpr bool IsIsrTid(TId id) { return ((id.Value & TID_ISR_N.Value) == TID_ISR_N.Value); }
+
+/*! \brief     Make a task identifier which represents an ISR context.
+    \details   Counterpart of IsIsrTid(): the result is \c TID_ISR_N with \a isr_id merged into the lower bits.
+    \param[in] isr_id: Platform specific ISR/exception number (must fit into the bits not covered by \c TID_ISR_N).
+    \return    Task identifier for which IsIsrTid() returns \c true.
+    \note      ISR-safe (bitmask arithmetic only, no kernel calls).
+    \see       TID_ISR_N, IsIsrTid
+*/
+static constexpr TId MakeIsrTid(TId::ValueType isr_id) { return TId(TID_ISR_N.Value | isr_id); }
 
 /*! \class ArrayView
     \brief Lightweight, non-owning view over a contiguous sequence of elements.

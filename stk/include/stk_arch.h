@@ -784,7 +784,7 @@ public:
     \see    GetUserTaskFromTid
 */
 #ifndef _STK_CORTEX_M_TRUSTZONE_NON_SECURE
-__stk_forceinline TId GetTidFromUserTask(const ITask *task) noexcept { return hw::PtrToWord(task); }
+__stk_forceinline TId GetTidFromUserTask(const ITask *task) noexcept { return TId(hw::PtrToWord(task)); }
 #else
 TId GetTidFromUserTask(const ITask *task);
 #endif
@@ -793,7 +793,7 @@ TId GetTidFromUserTask(const ITask *task);
     \return ITask instance.
     \see    GetTidFromUserTask
 */
-__stk_forceinline ITask *GetUserTaskFromTid(TId task_id) noexcept { return hw::WordToPtr<ITask>(task_id); }
+__stk_forceinline ITask *GetUserTaskFromTid(TId task_id) noexcept { return hw::WordToPtr<ITask>(task_id.Value); }
 
 //! Implementation of MemCpy.
 #ifndef _STK_CUSTOM_MEMCPY

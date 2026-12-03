@@ -151,7 +151,7 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
     \note   Must be large enough to accommodate TrySwitchContext() and the scheduler call chain.
             Increase if STK_KERNEL_PANIC or other deep call paths are added to the ISR.
 */
-#define STK_RISCV_ISR_STACK_SIZE stk::Max(256U, STK_STACK_SIZE_MIN)
+#define STK_RISCV_ISR_STACK_SIZE stk::Max<size_t>(256U, static_cast<size_t>(STK_STACK_SIZE_MIN))
 
 /*! \def   STK_TIMER_CLOCK_FREQUENCY
     \brief System clock frequency in Hz. Default: 1 MHz.
@@ -1591,7 +1591,7 @@ __stk_forceinline void LoadActiveTask(const Stack *st)
 //! Internal context.
 struct Context final : public PlatformContext
 {
-    constexpr Context() : PlatformContext(), m_stack_main(), m_stack_isr(), m_stack_isr_mem(),
+    constexpr Context() : PlatformContext(), m_stack_main({}), m_stack_isr({}), m_stack_isr_mem(),
         m_exit_buf(), m_overrider(nullptr), m_specific(nullptr), m_tick_period(0), m_last_mtime(0ULL),
     #if STK_TICKLESS_IDLE
         m_sleep_ticks(0),
@@ -3331,7 +3331,7 @@ TId PlatformRiscV::GetTid() const
         const Word interrupt_bit = ((exc & (1U << (__riscv_xlen - 1))) ? 0x800U : 0);
     #endif
 
-        const TId isr_tid = TID_ISR_N | num | interrupt_bit;
+        const TId isr_tid = MakeIsrTid(num | interrupt_bit);
         STK_ASSERT(IsIsrTid(isr_tid));
         result = isr_tid;
     }

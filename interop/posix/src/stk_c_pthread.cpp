@@ -3449,7 +3449,7 @@ pid_t getppid(void)
 
 pid_t gettid(void)
 {
-    return static_cast<pid_t>(stk::GetTid());
+    return static_cast<pid_t>(stk::GetTid().Value);
 }
 
 int getpagesize(void)

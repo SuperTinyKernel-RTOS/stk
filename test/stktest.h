@@ -43,6 +43,14 @@ static inline void __stktest_relax_cpu()
 
 #include "stktest_context.h"
 
+//! CppUTest string conversion of stk::TId, required by CHECK_EQUAL on task ids.
+//! \note Declared in the global namespace next to the other CppUTest StringFrom() overloads (declaring
+//!       it inside namespace stk would hide them for the code in that namespace).
+inline SimpleString StringFrom(const stk::TId &id)
+{
+    return StringFrom(static_cast<unsigned long>(id.Value));
+}
+
 namespace stk {
 
 /*! \namespace stk::test
@@ -268,14 +276,14 @@ public:
         m_exit_task         = false;
         m_ticks             = 0;
         m_resolution        = 0;
-        m_tid               = 0;
+        m_tid               = TID_NONE;
         m_wake_deleted_nr   = 0;
         m_wake_deleted_sobj = nullptr;
     }
     virtual ~KernelServiceMock()
     {}
 
-    size_t GetTid() const override
+    TId GetTid() const override
     {
         return m_tid;
     }
@@ -421,7 +429,7 @@ public:
     bool         m_exit_task;
     int64_t      m_ticks;
     int32_t      m_resolution;
-    size_t       m_tid;
+    TId          m_tid;
     uint32_t     m_wake_deleted_nr;   //!< number of WakeDeleted() calls
     ISyncObject *m_wake_deleted_sobj; //!< object passed to the last WakeDeleted() call
 };

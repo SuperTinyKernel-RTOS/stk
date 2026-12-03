@@ -179,10 +179,11 @@ struct async_context_stk
     stk::time::TimerHost *timer_host       = nullptr;
     stk::IKernel         *kernel           = nullptr;
 
-    volatile stk::TId     task_tid         = stk::TID_NONE; // set by Worker::Run() once it starts
-    uint8_t               nesting          = 0U;
-    volatile bool         task_should_exit = false;
-    bool                  initialized      = false;
+    volatile stk::TId::ValueType task_tid = stk::TID_NONE.Value; // set by Worker::Run() once it starts
+
+    uint8_t       nesting          = 0U;
+    volatile bool task_should_exit = false;
+    bool          initialized      = false;
 };
 
 /*!

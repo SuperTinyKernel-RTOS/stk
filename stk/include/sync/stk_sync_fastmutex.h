@@ -117,7 +117,7 @@ public:
         \note      Panics (KERNEL_PANIC_SYNC_DEADLOCK) if the caller already owns the lock.
         \return    True if lock acquired, false if the lock is owned by another thread.
     */
-    bool TryLock() { return TimedLock(NO_WAIT); }
+    bool TryLock() override { return TimedLock(NO_WAIT); }
 
     /*! \brief     Release lock.
         \warning   ISR-safe.

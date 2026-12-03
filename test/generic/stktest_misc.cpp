@@ -174,6 +174,62 @@ TEST(Basic, MemSet)
 #endif
 }
 
+TEST(Basic, TIdTraits)
+{
+    // TId must stay as cheap as a plain word: trivially copyable, standard layout, same size (passed in a register,
+    // also required by the TrustZone gateway functions which exchange TId::ValueType only)
+    static_assert(std::is_trivially_copyable<TId>::value, "TId must be trivially copyable");
+    static_assert(std::is_standard_layout<TId>::value, "TId must be standard layout");
+    static_assert(std::is_trivially_destructible<TId>::value, "TId must be trivially destructible");
+    static_assert(sizeof(TId) == sizeof(Word), "TId must have the size of Word");
+    static_assert(std::is_same<TId::ValueType, Word>::value, "TId::ValueType must be Word");
+
+    // strong type: no implicit conversion from/to an integer
+    static_assert(!std::is_convertible<Word, TId>::value, "TId must not be implicitly constructible from Word");
+    static_assert(!std::is_convertible<TId, Word>::value, "TId must not be implicitly convertible to Word");
+
+    // usable in constant expressions
+    static_assert(TID_NONE.Value == 0U, "TID_NONE must be 0");
+    static_assert(TID_NONE == TId(), "default constructed TId must be TID_NONE");
+    static_assert(TId(5U) != TId(6U), "different values must differ");
+}
+
+TEST(Basic, TIdCompareAndValue)
+{
+    const TId a(0x1000U), b(0x1000U), c(0x2000U);
+
+    CHECK_TRUE(a == b);
+    CHECK_FALSE(a != b);
+    CHECK_TRUE(a != c);
+    CHECK_FALSE(a == c);
+
+    CHECK_EQUAL(0x1000U, a.Value);
+    CHECK_TRUE(TId() == TID_NONE);
+    CHECK_TRUE(TId(0U) == TID_NONE);
+
+    // copy and assignment keep the value
+    TId d = c;
+    CHECK_TRUE(d == c);
+    d = a;
+    CHECK_TRUE(d == a);
+}
+
+TEST(Basic, TIdIsrMarker)
+{
+    // ISR ids: TID_ISR_N merged with a platform exception number, task ids are never ISR ids
+    CHECK_TRUE(IsIsrTid(TID_ISR_N));
+    CHECK_TRUE(IsIsrTid(MakeIsrTid(0U)));
+    CHECK_TRUE(IsIsrTid(MakeIsrTid(11U)));
+    CHECK_TRUE(IsIsrTid(MakeIsrTid(0x800U | 5U)));
+
+    CHECK_TRUE(MakeIsrTid(11U).Value == (TID_ISR_N.Value | 11U));
+    CHECK_FALSE(MakeIsrTid(11U) == MakeIsrTid(12U));
+
+    CHECK_FALSE(IsIsrTid(TID_NONE));
+    CHECK_FALSE(IsIsrTid(TId(0x20000000U)));
+    CHECK_FALSE(IsIsrTid(TId(1U)));
+}
+
 TEST(Basic, ISwitchStrategyStub)
 {
     sched::SwitchStrategyRR ss;
@@ -248,8 +304,8 @@ TEST(UserTask, GetIdAndName)
     TaskMock<ACCESS_USER> task;
     TaskMockW<1, ACCESS_USER> taskw;
 
-    CHECK_EQUAL((TId)&task, stk::GetTidFromUserTask(&task));
-    CHECK_EQUAL((TId)&taskw, stk::GetTidFromUserTask(&taskw));
+    CHECK_EQUAL(TId(hw::PtrToWord(&task)), stk::GetTidFromUserTask(&task));
+    CHECK_EQUAL(TId(hw::PtrToWord(&taskw)), stk::GetTidFromUserTask(&taskw));
 
     CHECK_EQUAL(&task, stk::GetUserTaskFromTid(stk::GetTidFromUserTask(&task)));
     CHECK_EQUAL(&taskw, stk::GetUserTaskFromTid(stk::GetTidFromUserTask(&taskw)));
