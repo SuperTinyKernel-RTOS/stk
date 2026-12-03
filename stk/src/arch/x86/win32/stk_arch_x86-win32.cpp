@@ -782,16 +782,6 @@ uint32_t PlatformX86Win32::GetTickResolution() const
     return GetContext().m_tick_resolution;
 }
 
-Cycles PlatformX86Win32::GetSysTimerCount() const
-{
-    return HiResClockQPC::GetInstance()->GetCycles();
-}
-
-uint32_t PlatformX86Win32::GetSysTimerFrequency() const
-{
-    return HiResClockQPC::GetInstance()->GetFrequency();
-}
-
 void PlatformX86Win32::ForceContextSwitch(TId id)
 {
     GetContext().ForceContextSwitch(id);

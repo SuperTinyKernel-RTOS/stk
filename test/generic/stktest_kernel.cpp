@@ -1599,6 +1599,54 @@ TEST(Kernel, ForceContextSwitchNotSleeping)
     CHECK_TRUE(active == NULL);
 }
 
+// defined below with the other task state tests
+static TaskStateInfo GetTaskState(IKernel *kernel, ITask *user_task);
+
+TEST(Kernel, ForceContextSwitchWakePending)
+{
+    // KERNEL_TELEMETRY is required by GetTaskState()
+    KernelMock<KERNEL_STATIC | KERNEL_TELEMETRY, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
+    TaskMock<ACCESS_USER> task1, task2;
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+    Stack *idle = nullptr, *active = nullptr;
+    const TId task1_id = task1.GetTid();
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    // task1 is the running task after Start()
+    CHECK_EQUAL((Word)task1.GetStack(), platform->m_stack_active->SP);
+
+    // task1 entered a blocking wait: sleep is pending and the task is busy-waiting for the ISR to de-schedule it
+    kernel.ScheduleSleepOnActiveTask(WAIT_INFINITE);
+
+    // ... but the wake-up (e.g. a signal from another core) raced in before the forced switch was processed:
+    // the task is now sleeping with both STATE_SLEEP_PENDING and STATE_WAKE_PENDING set
+    kernel.WakeActiveTask();
+
+    // the forced switch must not consume the pending flags, otherwise the wake-up is lost or the task is
+    // re-armed: it is left to the tick, which handles the wake-up race (UpdateTaskState)
+    CHECK_FALSE(kernel.CallForceContextSwitch(task1_id, idle, active));
+    CHECK_TRUE(idle == NULL);
+    CHECK_TRUE(active == NULL);
+
+    // the task is still asleep (the wake-up is delivered by the tick, not by the forced switch)
+    CHECK_EQUAL(TASK_STATE_SLEEPING, GetTaskState(&kernel, &task1).state);
+
+    // the wake-up is delivered by the next tick(s): the task does not stay asleep
+    int32_t ticks = 0;
+    while ((GetTaskState(&kernel, &task1).state == TASK_STATE_SLEEPING) && (ticks < 10))
+    {
+        platform->ProcessTick();
+        ++ticks;
+    }
+
+    CHECK_TRUE(ticks < 10);
+    CHECK_EQUAL(TASK_STATE_READY, GetTaskState(&kernel, &task1).state);
+}
+
 TEST(Kernel, SingleTask)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;

@@ -21,6 +21,9 @@
 #define STK_ARCH_CPU_COUNT    (2)
 #define STK_ARCH_GET_CPU_ID() (*(uint32_t *)(SIO_BASE + SIO_CPUID_OFFSET)) // see get_core_num() in pico/platform.h
 
+// Support ACCESS_USER
+#define STK_RISCV_USER_MODE   (1)
+
 // RP2350 implements access to RISC-V CLINT via SIO_BASE which is per calling CPU core
 #define STK_RISCV_CLINT_MTIME_ADDR    (SIO_BASE + SIO_MTIME_OFFSET) // MTIME + MTIMEH (see SIO_Type in RP2350.h)
 #define STK_RISCV_CLINT_MTIMECMP_ADDR (SIO_BASE + SIO_MTIMECMP_OFFSET) // MTIMECMP + MTIMECMPH (see SIO_Type in RP2350.h)

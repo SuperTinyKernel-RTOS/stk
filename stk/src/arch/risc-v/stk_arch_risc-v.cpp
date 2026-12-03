@@ -151,13 +151,13 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
     \note   Must be large enough to accommodate TrySwitchContext() and the scheduler call chain.
             Increase if STK_KERNEL_PANIC or other deep call paths are added to the ISR.
 */
-#define STK_RISCV_ISR_STACK_SIZE 256U
+#define STK_RISCV_ISR_STACK_SIZE stk::Max(256U, STK_STACK_SIZE_MIN)
 
 /*! \def   STK_TIMER_CLOCK_FREQUENCY
     \brief System clock frequency in Hz. Default: 1 MHz.
 */
 #ifndef STK_TIMER_CLOCK_FREQUENCY
-    #define STK_TIMER_CLOCK_FREQUENCY 1000000U
+    #define STK_TIMER_CLOCK_FREQUENCY (1000000U)
 #endif
 
 // Spin lock timeout.
@@ -818,14 +818,14 @@ __stk_forceinline void HW_CriticalSectionEnd(Word ses)
     __ISB();
 }
 
-/*! \class  ScopedHwIrqLock
-    \brief  RAII wrapper over HW_CriticalSectionStart()/HW_CriticalSectionEnd(): masks local interrupts
-            for the lifetime of the object and restores the previous state on scope exit (any path).
-    \note   M-mode only (accesses mstatus). It is NOT hw::CriticalSection: no nesting counter, no multi-hart
-            spin-lock, no U-mode ecall path. Use it for short kernel-internal sections of the driver.
+/*! \class   ScopedHwIrqLock
+    \brief   RAII wrapper over HW_CriticalSectionStart()/HW_CriticalSectionEnd(): masks local interrupts
+             for the lifetime of the object and restores the previous state on scope exit (any path).
+    \note    M-mode only (accesses mstatus). It is NOT hw::CriticalSection: no nesting counter, no multi-hart
+             spin-lock, no U-mode ecall path. Use it for short kernel-internal sections of the driver.
     \warning Do not use where the section must not be closed by a destructor (scheduler start/stop paths
-            which leave through mret, panic handler): those restore mstatus by other means.
-    \note   Force-inlined: generates the same code as the explicit Start/End pair.
+             which leave through mret, panic handler): those restore mstatus by other means.
+    \note    Force-inlined: generates the same code as the explicit Start/End pair.
 */
 class ScopedHwIrqLock
 {
@@ -844,6 +844,22 @@ public:
 private:
     const Word m_ses;
 };
+
+/*! \typedef ScopedDriverLock
+    \brief   Lock for the driver's own sections that touch kernel/task state which another core can
+             modify concurrently through a sync object (Wake() of a task owned by this core's kernel).
+    \note    Single-core: ScopedHwIrqLock (local interrupts only, no overhead).
+             Multi-core: hw::CriticalSection::ScopedLock, which adds the global cross-core spin-lock that the
+             sync primitives hold while calling Wake(), otherwise the tick / forced switch of this core can
+             interleave with the remote Wake() and lose or corrupt the task's state flags.
+    \note    Privileged code and handler mode only (hw::CriticalSection::Enter() auto-detects the context).
+             Never use it inside of HW_SpinLock*() themselves: use ScopedHwIrqLock there.
+*/
+#if (STK_ARCH_CPU_COUNT > 1U)
+typedef hw::CriticalSection::ScopedLock ScopedDriverLock;
+#else
+typedef ScopedHwIrqLock ScopedDriverLock;
+#endif
 
 /*! \brief     Attempt to acquire a spin-lock without blocking (RISC-V).
     \details   Uses a GCC built-in atomic test-and-set with acquire memory ordering.
@@ -1645,7 +1661,7 @@ struct Context final : public PlatformContext
     __stk_forceinline void ProcessTick()
     {
         // process tick - scheduler may update m_stack_active to point at a new task
-        const ScopedHwIrqLock cs_;
+        const ScopedDriverLock cs_;
 
     #if STK_TICKLESS_IDLE
         Timeout ticks = m_sleep_ticks;
@@ -2954,7 +2970,7 @@ void drv::OnTaskExit()
 
     {
         // scoped: the section must end before the idle loop below (which never returns)
-        const ScopedHwIrqLock cs_;
+        const ScopedDriverLock cs_;
 
         ctx.m_handler->OnTaskExit(ctx.m_stack_active);
     }
@@ -3287,19 +3303,11 @@ uint32_t PlatformRiscV::GetTickResolution() const
     return GetContext().m_tick_resolution;
 }
 
-Cycles PlatformRiscV::GetSysTimerCount() const
-{
-    return static_cast<Cycles>(HW_GetMtime());
-}
-
-uint32_t PlatformRiscV::GetSysTimerFrequency() const
-{
-    return HW_MtimeClockFrequency();
-}
-
 void PlatformRiscV::ForceContextSwitch(TId id)
 {
-    const ScopedHwIrqLock cs_;
+    // use hw::CriticalSection unconditionally to pair it with external Wake() - required
+    // for multi-core CPU
+    const hw::CriticalSection::ScopedLock cs_;
 
     Context &ctx = GetContext();
     STK_ASSERT(ctx.m_started);
@@ -3476,8 +3484,6 @@ public:
     stk::TId GetTid() const override;
     stk::Ticks GetTicks() const override;
     uint32_t GetTickResolution() const override;
-    stk::Cycles GetSysTimerCount() const override;
-    uint32_t GetSysTimerFrequency() const override;
     void Delay(stk::Timeout ticks) override;
     bool Sleep(stk::Timeout ticks) override;
     bool SleepUntil(stk::Ticks timestamp) override;
@@ -3531,20 +3537,6 @@ uint32_t KernelServiceSvcProxy::GetTickResolution() const
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_tick_resolution;
-}
-
-STK_MPU_SHARED_CODE_SECTION
-stk::Cycles KernelServiceSvcProxy::GetSysTimerCount() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerCount();
-}
-
-STK_MPU_SHARED_CODE_SECTION
-uint32_t KernelServiceSvcProxy::GetSysTimerFrequency() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerFrequency();
 }
 
 STK_MPU_SHARED_CODE_SECTION

@@ -764,6 +764,22 @@ private:
     const uint32_t m_ses;
 };
 
+/*! \typedef ScopedDriverLock
+    \brief   Lock for the driver's own sections that touch kernel/task state which another core can
+             modify concurrently through a sync object (Wake() of a task owned by this core's kernel).
+    \note    Single-core: ScopedHwIrqLock (local PRIMASK only, no overhead).
+             Multi-core: hw::CriticalSection::ScopedLock, which adds the global cross-core spin-lock that the
+             sync primitives hold while calling Wake(), otherwise the tick / forced switch of this core can
+             interleave with the remote Wake() and lose or corrupt the task's state flags.
+    \note    Privileged code and handler mode only (hw::CriticalSection::Enter() auto-detects the context).
+             Never use it inside of HW_SpinLock*() themselves: use ScopedHwIrqLock there.
+*/
+#if (STK_ARCH_CPU_COUNT > 1U)
+typedef hw::CriticalSection::ScopedLock ScopedDriverLock;
+#else
+typedef ScopedHwIrqLock ScopedDriverLock;
+#endif
+
 /*! \brief     Enter low-power/sleep mode.
 */
 __stk_forceinline void HW_EnterSleepMode()
@@ -1840,7 +1856,13 @@ struct Context final : public PlatformContext
 
     __stk_forceinline void ProcessTick()
     {
+    #if (STK_ARCH_CPU_COUNT > 1U)
+        // multi-core: serialize with Wake() issued by another core on tasks of this kernel (see ScopedDriverLock),
+        // restores the interrupt state of the ISR on scope exit
+        const ScopedDriverLock cs_;
+    #else
         HW_DisableInterrupts();
+    #endif
 
     #if STK_TICKLESS_IDLE
         Timeout ticks = m_sleep_ticks;
@@ -1856,7 +1878,9 @@ struct Context final : public PlatformContext
         OnTick();
     #endif // STK_TICKLESS_IDLE
 
+    #if (STK_ARCH_CPU_COUNT <= 1U)
         HW_EnableInterrupts();
+    #endif
     }
 
     __stk_forceinline void OnForceContextSwitch(TId id)
@@ -3102,6 +3126,12 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
 
         STK_ASSERT(ctx.m_started);
 
+    #if (STK_ARCH_CPU_COUNT > 1U)
+        // multi-core: serialize with Wake() issued by another core (it holds the same global lock),
+        // the forced switch consumes STATE_SLEEP_PENDING of the task which Wake() may update concurrently
+        const ScopedDriverLock cs_;
+    #endif
+
         ctx.OnForceContextSwitch(exc_frame->R0);
         break; }
 
@@ -3269,7 +3299,7 @@ void drv::OnTaskExit()
     {
         {
             // scoped: the section must end before the idle loop below (which never returns)
-            const ScopedHwIrqLock cs_;
+            const ScopedDriverLock cs_;
 
             ctx.m_handler->OnTaskExit(ctx.m_stack_active);
         }
@@ -3802,16 +3832,6 @@ uint32_t PlatformArmCortexM::GetTickResolution() const
     return GetContext().m_tick_resolution;
 }
 
-Cycles PlatformArmCortexM::GetSysTimerCount() const
-{
-    return static_cast<Cycles>(HW_SysTickValue());
-}
-
-uint32_t PlatformArmCortexM::GetSysTimerFrequency() const
-{
-    return HW_CoreClockFrequency();
-}
-
 void PlatformArmCortexM::ForceContextSwitch(TId id)
 {
     HW_ForceContextSwitch(id);
@@ -3963,8 +3983,6 @@ public:
     stk::TId GetTid() const override;
     stk::Ticks GetTicks() const override;
     uint32_t GetTickResolution() const override;
-    stk::Cycles GetSysTimerCount() const override;
-    uint32_t GetSysTimerFrequency() const override;
     void Delay(stk::Timeout ticks) override;
     bool Sleep(stk::Timeout ticks) override;
     bool SleepUntil(stk::Ticks timestamp) override;
@@ -4018,20 +4036,6 @@ uint32_t KernelServiceSvcProxy::GetTickResolution() const
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_tick_resolution;
-}
-
-STK_MPU_SHARED_CODE_SECTION
-stk::Cycles KernelServiceSvcProxy::GetSysTimerCount() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerCount();
-}
-
-STK_MPU_SHARED_CODE_SECTION
-uint32_t KernelServiceSvcProxy::GetSysTimerFrequency() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetSysTimerFrequency();
 }
 
 STK_MPU_SHARED_CODE_SECTION
@@ -4280,7 +4284,7 @@ bool stk::hw::IsPrivilegedContext()
 STK_MPU_KERNEL_CODE_SECTION
 stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
 {
-#if (__CORTEX_M >= 3U)
+#if (__CORTEX_M >= 3U) && (__CORTEX_M != 23U)
     HW_DWTEnableCounter();
     m_prev = HW_DWTGetCounter();
 #endif
@@ -4289,7 +4293,7 @@ stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
 STK_MPU_KERNEL_CODE_SECTION
 Cycles stk::hw::HiResClock::GetCycles()
 {
-#if (__CORTEX_M >= 3U)
+#if (__CORTEX_M >= 3U) && (__CORTEX_M != 23U)
     // high resolution clock for Cortex-M3+ using DWT peripheral
     const uint32_t current = HW_DWTGetCounter();
 

@@ -35,12 +35,13 @@ STK_TEST_DECL_ASSERT;
 #define _STK_POOL_GUARD            ((STK_MEMORY_BYTEPOOL_GUARD != 0) ? 4U : 0U)
 #define _STK_POOL_BLK_PAYLOAD      (56U - _STK_POOL_GUARD)
 #define _STK_POOL_BLK_COUNT        8U
+
 #ifdef __ARM_ARCH_6M__
-#define _STK_POOL_STACK_SIZE       128 // ARM Cortex-M0
-#define STK_TASK
+    #define _STK_POOL_STACK_SIZE   128 // ARM Cortex-M0
+    #define STK_TASK
 #else
-#define _STK_POOL_STACK_SIZE       512
-#define STK_TASK                   static
+    #define _STK_POOL_STACK_SIZE   512
+    #define STK_TASK               static
 #endif
 
 static_assert((_STK_POOL_BLK_COUNT * stk::memory::BytePool::RequiredSize(_STK_POOL_BLK_PAYLOAD)) == _STK_POOL_STORAGE_SIZE,

@@ -86,9 +86,9 @@ STK_TEST_DECL_ASSERT;
 #define _STK_HRT_TEST_IDLE_JOB_MS    4    // max duration of a job which runs no timer callback (ms)
 
 #if defined(_STK_ARCH_RISC_V)
-#define _STK_HRT_STACK_SIZE          384
+    #define _STK_HRT_STACK_SIZE      384
 #else
-#define _STK_HRT_STACK_SIZE          256
+    #define _STK_HRT_STACK_SIZE      256
 #endif
 
 namespace stk {

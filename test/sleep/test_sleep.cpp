@@ -41,23 +41,23 @@ using namespace stk::test;
 
 STK_TEST_DECL_ASSERT;
 
-#define _STK_SLEEP_TEST_TASKS_MAX      5
-#define _STK_SLEEP_TEST_SHORT_SLEEP    10   // polling interval of the verifier (ms)
-#define _STK_SLEEP_TEST_LO_MS          2    // allowed "early" slack of a measured sleep (ms)
-#define _STK_SLEEP_TEST_HI_MS          25   // allowed "late" slack of a measured sleep (ms)
-#define _STK_SLEEP_TEST_FAST_MS        50   // upper bound for 100 x Sleep(0) (ms)
-#define _STK_SLEEP_TEST_LONG_MS        500  // sleep/wait time of a task that is going to be cancelled (ms)
-#define _STK_SLEEP_TEST_CANCEL_AT_MS   20   // time at which the canceller acts (ms)
+#define _STK_SLEEP_TEST_TASKS_MAX    5
+#define _STK_SLEEP_TEST_SHORT_SLEEP  10   // polling interval of the verifier (ms)
+#define _STK_SLEEP_TEST_LO_MS        2    // allowed "early" slack of a measured sleep (ms)
+#define _STK_SLEEP_TEST_HI_MS        25   // allowed "late" slack of a measured sleep (ms)
+#define _STK_SLEEP_TEST_FAST_MS      50   // upper bound for 100 x Sleep(0) (ms)
+#define _STK_SLEEP_TEST_LONG_MS      500  // sleep/wait time of a task that is going to be cancelled (ms)
+#define _STK_SLEEP_TEST_CANCEL_AT_MS 20   // time at which the canceller acts (ms)
 
 #if defined(__ARM_ARCH_6M__)
-#define _STK_SLEEP_STACK_SIZE          256 // ARM Cortex-M0
+    #define _STK_SLEEP_STACK_SIZE    256 // ARM Cortex-M0
 #define STK_TASK
-#elif defined(_STK_ARCH_RISC_V)
-#define _STK_SLEEP_STACK_SIZE          384
-#define STK_TASK                       static
+    #elif defined(_STK_ARCH_RISC_V)
+#define _STK_SLEEP_STACK_SIZE        384
+#define STK_TASK                     static
 #else
-#define _STK_SLEEP_STACK_SIZE          256
-#define STK_TASK                       static
+    #define _STK_SLEEP_STACK_SIZE    256
+#define STK_TASK                     static
 #endif
 
 namespace stk {

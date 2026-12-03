@@ -59,14 +59,14 @@ STK_TEST_DECL_ASSERT;
 #define _STK_KERNEL_TEST_REGION_ITERS   200   // guarded section entries per task
 
 #if defined(__ARM_ARCH_6M__)
-#define _STK_KERNEL_STACK_SIZE          256 // ARM Cortex-M0
-#define STK_TASK
+    #define _STK_KERNEL_STACK_SIZE      256 // ARM Cortex-M0
+    #define STK_TASK
 #elif defined(_STK_ARCH_RISC_V)
-#define _STK_KERNEL_STACK_SIZE          384
-#define STK_TASK                        static
+    #define _STK_KERNEL_STACK_SIZE      384
+    #define STK_TASK                    static
 #else
-#define _STK_KERNEL_STACK_SIZE          256
-#define STK_TASK                        static
+    #define _STK_KERNEL_STACK_SIZE      256
+    #define STK_TASK                    static
 #endif
 
 namespace stk {

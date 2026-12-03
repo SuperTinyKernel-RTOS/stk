@@ -356,11 +356,6 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stk/src/arch/x86</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
 			<name>deps/stm32/f4/cmsis-device/.git</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
@@ -457,11 +452,6 @@
 		</link>
 		<link>
 			<name>deps/stk/src/arch/arm/cortex-m</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>deps/stk/src/arch/x86/win32</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -1264,11 +1254,6 @@
 			<name>deps/stk/src/arch/arm/cortex-m/stk_arch_arm-cortex-m.cpp</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/stk/src/arch/arm/cortex-m/stk_arch_arm-cortex-m.cpp</locationURI>
-		</link>
-		<link>
-			<name>deps/stk/src/arch/x86/win32/stk_arch_x86-win32.cpp</name>
-			<type>1</type>
-			<locationURI>PARENT-4-PROJECT_LOC/stk/src/arch/x86/win32/stk_arch_x86-win32.cpp</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/applypatch-msg.sample</name>

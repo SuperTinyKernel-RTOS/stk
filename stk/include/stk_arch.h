@@ -711,8 +711,7 @@ struct HiResClockState
              - ARM Cortex-M0/M0+: the kernel start (kernel tick count + SysTick), requires an initialized kernel.
              - RISC-V: the origin of the hardware counter, i.e. \c mtime (reference clock) or, if
                \c STK_SUBMICORSECOND_PRECISION_TIMER is enabled, \c mcycle (CPU clock).
-             - x86-Win32: the first use of the clock (shared QueryPerformanceCounter origin, also used by
-               the system timer).
+             - x86-Win32: the first use of the clock (shared QueryPerformanceCounter origin).
     \note    The unit of the \c Cycles value is the unit of the underlying counter: CPU cycles on ARM, CPU
              cycles or \c mtime reference ticks on RISC-V (see above), QueryPerformanceCounter ticks on
              x86-Win32. Always convert with GetFrequency() or use GetTimeUs().

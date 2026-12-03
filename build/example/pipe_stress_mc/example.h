@@ -7,16 +7,12 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
-#include "example.h"
+#ifndef EXAMPLE_H_
+#define EXAMPLE_H_
 
-int main(int argc, char* argv[])
-{
-    (void)argc;
-    (void)argv;
+#include "../driver/led.h"
+#include "../driver/cpu.h"
 
-    // activate RISC-V core of RP2350:
-    // picotool reboot -c riscv
+STK_EXTERN void RunExample();
 
-    RunExample();
-    return 0;
-}
+#endif /* EXAMPLE_H_ */

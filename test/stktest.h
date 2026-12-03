@@ -108,8 +108,6 @@ public:
         m_stack_idle        = NULL;
         m_stack_active      = NULL;
         m_overrider         = NULL;
-        m_systimer_count    = 0U;
-        m_systimer_freq     = 0U;
         m_sleep_ticks       = 1U;
     }
 
@@ -160,16 +158,6 @@ public:
     uint32_t GetTickResolution() const override
     {
         return m_resolution;
-    }
-
-    Cycles GetSysTimerCount() const override
-    {
-        return m_systimer_count;
-    }
-
-    uint32_t GetSysTimerFrequency() const override
-    {
-        return m_systimer_freq;
     }
 
     void ProcessHardFault() override
@@ -260,8 +248,6 @@ public:
     Stack           *m_stack_idle;
     Stack           *m_stack_active;
     StackInfo        m_stack_info[STACK_EXIT_TRAP + 1];
-    uint64_t         m_systimer_count;
-    uint32_t         m_systimer_freq;
     uint32_t         m_sleep_ticks;
     uint32_t         m_core_freq[STK_ARCH_CPU_COUNT] = {};
 
@@ -277,14 +263,12 @@ class KernelServiceMock : public IKernelService
 public:
     KernelServiceMock()
     {
-        m_inc_ticks      = false;
-        m_switch_to_next = false;
-        m_exit_task      = false;
-        m_ticks          = 0;
-        m_resolution     = 0;
-        m_tid            = 0;
-        m_systimer_count = 0;
-        m_systimer_freq  = 0;
+        m_inc_ticks         = false;
+        m_switch_to_next    = false;
+        m_exit_task         = false;
+        m_ticks             = 0;
+        m_resolution        = 0;
+        m_tid               = 0;
         m_wake_deleted_nr   = 0;
         m_wake_deleted_sobj = nullptr;
     }
@@ -307,16 +291,6 @@ public:
     uint32_t GetTickResolution() const override
     {
         return m_resolution;
-    }
-
-    Cycles GetSysTimerCount() const override
-    {
-        return m_systimer_count;
-    }
-
-    uint32_t GetSysTimerFrequency() const override
-    {
-        return m_systimer_freq;
     }
 
     void Delay(Timeout ticks) override
@@ -442,14 +416,12 @@ public:
         return nullptr;
     }
 
-    bool     m_inc_ticks;
-    bool     m_switch_to_next;
-    bool     m_exit_task;
-    int64_t  m_ticks;
-    int32_t  m_resolution;
-    size_t   m_tid;
-    uint64_t m_systimer_count;
-    uint32_t m_systimer_freq;
+    bool         m_inc_ticks;
+    bool         m_switch_to_next;
+    bool         m_exit_task;
+    int64_t      m_ticks;
+    int32_t      m_resolution;
+    size_t       m_tid;
     uint32_t     m_wake_deleted_nr;   //!< number of WakeDeleted() calls
     ISyncObject *m_wake_deleted_sobj; //!< object passed to the last WakeDeleted() call
 };

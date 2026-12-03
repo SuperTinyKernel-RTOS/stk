@@ -96,7 +96,7 @@ extern "C" {
                STK_C_KERNEL_TYPE_CPU_0). See STK_C_KERNEL_TYPE_CPU_X below for other cores and types.
 */
 #ifndef STK_C_KERNEL_TYPE_CPU_0
-    #define STK_C_KERNEL_TYPE_CPU_0 Kernel<KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS, \
+    #define STK_C_KERNEL_TYPE_CPU_0 Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, \
                                            STK_C_KERNEL_MAX_TASKS, \
                                            sched::SwitchStrategyFP32_NSY, \
                                            PlatformDefault>
@@ -540,9 +540,10 @@ Kernel<KERNEL_STATIC  | KERNEL_TICKLESS | KERNEL_SYNC, STK_C_KERNEL_MAX_TASKS, s
 Kernel<KERNEL_DYNAMIC | KERNEL_TICKLESS | KERNEL_SYNC, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyPT32, PlatformDefault>
 
 // Further non-HRT strategies. <MODE> is any non-HRT combination of KERNEL_STATIC | KERNEL_DYNAMIC
-// (exactly one), optionally with KERNEL_SYNC and/or KERNEL_TICKLESS, e.g. KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS.
-// The default kernel of core 0 is exactly this form with sched::SwitchStrategyFP32_NSY:
-Kernel<KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyFP32_NSY, PlatformDefault>
+// (exactly one), optionally with KERNEL_SYNC and/or KERNEL_TICKLESS, e.g. KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS
+// (KERNEL_TICKLESS requires STK_TICKLESS_IDLE=1 in stk_config.h, it is not part of the default).
+// The default kernel of core 0 is this form without KERNEL_TICKLESS, with sched::SwitchStrategyFP32_NSY:
+Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyFP32_NSY, PlatformDefault>
 Kernel<<MODE>, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyRR_NSY,   PlatformDefault>
 Kernel<<MODE>, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategySWRR_NSY, PlatformDefault>
 Kernel<<MODE>, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyFP32_NSY, PlatformDefault>
@@ -1079,16 +1080,21 @@ static inline stk_time_t stk_ms_from_ticks(stk_tick_t ticks)
     return stk_ms_from_ticks_r(ticks, stk_tick_resolution());
 }
 
-/*! \brief     Get raw system timer counter value.
-    \return    64-bit hardware counter value. Useful for sub-tick timing measurements.
-    \note      ISR-safe.
+/*! \brief     Get system timer counter value.
+    \return    64-bit counter value of the calling core (see hw::HiResClock). Useful for sub-tick timing
+               measurements, use the difference of two readings.
+    \note      ISR-safe. Privileged mode only (same contract as hw::HiResClock).
+    \note      On multi-core targets readings taken on different cores must not be compared.
+    \note      On Cortex-M3+ it must be called on a core at least once per 2^32 CPU cycles, otherwise the
+               upper 32 bits miss a hardware counter wrap.
+    \note      On Cortex-M0/M0+ the kernel must be initialized.
 */
 stk_cycle_t stk_sys_timer_count(void);
 
 /*! \brief     Get system timer frequency in Hz.
     \return    Timer frequency (Hz). Divide stk_sys_timer_count() differences by this value
                to obtain elapsed time in seconds.
-    \note      ISR-safe.
+    \note      ISR-safe. Privileged mode only.
 */
 uint32_t stk_sys_timer_frequency(void);
 
