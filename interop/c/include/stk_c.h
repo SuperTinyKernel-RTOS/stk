@@ -1080,16 +1080,21 @@ static inline stk_time_t stk_ms_from_ticks(stk_tick_t ticks)
     return stk_ms_from_ticks_r(ticks, stk_tick_resolution());
 }
 
-/*! \brief     Get raw system timer counter value.
-    \return    64-bit hardware counter value. Useful for sub-tick timing measurements.
-    \note      ISR-safe.
+/*! \brief     Get system timer counter value.
+    \return    64-bit counter value of the calling core (see hw::HiResClock). Useful for sub-tick timing
+               measurements, use the difference of two readings.
+    \note      ISR-safe. Privileged mode only (same contract as hw::HiResClock).
+    \note      On multi-core targets readings taken on different cores must not be compared.
+    \note      On Cortex-M3+ it must be called on a core at least once per 2^32 CPU cycles, otherwise the
+               upper 32 bits miss a hardware counter wrap.
+    \note      On Cortex-M0/M0+ the kernel must be initialized.
 */
 stk_cycle_t stk_sys_timer_count(void);
 
 /*! \brief     Get system timer frequency in Hz.
     \return    Timer frequency (Hz). Divide stk_sys_timer_count() differences by this value
                to obtain elapsed time in seconds.
-    \note      ISR-safe.
+    \note      ISR-safe. Privileged mode only.
 */
 uint32_t stk_sys_timer_frequency(void);
 

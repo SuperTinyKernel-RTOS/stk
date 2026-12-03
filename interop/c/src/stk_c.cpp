@@ -350,6 +350,43 @@ void FreeTask(const stk_task_t *tsk)
     STK_ASSERT(found);
 }
 
+// Clock behind stk_sys_timer_count(). One instance per physical core: the underlying hardware counter
+// can be a per-core unit (DWT on ARM Cortex-M) and a HiResClock instance is not re-entrant.
+struct SysTimerClock
+{
+    SysTimerClock() : clock(), is_ready(false)
+    {}
+
+    hw::HiResClock clock;
+    bool           is_ready; //!< True if the clock was initialized by the owning core.
+};
+SysTimerClock s_SysTimer[STK_ARCH_CPU_COUNT];
+
+// 64-bit system timer value of the calling core.
+uint64_t GetSysTimerCycles()
+{
+    const hw::CriticalSection::ScopedLock guard;
+
+#if (STK_ARCH_CPU_COUNT > 1) && defined(STK_ARCH_GET_CPU_ID)
+    const uint32_t core_nr = STK_ARCH_GET_CPU_ID();
+#else
+    const uint32_t core_nr = 0U;
+#endif
+    STK_ASSERT(core_nr < STK_ARCH_CPU_COUNT);
+
+    SysTimerClock &timer = s_SysTimer[core_nr];
+
+    // static initialization runs on one core only, therefore each core initializes its own clock
+    // on first use (on ARM Cortex-M3+ this enables the DWT cycle counter of the calling core)
+    if (!timer.is_ready)
+    {
+        timer.clock    = hw::HiResClock();
+        timer.is_ready = true;
+    }
+
+    return timer.clock.GetCycles();
+}
+
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 } // namespace
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -838,8 +875,8 @@ uint32_t      stk_tick_resolution(void)          { return stk::GetTickResolution
 stk_time_t    stk_time_now_ms(void)              { return stk::GetTimeNowMs(); }
 stk_tick_t    stk_ticks_from_ms(stk_time_t msec) { return stk_ticks_from_ms_r(msec, stk::GetTickResolution()); }
 stk_timeout_t stk_ticks_from_ms_clamped_to_timeout(stk_timeout_t ms) { return static_cast<stk_timeout_t>(stk::GetTicksFromMsClampedToTimeout(static_cast<stk::Timeout>(ms))); }
-stk_cycle_t   stk_sys_timer_count(void)          { return stk::GetSysTimerCount(); }
-uint32_t      stk_sys_timer_frequency(void)      { return stk::GetSysTimerFrequency(); }
+stk_cycle_t   stk_sys_timer_count(void)          { return GetSysTimerCycles(); }
+uint32_t      stk_sys_timer_frequency(void)      { return s_SysTimer[0].clock.GetFrequency(); }
 void          stk_delay(stk_timeout_t ticks)     { stk::Delay(ticks); }
 void          stk_sleep(stk_timeout_t ticks)     { stk::Sleep(ticks); }
 void          stk_delay_ms(stk_timeout_t ms)     { stk::DelayMs(ms); }

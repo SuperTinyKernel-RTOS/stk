@@ -242,6 +242,10 @@ using StkKernel = stk::Kernel<stk::KERNEL_DYNAMIC | stk::KERNEL_SYNC
 
 StkKernel g_StkKernel;
 
+// Clock behind osKernelGetSysTimerCount/64(). It is shared by all threads and ISRs, while a HiResClock
+// instance is not re-entrant, therefore access it only through StkGetSysTimerCycles().
+stk::hw::HiResClock g_SysTimerClock;
+
 // Safety class / privileged protection state (no MPU is used: the state is recorded and the class based
 // operations are implemented on top of the thread list)
 uint32_t g_KernelProtectClass       = 0U;     // class passed to osKernelProtect()
@@ -255,6 +259,23 @@ __stk_forceinline bool IsKernelRunning()
     const stk::IKernel::EKernelState state = g_StkKernel.GetState();
 
     return ((state == stk::IKernel::KSTATE_RUNNING) || (state == stk::IKernel::KSTATE_LOCKED));
+}
+
+// 64-bit system timer value, 0 if the kernel was not started yet (Cortex-M0 derives it from the tick count).
+// ISR-safe. On Cortex-M3+ it must be called at least once per 2^32 CPU cycles, otherwise the upper
+// 32 bits miss a DWT->CYCCNT wrap (the lower 32 bits stay correct).
+uint64_t StkGetSysTimerCycles()
+{
+    uint64_t result = 0U;
+    const stk::IKernel::EKernelState state = g_StkKernel.GetState();
+
+    if ((state != stk::IKernel::KSTATE_INACTIVE) && (state != stk::IKernel::KSTATE_READY))
+    {
+        const stk::hw::CriticalSection::ScopedLock guard;
+        result = g_SysTimerClock.GetCycles();
+    }
+
+    return result;
 }
 
 // CMSIS kernel lock is a binary state (not a counter): osKernelLock() returns the PREVIOUS state, nesting is
@@ -1166,17 +1187,17 @@ uint32_t osKernelGetTickFreq(void)
 
 uint32_t osKernelGetSysTimerCount(void)
 {
-    return static_cast<uint32_t>(stk::GetSysTimerCount());
+    return static_cast<uint32_t>(StkGetSysTimerCycles());
 }
 
 uint64_t osKernelGetSysTimerCount64(void)
 {
-    return stk::GetSysTimerCount();
+    return StkGetSysTimerCycles();
 }
 
 uint32_t osKernelGetSysTimerFreq(void)
 {
-    return stk::GetSysTimerFrequency();
+    return g_SysTimerClock.GetFrequency();
 }
 
 

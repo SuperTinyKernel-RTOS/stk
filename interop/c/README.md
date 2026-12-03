@@ -514,8 +514,8 @@ int64_t ms2    = stk_ms_from_ticks_r(ticks2, res);
 ### Raw System Timer
 
 ```c
-stk_cycle_t t0 = stk_sys_timer_count();     /* raw 64-bit hardware counter, ISR-safe */
-uint32_t freq  = stk_sys_timer_frequency(); /* counter frequency in Hz, ISR-safe */
+stk_cycle_t t0 = stk_sys_timer_count();     /* 64-bit counter of the calling core, ISR-safe, privileged only */
+uint32_t freq  = stk_sys_timer_frequency(); /* counter frequency in Hz, ISR-safe, privileged only */
 ```
 
 ### High-Resolution Clock
