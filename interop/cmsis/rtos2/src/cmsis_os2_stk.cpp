@@ -979,7 +979,7 @@ osStatus_t osKernelGetInfo(osVersion_t *version, char *id_buf, uint32_t id_size)
             copy_len = id_len;
         }
 
-        stk::STK_MEMCPY(id_buf, id, copy_len);
+        stk::MemCpy(id_buf, id, copy_len);
         id_buf[copy_len] = '\0';
     }
 

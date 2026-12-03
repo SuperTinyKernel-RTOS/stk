@@ -96,7 +96,7 @@ extern "C" {
                STK_C_KERNEL_TYPE_CPU_0). See STK_C_KERNEL_TYPE_CPU_X below for other cores and types.
 */
 #ifndef STK_C_KERNEL_TYPE_CPU_0
-    #define STK_C_KERNEL_TYPE_CPU_0 Kernel<KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS, \
+    #define STK_C_KERNEL_TYPE_CPU_0 Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, \
                                            STK_C_KERNEL_MAX_TASKS, \
                                            sched::SwitchStrategyFP32_NSY, \
                                            PlatformDefault>
@@ -540,9 +540,10 @@ Kernel<KERNEL_STATIC  | KERNEL_TICKLESS | KERNEL_SYNC, STK_C_KERNEL_MAX_TASKS, s
 Kernel<KERNEL_DYNAMIC | KERNEL_TICKLESS | KERNEL_SYNC, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyPT32, PlatformDefault>
 
 // Further non-HRT strategies. <MODE> is any non-HRT combination of KERNEL_STATIC | KERNEL_DYNAMIC
-// (exactly one), optionally with KERNEL_SYNC and/or KERNEL_TICKLESS, e.g. KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS.
-// The default kernel of core 0 is exactly this form with sched::SwitchStrategyFP32_NSY:
-Kernel<KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyFP32_NSY, PlatformDefault>
+// (exactly one), optionally with KERNEL_SYNC and/or KERNEL_TICKLESS, e.g. KERNEL_DYNAMIC | KERNEL_SYNC | KERNEL_TICKLESS
+// (KERNEL_TICKLESS requires STK_TICKLESS_IDLE=1 in stk_config.h, it is not part of the default).
+// The default kernel of core 0 is this form without KERNEL_TICKLESS, with sched::SwitchStrategyFP32_NSY:
+Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyFP32_NSY, PlatformDefault>
 Kernel<<MODE>, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyRR_NSY,   PlatformDefault>
 Kernel<<MODE>, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategySWRR_NSY, PlatformDefault>
 Kernel<<MODE>, STK_C_KERNEL_MAX_TASKS, sched::SwitchStrategyFP32_NSY, PlatformDefault>

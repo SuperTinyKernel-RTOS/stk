@@ -4532,7 +4532,7 @@ size_t xMessageBufferSend(MessageBufferHandle_t xMessageBuffer,
         return 0U;
 
     // 2. Copy payload into the block.
-    stk::STK_MEMCPY(blk, pvTxData, xDataLengthBytes);
+    stk::MemCpy(blk, pvTxData, xDataLengthBytes);
 
     // 3. Enqueue the envelope (should always succeed: pool and eq are 1:1,
     //    but guard with NO_WAIT to avoid deadlock if they desync).
@@ -4586,7 +4586,7 @@ size_t xMessageBufferReceive(MessageBufferHandle_t xMessageBuffer,
     }
 
     // 3. Copy payload out and return the block.
-    stk::STK_MEMCPY(pvRxData, env.blk, env.len);
+    stk::MemCpy(pvRxData, env.blk, env.len);
     mb->m_pool.Free(env.blk);
 
     // Fire receive-complete callback outside any critical section.
@@ -4719,7 +4719,7 @@ size_t xMessageBufferSendFromISR(MessageBufferHandle_t  xMessageBuffer,
         return 0U; // pool full — no block consumed, nothing to free
 
     // Step 2: copy payload.
-    stk::STK_MEMCPY(blk, pvTxData, xDataLengthBytes);
+    stk::MemCpy(blk, pvTxData, xDataLengthBytes);
 
     // Step 3: non-blocking enqueue.
     FrtosMessageBuffer::MsgEnvelope env = { xDataLengthBytes, blk };
@@ -4773,7 +4773,7 @@ size_t xMessageBufferReceiveFromISR(MessageBufferHandle_t  xMessageBuffer,
     }
 
     // Step 3: copy payload out and release pool block.
-    stk::STK_MEMCPY(pvRxData, env.blk, env.len);
+    stk::MemCpy(pvRxData, env.blk, env.len);
     mb->m_pool.Free(env.blk);
 
     // Fire receive-complete callback outside any critical section.
