@@ -721,8 +721,13 @@ struct HiResClockState
              CPU cycles, otherwise a counter wrap is missed. The constructor enables the DWT cycle counter
              if it is not already running (a running counter is not reset). Without a DWT peripheral
              (\c DWT is not defined by the device header) the counter reads as 0.
+    \warning The supported contexts are privileged tasks and ISRs only, \c ACCESS_USER tasks must not use
+             this class: on ARM Cortex-M cores with unprivileged mode their access faults. On RISC-V
+             U-mode reads currently work without \c STK_MPU and with the default (\c mtime) timer, but this
+             is not part of the contract. They fault with \c STK_SUBMICORSECOND_PRECISION_TIMER, and with
+             \c STK_MPU unless a PMP region grants access to \c mtime.
     \warning Using hw::HiResClock directly requires a Privileged/Secure context. On TrustZone
-             targets, Non-Secure/unprivileged callers must go through the NSC (Non-Secure
+             targets, Non-Secure callers must go through the NSC (Non-Secure
              Callable) gateway functions (\c NSC_stk_hw_HiResClock_Init, \c NSC_stk_hw_HiResClock_GetFrequency,
              \c NSC_stk_hw_HiResClock_GetCycles) provided by the ARM Cortex-M back-end instead
              of calling this class directly. \c NSC_stk_hw_HiResClock_Init and

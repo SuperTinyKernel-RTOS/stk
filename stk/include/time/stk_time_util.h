@@ -138,12 +138,13 @@ protected:
 
     Typical usage:
     \code
+    stk::hw::HiResClock clock; // privileged tasks and ISRs only, see hw::HiResClock
     stk::time::Stopwatch sw;
-    sw.Start([]() { return stk::hw::HiResClock::GetCycles(); });
+    sw.Start([&clock]() { return clock.GetCycles(); });
 
     // ... work to be measured ...
 
-    Cycles elapsed = sw.Update([]() { return stk::hw::HiResClock::GetCycles(); });
+    Cycles elapsed = sw.Update([&clock]() { return clock.GetCycles(); });
     // elapsed holds the number of cycles since the last Start() or Update().
     \endcode
 

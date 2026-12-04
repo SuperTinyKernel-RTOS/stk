@@ -1151,13 +1151,14 @@ void stk_hires_clock_destroy(stk_hires_clock_t *clk);
     \note      Use stk_hires_frequency() to convert to real time. On Cortex-M3+ the instance must
                be polled at least once per 2^32 cycles to keep the 32-bit hardware counter unwrapped.
     \note      ISR-safe (for an instance not used by any other context).
+    \note      Privileged mode only (same contract as hw::HiResClock).
 */
 stk_cycle_t stk_hires_cycles(stk_hires_clock_t *clk);
 
 /*! \brief     Get clock frequency in Hz.
     \param[in] clk: HiResClock handle.
     \return    Clock frequency in Hz.
-    \note      ISR-safe.
+    \note      ISR-safe. Privileged mode only.
 */
 uint32_t stk_hires_frequency(const stk_hires_clock_t *clk);
 
@@ -1165,6 +1166,7 @@ uint32_t stk_hires_frequency(const stk_hires_clock_t *clk);
     \param[in] clk: HiResClock handle.
     \return    Microseconds. Equivalent to stk_hires_cycles() * 1000000 / stk_hires_frequency().
     \note      ISR-safe (for an instance not used by any other context).
+    \note      Privileged mode only (same contract as hw::HiResClock).
 */
 stk_tick_t stk_hires_time_us(stk_hires_clock_t *clk);
 

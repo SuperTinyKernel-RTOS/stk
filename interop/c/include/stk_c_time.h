@@ -652,7 +652,8 @@ uint32_t stk_periodic_trigger_get_period(const stk_periodic_trigger_t *trig);
     \details  Measures the number of cycles (or other monotonic counter units) which elapsed between
               successive stk_stopwatch_update() calls. The time source is supplied by the caller as a
               function pointer, so the stopwatch does not depend on a particular hardware counter.
-              Ready-made variants for the high-resolution clock exist (\c _hires).
+              Ready-made variants for the high-resolution clock exist (\c _hires), they are for privileged
+              tasks and ISRs only (see hw::HiResClock).
 
     Typical usage:
     \code
@@ -735,6 +736,7 @@ stk_cycle_t stk_stopwatch_update(stk_stopwatch_t *sw, stk_stopwatch_now_func_t n
 /*! \brief     Capture the start time using the high-resolution clock as the time source.
     \param[in] sw: Stopwatch handle.
     \param[in] clk: High-resolution clock handle, see stk_hires_clock_create().
+    \note      Privileged mode only (same contract as hw::HiResClock).
     \see       stk_stopwatch_start, stk_hires_cycles
 */
 void stk_stopwatch_start_hires(stk_stopwatch_t *sw, stk_hires_clock_t *clk);
@@ -743,6 +745,7 @@ void stk_stopwatch_start_hires(stk_stopwatch_t *sw, stk_hires_clock_t *clk);
     \param[in] sw: Stopwatch handle.
     \param[in] clk: High-resolution clock handle. Must be the same clock as used in the preceding start.
     \return    Elapsed cycles, convert with stk_hires_frequency().
+    \note      Privileged mode only (same contract as hw::HiResClock).
     \see       stk_stopwatch_update, stk_hires_cycles
 */
 stk_cycle_t stk_stopwatch_update_hires(stk_stopwatch_t *sw, stk_hires_clock_t *clk);

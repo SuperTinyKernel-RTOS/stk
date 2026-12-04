@@ -560,7 +560,8 @@ Notes:
 - An instance is **not re-entrant**: use one instance per execution context (task or ISR) that reads it
   rather than sharing one between a task and an ISR, or between tasks. The getters are ISR-safe for an
   instance not used by any other context.
-- Use from a **Privileged** context only (same contract as `stk::hw::HiResClock`).
+- Use from **Privileged** tasks and ISRs only (same contract as `stk::hw::HiResClock`). This covers all
+  `stk_hires_*` functions, `stk_sys_timer_*` and the `_hires` stopwatch variants.
 - On Cortex-M3+ the 32-bit hardware counter wraps every 2^32 cycles, so poll each instance at least
   once per 2^32 cycles to keep the 64-bit count correct.
 - The size and alignment of `stk_hires_clock_mem_t` (`STK_HIRES_CLOCK_IMPL_SIZE` words) adapt to the
@@ -1762,7 +1763,8 @@ stk_periodic_trigger_destroy(trig);      /* NULL-safe no-op */
 
 Measures the cycles (or other monotonic counter units) elapsed between successive updates. The
 time source is passed in by the caller, so the stopwatch does not depend on a particular hardware
-counter. Ready-made `_hires` variants use the [high-resolution clock](#high-resolution-clock).
+counter. Ready-made `_hires` variants use the [high-resolution clock](#high-resolution-clock) and are
+for privileged tasks and ISRs only.
 
 ```c
 #include <stk_c_time.h>
