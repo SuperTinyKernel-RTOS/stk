@@ -250,7 +250,7 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
 
 
 //! RV32E/RV64E have 16 integer registers (x0-x15): only x1-x15 are saved.
-#if (__riscv_32e == 1) || (__riscv_64e == 1)
+#if (__riscv_32e == 1) || (__riscv_64e == 1) || defined(__riscv_abi_rve)
     #define STK_RISCV_RVE   1
     #define STK_RISCV_XREGS 15 // x1-x15
 #else
@@ -1002,12 +1002,18 @@ namespace drv {
             the ABI guarantees they survive any normal call boundary.
     \see    SaveJmp, RestoreJmp
 */
+#if (STK_RISCV_RVE != 0)
+    #define STK_JMPFRAME_FCSR_SLOT "4"  // ra, sp, s0, s1 precede FCSR
+#else
+    #define STK_JMPFRAME_FCSR_SLOT "14" // ra, sp, s0-s11 precede FCSR
+#endif
 struct JmpFrame
 {
     Word RA;   //!< Return address of the SaveJmp call site (x1, ra).
     Word SP;   //!< Stack pointer of the SaveJmp call site (x2, sp).
     Word S0;   //!< Callee-saved register s0/fp (x8).
     Word S1;   //!< Callee-saved register s1 (x9).
+#if (STK_RISCV_RVE == 0) // s2-s11 (x18-x27) do not exist on RV32E/RV64E
     Word S2;   //!< Callee-saved register s2 (x18).
     Word S3;   //!< Callee-saved register s3 (x19).
     Word S4;   //!< Callee-saved register s4 (x20).
@@ -1018,6 +1024,7 @@ struct JmpFrame
     Word S9;   //!< Callee-saved register s9 (x25).
     Word S10;  //!< Callee-saved register s10 (x26).
     Word S11;  //!< Callee-saved register s11 (x27).
+#endif
 #if (STK_RISCV_FPU != 0)
     Word FCSR; //!< Floating-point control and status register (rounding mode + exception flags).
 #endif
@@ -1046,6 +1053,7 @@ int32_t SaveJmp(JmpFrame &/*f*/)
     SREG " sp, 1*" REGBYTES "(a0)  \n" // save caller's stack pointer
     SREG " s0, 2*" REGBYTES "(a0)  \n"
     SREG " s1, 3*" REGBYTES "(a0)  \n"
+#if (STK_RISCV_RVE == 0)
     SREG " s2, 4*" REGBYTES "(a0)  \n"
     SREG " s3, 5*" REGBYTES "(a0)  \n"
     SREG " s4, 6*" REGBYTES "(a0)  \n"
@@ -1056,9 +1064,10 @@ int32_t SaveJmp(JmpFrame &/*f*/)
     SREG " s9, 11*" REGBYTES "(a0) \n"
     SREG " s10, 12*" REGBYTES "(a0) \n"
     SREG " s11, 13*" REGBYTES "(a0) \n"
+#endif
 #if (STK_RISCV_FPU != 0)
     "frcsr t0                       \n" // read fcsr (rounding mode + flags)
-    SREG " t0, 14*" REGBYTES "(a0)  \n" // save to JmpFrame::FCSR
+    SREG " t0, " STK_JMPFRAME_FCSR_SLOT "*" REGBYTES "(a0) \n" // save to JmpFrame::FCSR
 #endif
     "li    a0, 0                    \n" // return 0
     "ret                            \n" // explicit return (naked)
@@ -1091,6 +1100,7 @@ void RestoreJmp(JmpFrame &/*f*/, int32_t /*val*/)
     LREG " sp, 1*" REGBYTES "(a0)  \n"
     LREG " s0, 2*" REGBYTES "(a0)  \n"
     LREG " s1, 3*" REGBYTES "(a0)  \n"
+#if (STK_RISCV_RVE == 0)
     LREG " s2, 4*" REGBYTES "(a0)  \n"
     LREG " s3, 5*" REGBYTES "(a0)  \n"
     LREG " s4, 6*" REGBYTES "(a0)  \n"
@@ -1101,8 +1111,9 @@ void RestoreJmp(JmpFrame &/*f*/, int32_t /*val*/)
     LREG " s9, 11*" REGBYTES "(a0) \n"
     LREG " s10, 12*" REGBYTES "(a0) \n"
     LREG " s11, 13*" REGBYTES "(a0) \n"
+#endif
 #if (STK_RISCV_FPU != 0)
-    LREG " t0, 14*" REGBYTES "(a0)  \n" // load saved fcsr into t0
+    LREG " t0, " STK_JMPFRAME_FCSR_SLOT "*" REGBYTES "(a0) \n" // load saved fcsr into t0
     "fscsr t0                       \n" // restore rounding mode + flags
 #endif
     "mv    a0, a1                   \n" // return val to SaveJmp's caller
