@@ -110,15 +110,6 @@ enum EConsts : uint32_t
     STACK_SIZE_MIN       = STK_STACK_SIZE_MIN //!< Minimum stack size in elements of Word. Used as a lower bound for all stack allocations (user task, sleep trap, exit trap). See: StackMemoryDef, StackMemoryWrapper.
 };
 
-/*! \enum  ESystemTaskId
-    \brief System task id.
-*/
-enum ESystemTaskId : uint32_t
-{
-    SYS_TASK_ID_SLEEP = 0xFFFFFFFFU, //!< Sleep trap.
-    SYS_TASK_ID_EXIT  = 0xFFFFFFFEU //!< Exit trap.
-};
-
 /*! \enum  ETraceEventId
     \brief Trace event identifiers for tracing task suspension and resume with debugging tools (e.g. SEGGER SystemView).
     \note  Values are offset by 1000 to avoid collisions with the host tool's built-in system event range (0–999).
@@ -309,6 +300,16 @@ static constexpr TId TID_ISR_N = TId(static_cast<TId::ValueType>(0xFFFFF000U));
     \brief   Reserved task/thread id representing zero/none thread id.
 */
 static constexpr TId TID_NONE = TId(static_cast<TId::ValueType>(0U));
+
+/*! \var     SYS_TASK_ID_SLEEP
+    \brief   Sleep trap.
+*/
+static constexpr TId SYS_TASK_ID_SLEEP = TId(static_cast<TId::ValueType>(0xFFFFFFFFU));
+
+/*! \var     SYS_TASK_ID_EXIT
+    \brief   Exit trap.
+*/
+static constexpr TId SYS_TASK_ID_EXIT = TId(static_cast<TId::ValueType>(0xFFFFFFFEU));
 
 /*! \var     WAIT_INFINITE
     \brief   Timeout value: block indefinitely until the synchronization object is signaled.

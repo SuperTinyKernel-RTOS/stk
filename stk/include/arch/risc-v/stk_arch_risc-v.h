@@ -75,7 +75,7 @@ typedef PlatformRiscV PlatformDefault;
 static __stk_forceinline Word GetTls()
 {
     Word tp;
-    __asm__ __volatile__("mv %0, tp" : "=r"(tp) : /* input: none */ : /* clobbers: none */);
+    __asm volatile("mv %0, tp" : "=r"(tp) : /* input: none */ : /* clobbers: none */);
     return tp;
 }
 
@@ -85,7 +85,7 @@ static __stk_forceinline Word GetTls()
 */
 static __stk_forceinline void SetTls(Word tp)
 {
-    __asm__ __volatile__("mv tp, %0" : /* output: none */ : "r"(tp) : /* clobbers: none */);
+    __asm volatile("mv tp, %0" : /* output: none */ : "r"(tp) : /* clobbers: none */);
 }
 
 // Notify stk_arch.h that we defined inline versions of GetTls/SetTls.
@@ -217,7 +217,7 @@ struct FaultContext
 
 /*! \brief Data memory barrier.
 */
-static __stk_forceinline void __stk_dmb() { __asm__ __volatile__("fence rw, rw" ::: "memory"); }
+static __stk_forceinline void __stk_dmb() { __asm volatile("fence rw, rw" ::: "memory"); }
 
 /*! \def   STK_SUBMICORSECOND_PRECISION_TIMER
     \brief Enables sub-microsecond precision timer, see \a hw::HiResClock.

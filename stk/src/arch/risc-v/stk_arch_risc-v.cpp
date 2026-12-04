@@ -538,7 +538,7 @@ volatile bool s_StkRiscvCsuLock = false;
 */
 __stk_forceinline void __DSB()
 {
-    __asm__ __volatile__("fence rw, rw" ::: "memory");
+    __asm volatile("fence rw, rw" ::: "memory");
 }
 
 /*! \brief  Flush the instruction cache and pipeline (similar to ARM's __ISB).
@@ -546,7 +546,7 @@ __stk_forceinline void __DSB()
 __stk_forceinline void __ISB()
 {
 #ifdef __riscv_zifencei
-    __asm__ __volatile__("fence.i" ::: "memory");
+    __asm volatile("fence.i" ::: "memory");
 #else
     __sync_synchronize();
 #endif
@@ -556,7 +556,7 @@ __stk_forceinline void __ISB()
 */
 __stk_forceinline void __WFI()
 {
-    __asm__ __volatile__("wfi");
+    __asm volatile("wfi");
 }
 
 /*! \brief  Triggers scheduler startup via M-mode environment call (mcause = RISCV_EXCP_ENVIRONMENT_CALL_FROM_M_MODE).
@@ -564,7 +564,7 @@ __stk_forceinline void __WFI()
 */
 __stk_forceinline void HW_StartScheduler()
 {
-    __asm__ __volatile__("ecall");
+    __asm volatile("ecall");
 }
 
 /*! \brief  Get current (caller's) Hart Id.
@@ -578,7 +578,7 @@ __stk_forceinline uint8_t HW_GetHartId()
 */
 __stk_forceinline void HW_DisableInterrupts()
 {
-    __asm__ __volatile__("csrrci zero, mstatus, %0"
+    __asm volatile("csrrci zero, mstatus, %0"
     : /* output: none */
     : "i"(MSTATUS_MIE)
     : /* clobbers: none */);
@@ -588,7 +588,7 @@ __stk_forceinline void HW_DisableInterrupts()
 */
 __stk_forceinline void HW_EnableInterrupts()
 {
-    __asm__ __volatile__("csrrsi zero, mstatus, %0"
+    __asm volatile("csrrsi zero, mstatus, %0"
     : /* output: none */
     : "i"(MSTATUS_MIE)
     : /* clobbers: none */);
@@ -600,7 +600,7 @@ __stk_forceinline void HW_EnableInterrupts()
 __stk_forceinline Word HW_EnterCriticalSection()
 {
     Word ses;
-    __asm__ __volatile__("csrrci %0, mstatus, %1"
+    __asm volatile("csrrci %0, mstatus, %1"
     : "=r"(ses)
     : "i"(MSTATUS_MIE)
     :  /* clobbers: none */);
@@ -613,7 +613,7 @@ __stk_forceinline Word HW_EnterCriticalSection()
 */
 __stk_forceinline void HW_ExitCriticalSection(Word ses)
 {
-    __asm__ __volatile__("csrrs zero, mstatus, %0"
+    __asm volatile("csrrs zero, mstatus, %0"
     : /* output: none */
     : "r"(ses & static_cast<Word>(MSTATUS_MIE)) /* restore MIE only: the saved value also carries FS/XS/MPP/UXL bits */
     : /* clobbers: none */);
@@ -752,7 +752,7 @@ __stk_forceinline uint64_t HW_GetMtimeElapsed(uint64_t since)
 */
 __stk_forceinline void HW_EnableCycleCounter()
 {
-    __asm__ __volatile__("csrci mcountinhibit, 0x1");
+    __asm volatile("csrci mcountinhibit, 0x1");
 }
 
 /*! \brief     Get value of cycle counter (for the hart of the caller).
@@ -763,15 +763,15 @@ __stk_forceinline Cycles HW_GetCycleCounter()
 #if (__riscv_xlen == 64)
     // RV64: mcycle is 64-bit wide, mcycleh does not exist (illegal instruction)
     Cycles cycles;
-    __asm__ __volatile__("csrr %0, mcycle" : "=r"(cycles));
+    __asm volatile("csrr %0, mcycle" : "=r"(cycles));
     return cycles;
 #else
     uint32_t high, low, check;
     do
     {
-        __asm__ __volatile__("csrr %0, mcycleh" : "=r"(high));
-        __asm__ __volatile__("csrr %0, mcycle"  : "=r"(low));
-        __asm__ __volatile__("csrr %0, mcycleh" : "=r"(check));
+        __asm volatile("csrr %0, mcycleh" : "=r"(high));
+        __asm volatile("csrr %0, mcycle"  : "=r"(low));
+        __asm volatile("csrr %0, mcycleh" : "=r"(check));
     }
     while (high != check);
 
@@ -784,7 +784,7 @@ __stk_forceinline Cycles HW_GetCycleCounter()
 __stk_forceinline Word HW_GetCallerSP()
 {
     Word sp;
-    __asm__ __volatile__("mv %0, sp"
+    __asm volatile("mv %0, sp"
     : "=r"(sp)
     : /* input: none */
     : /* clobbers: none */);
@@ -941,7 +941,7 @@ __stk_forceinline void HW_SpinLockUnlock(volatile bool &lock)
     // __atomic_clear with __ATOMIC_RELEASE provides the required store-release barrier,
     // the explicit fence rw,w is retained for toolchains that do not lower __ATOMIC_RELEASE
     // to a full release fence on all RISC-V targets
-    __asm__ __volatile__("fence rw, w" ::: "memory");
+    __asm volatile("fence rw, w" ::: "memory");
 
     __atomic_clear(&lock, __ATOMIC_RELEASE);
 }
@@ -1040,7 +1040,7 @@ struct JmpFrame
 __attribute__((naked))
 int32_t SaveJmp(JmpFrame &/*f*/)
 {
-    __asm__ __volatile__(
+    __asm volatile(
     // a0 = &f - no prologue has touched sp or s0 yet
     SREG " ra, 0*" REGBYTES "(a0)  \n" // save return address
     SREG " sp, 1*" REGBYTES "(a0)  \n" // save caller's stack pointer
@@ -1085,7 +1085,7 @@ int32_t SaveJmp(JmpFrame &/*f*/)
 __attribute__((naked, noreturn))
 void RestoreJmp(JmpFrame &/*f*/, int32_t /*val*/)
 {
-    __asm__ __volatile__(
+    __asm volatile(
     // a0 = &f, a1 = val
     LREG " ra, 0*" REGBYTES "(a0)  \n"
     LREG " sp, 1*" REGBYTES "(a0)  \n"
@@ -1149,7 +1149,7 @@ __stk_forceinline Word HW_Ecall(ESvcCommandId id, Word arg = 0U)
 {
     register Word a0 __asm("a0") = arg;
     register Word a5 __asm("a5") = (STK_RISCV_SVC_MAGIC | static_cast<Word>(id));
-    __asm__ __volatile__("ecall" : "+r"(a0) : "r"(a5) : "memory");
+    __asm volatile("ecall" : "+r"(a0) : "r"(a5) : "memory");
     return a0;
 }
 
@@ -1196,8 +1196,8 @@ constexpr Word MakeCfgPerm(Word access_rw, Word exec)
 constexpr size_t CFG_PER_WORD  = sizeof(Word);                 // mpu.cfg entries per CSR: 4 (RV32), 8 (RV64)
 
 // CSR numbers must be immediates, with constant indices the switch folds into straight-line code.
-#define STK_PMP_CSR_W(num, v) __asm__ __volatile__("csrw %0, %1" : : "i"(num), "r"(v) : "memory")
-#define STK_PMP_CSR_R(num, o) __asm__ __volatile__("csrr %0, %1" : "=r"(o) : "i"(num))
+#define STK_PMP_CSR_W(num, v) __asm volatile("csrw %0, %1" : : "i"(num), "r"(v) : "memory")
+#define STK_PMP_CSR_R(num, o) __asm volatile("csrr %0, %1" : "=r"(o) : "i"(num))
 #define STK_PMP_ADDR_W(n) case n: STK_PMP_CSR_W(0x3B0 + n, v); break;
 #define STK_PMP_ADDR_R(n) case n: STK_PMP_CSR_R(0x3B0 + n, r); break;
 
@@ -1290,7 +1290,7 @@ void ConfigureUserAccess()
     Disable();
 
     // allow U-mode to read time/cycle/instret counters
-    __asm__ __volatile__("csrs mcounteren, %0" : : "r"(static_cast<Word>(0x7U)));
+    __asm volatile("csrs mcounteren, %0" : : "r"(static_cast<Word>(0x7U)));
 
     __DSB();
 }
@@ -1472,7 +1472,7 @@ void ConfigureStatic(const MpuRegionConfig cfg_list[], size_t cfg_count, uint32_
     }
 
     // allow U-mode to read time/cycle/instret counters
-    __asm__ __volatile__("csrs mcounteren, %0" : : "r"(static_cast<Word>(0x7U)));
+    __asm volatile("csrs mcounteren, %0" : : "r"(static_cast<Word>(0x7U)));
 
     __DSB();
 }
@@ -2221,7 +2221,7 @@ namespace { // file-local block (private)
 
 __stk_forceinline void HW_LoadContextAndExit()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     LREG " t0, %0               \n" // load the first member (SP) into t0
     LREG " sp, 0(t0)            \n" // sp = t0
 
@@ -2236,7 +2236,7 @@ __stk_forceinline void HW_LoadContextAndExit()
 __stk_forceinline void HW_EnableFullFpuAccess()
 {
 #if (STK_RISCV_FPU != 0)
-    __asm__ __volatile__(
+    __asm volatile(
     "csrs mstatus, %0"
     : /* output: none */
     : "r"(MSTATUS_FS | MSTATUS_XS)
@@ -2247,7 +2247,7 @@ __stk_forceinline void HW_EnableFullFpuAccess()
 __stk_forceinline void HW_ClearFpuState()
 {
 #if (STK_RISCV_FPU != 0)
-    __asm__ __volatile__(
+    __asm volatile(
     "fssr x0"
     : /* output: none */
     : /* input: none */
@@ -2257,7 +2257,7 @@ __stk_forceinline void HW_ClearFpuState()
 
 __stk_forceinline void HW_SaveMainSP()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     SREG " sp, %0"
     : "=m"(GetContext().m_stack_main)
     : /* input: none */
@@ -2266,7 +2266,7 @@ __stk_forceinline void HW_SaveMainSP()
 
 __stk_forceinline void HW_LoadMainSP()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     LREG " sp, %0"
     : /* output: none */
     : "m"(GetContext().m_stack_main)
@@ -2285,7 +2285,7 @@ __stk_forceinline void HW_LoadMainSP()
 __stk_forceinline Word HW_GetCurrentException()
 {
     Word mcause;
-    __asm__ __volatile__("csrr %0, mcause" : "=r"(mcause));
+    __asm volatile("csrr %0, mcause" : "=r"(mcause));
     return mcause;
 }
 
@@ -2472,7 +2472,7 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_used Word StkRiscvTrapDispatch(Word 
 
 extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SYSTICK_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     // 1. save full interrupted context onto the task stack
     STK_ASM_SAVE_CONTEXT
 
@@ -2554,7 +2554,7 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SYSTICK_HANDLER()
 */
 extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_MSI_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     // 1. save context
     STK_ASM_SAVE_CONTEXT
 
@@ -2654,7 +2654,7 @@ and runs the scheduler), then restores the (possibly new) task's context.
 DESIGN RULES - must be obeyed to work correctly at all optimisation levels:
 
  1. Single asm volatile, no compiler operands.
-    The function body is ONE __asm__ __volatile__("..." : : : ) with empty
+    The function body is ONE __asm volatile("..." : : : ) with empty
     input/output/clobber lists. No "m" or "r" constraints are used because
     the compiler evaluates those as C expressions BEFORE emitting any asm
     text, i.e. before the register save - trashing uninitialized registers.
@@ -2688,7 +2688,7 @@ DESIGN RULES - must be obeyed to work correctly at all optimisation levels:
 */
 extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SYSTICK_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     // 1. save context
     STK_ASM_SAVE_CONTEXT
 
@@ -2825,7 +2825,7 @@ extern "C" void StkRiscvSvcHandlerC();
 */
 extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SVC_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     "csrw  mscratch, t0                  \n"
     "csrr  t0, mcause                    \n"
 #if STK_MPU

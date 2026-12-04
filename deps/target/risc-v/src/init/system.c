@@ -39,7 +39,7 @@ void abort(void)
 {
     for (;;)
     {
-        __asm__ __volatile__(
+        __asm volatile(
         "wfi                \n"
         "nop                \n");
     }

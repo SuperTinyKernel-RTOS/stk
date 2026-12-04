@@ -1894,7 +1894,7 @@ public:
                         {
                             // trace blocked via Suspend
                         #if STK_SEGGER_SYSVIEW
-                            SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid, TRACE_EVENT_SUSPEND);
+                            SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SUSPEND);
                         #endif
 
                             // suspending self (task context): keep the pointer as m_task_now may change as soon
@@ -2165,7 +2165,7 @@ public:
         \return    Previous lock state, or LOCK_FAIL / LOCK_FAIL_ISR.
         \see       IKernel::SetSchedulerLock for the contract of the lock holder
     */
-    ELockResult SetSchedulerLock(bool lock)
+    ELockResult SetSchedulerLock(bool lock) override
     {
         ELockResult result;
 
@@ -2329,7 +2329,7 @@ protected:
             SleepTrapStackMemory wrapper(&sleep.memory);
             sleep.stack.access_mode = ACCESS_PRIVILEGED;
         #if STK_STACK_NEEDS_TASK_ID
-            sleep.stack.tid  = TId(SYS_TASK_ID_SLEEP);
+            sleep.stack.tid = SYS_TASK_ID_SLEEP;
         #endif
 
             STK_UNUSED(m_platform.InitStack(STACK_SLEEP_TRAP, &sleep.stack, &wrapper, nullptr));
@@ -2343,7 +2343,7 @@ protected:
             ExitTrapStackMemory wrapper(&exit.memory);
             exit.stack.access_mode = ACCESS_PRIVILEGED;
         #if STK_STACK_NEEDS_TASK_ID
-            exit.stack.tid = TId(SYS_TASK_ID_EXIT);
+            exit.stack.tid = SYS_TASK_ID_EXIT;
         #endif
 
             STK_UNUSED(m_platform.InitStack(STACK_EXIT_TRAP, &exit.stack, &wrapper, nullptr));
@@ -2409,7 +2409,7 @@ protected:
     {
     #if STK_SEGGER_SYSVIEW
         // start tracing new task
-        SEGGER_SYSVIEW_OnTaskCreate(task->GetUserStackPtr()->tid);
+        SEGGER_SYSVIEW_OnTaskCreate(task->GetUserStackPtr()->tid.Value);
         if (IsStarted())
         {
             SendTaskTraceInfo(task);
@@ -2526,7 +2526,7 @@ protected:
         STK_ASSERT(task != nullptr);
 
     #if STK_SEGGER_SYSVIEW
-        SEGGER_SYSVIEW_OnTaskTerminate(task->GetUserStackPtr()->tid);
+        SEGGER_SYSVIEW_OnTaskTerminate(task->GetUserStackPtr()->tid.Value);
     #endif
 
         // notify task about pending exit
@@ -2695,7 +2695,7 @@ protected:
         \note       Consumes the pending sleep (or yield) of the task, releases the scheduler lock if the
                     lock holder is exiting, then lets the FSM pick the next task.
     */
-    bool OnForceContextSwitch(TId id, Stack *&idle, Stack *&active)
+    bool OnForceContextSwitch(TId id, Stack *&idle, Stack *&active) override
     {
         bool switch_context = false;
         KernelTask *const task = m_task_now;
@@ -2831,7 +2831,7 @@ protected:
 
                 // trace blocked on Sleep
             #if STK_SEGGER_SYSVIEW
-                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid, TRACE_EVENT_SLEEP);
+                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
             #endif
             }
             else
@@ -2870,7 +2870,7 @@ protected:
 
                 // trace blocked on on SleepUntil
             #if STK_SEGGER_SYSVIEW
-                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid, TRACE_EVENT_SLEEP);
+                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
             #endif
             }
             else
@@ -2957,7 +2957,7 @@ protected:
 
                 // trace blocked on sync object's Wait
             #if STK_SEGGER_SYSVIEW
-                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid, TRACE_EVENT_WAIT);
+                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_WAIT);
             #endif
 
                 // unlock mutex locked externally, so that we could wait in a busy-waiting loop
@@ -3598,7 +3598,7 @@ protected:
 
         const SEGGER_SYSVIEW_TASKINFO info =
         {
-            .TaskID     = task->GetUserStackPtr()->tid,
+            .TaskID     = task->GetUserStackPtr()->tid.Value,
             .sName      = task->GetUserTask()->GetTraceName(),
             .Prio       = static_cast<U32>(task->GetWeight()),
             .StackBase  = hw::PtrToWord(stack_mem->GetStack()),

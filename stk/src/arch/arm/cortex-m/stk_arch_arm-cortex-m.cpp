@@ -248,6 +248,25 @@ enum ESvcCommandId : uint8_t
 #define STK_ASM_DISABLE_INTERRUPTS "CPSID i"
 #define STK_ASM_ENABLE_INTERRUPTS  "CPSIE i"
 
+/*! \def     STK_ASM_NAKED_NO_LOCALS
+    \brief   Non-zero if the compiler rejects ANY non-ASM statement inside of a naked function.
+    \details Clang-based compilers (Arm Compiler 6 / armclang in Keil MDK v5, LLVM Embedded Toolchain)
+             diagnose "non-ASM statement in naked function is not supported" for local variable
+             declarations, including 'register T *v __asm("rN") = expr;'. GCC and IAR accept them.
+             In this mode the naked handlers contain only asm: the Idle/Active stack pointers are
+             fetched inside of the asm by calling StkCortexmGetStacks() and are kept in r3 (Idle) and
+             r2 (Active) by convention, see STK_ASM_REG_ST_IDLE / STK_ASM_REG_ST_ACTIVE.
+*/
+#if defined(__clang__) && !defined(__ICCARM__)
+    #define STK_ASM_NAKED_NO_LOCALS (1)
+    #define STK_ASM_REG_ST_IDLE     "r3"
+    #define STK_ASM_REG_ST_ACTIVE   "r2"
+#else
+    #define STK_ASM_NAKED_NO_LOCALS (0)
+    #define STK_ASM_REG_ST_IDLE     "%[st_idle]"
+    #define STK_ASM_REG_ST_ACTIVE   "%[st_active]"
+#endif
+
 /*! \brief External symbols defining the boundary addresses of the secure shared code region.
 
    These linker-defined symbols delineate the exact start and end of the memory region
@@ -615,7 +634,7 @@ volatile bool s_StkCortexmCsuLock = false;
 */
 __stk_forceinline void HW_StartScheduler()
 {
-    __asm__ __volatile__("SVC %0"
+    __asm volatile("SVC %0"
         : /* output: none */
         : "I"(SVC_START_SCHEDULING)
         : "memory" /* protect against compiler reordering */
@@ -626,7 +645,7 @@ __stk_forceinline void HW_StartScheduler()
 */
 __stk_forceinline void HW_ForceContextSwitch(TId id)
 {
-    __asm__ __volatile__(
+    __asm volatile(
         "MOV r0, %0     \n"     /* move id parameter into r0 */
         "SVC %1         \n"     /* trigger SVC interrupt */
         : /* output: none */
@@ -647,7 +666,7 @@ __stk_forceinline void HW_ForceContextSwitch(TId id)
 */
 __stk_forceinline void HW_UnprivEnterCriticalSection()
 {
-    __asm__ __volatile__("SVC %0"
+    __asm volatile("SVC %0"
         : /* output: none */
         : "I"(SVC_ENTER_CRITICAL)
         : "memory" /* protect against compiler reordering */
@@ -665,7 +684,7 @@ __stk_forceinline void HW_UnprivEnterCriticalSection()
 */
 __stk_forceinline void HW_UnprivExitCriticalSection()
 {
-    __asm__ __volatile__("SVC %0"
+    __asm volatile("SVC %0"
         : /* output: none */
         : "I"(SVC_EXIT_CRITICAL)
         : "memory" /* protect against compiler reordering */
@@ -677,7 +696,7 @@ __stk_forceinline void HW_UnprivExitCriticalSection()
 __stk_forceinline void HW_DisableInterrupts()
 {
 #if (defined(__clang__) && defined(__ARMCOMPILER_VERSION)) || defined(__ICCARM__)
-    __asm__ __volatile__(STK_ASM_DISABLE_INTERRUPTS ::: "memory");
+    __asm volatile(STK_ASM_DISABLE_INTERRUPTS ::: "memory");
 #else
     __disable_irq();
 #endif
@@ -688,7 +707,7 @@ __stk_forceinline void HW_DisableInterrupts()
 __stk_forceinline void HW_EnableInterrupts()
 {
 #if (defined(__clang__) && defined(__ARMCOMPILER_VERSION)) || defined(__ICCARM__)
-    __asm__ __volatile__(STK_ASM_ENABLE_INTERRUPTS ::: "memory");
+    __asm volatile(STK_ASM_ENABLE_INTERRUPTS ::: "memory");
 #else
     __enable_irq();
 #endif
@@ -702,7 +721,7 @@ __stk_forceinline bool HW_InterruptsDisabled()
 {
 #if (defined(__clang__) && defined(__ARMCOMPILER_VERSION)) || defined(__ICCARM__)
     Word primask;
-    __asm__ __volatile__("MRS %0, primask" : "=r"(primask));
+    __asm volatile("MRS %0, primask" : "=r"(primask));
     return ((primask & 1U) != 0U);
 #else
     return ((__get_PRIMASK() & 1U) != 0U);
@@ -859,7 +878,7 @@ __stk_forceinline void HW_SpinLockUnlock(volatile bool &slock)
     // the explicit dmb ishst is retained for toolchains that do not lower __ATOMIC_RELEASE
     // to a full DMB on ARMv7-M (e.g. older GCC versions with -mcpu=cortex-m4)
 #ifndef __ICCARM__
-    __asm__ __volatile__("dmb ishst" ::: "memory");
+    __asm volatile("dmb ishst" ::: "memory");
 #endif
 
     __atomic_clear(&slock, __ATOMIC_RELEASE);
@@ -1038,7 +1057,7 @@ __stk_forceinline Word HW_GetCallerSP()
 {
     // use SP (R13) directly: __get_PSP() returns 0 in unprivileged thread mode
     Word sp;
-    __asm__ __volatile__("MOV %0, SP" : "=r" (sp));
+    __asm volatile("MOV %0, SP" : "=r" (sp));
     return sp;
 }
 
@@ -1359,7 +1378,7 @@ struct JmpFrame
 __stk_attr_naked
 int32_t SaveJmp(JmpFrame &/*f*/)
 {
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
 
 #if (__CORTEX_M >= 3U)
@@ -1433,7 +1452,7 @@ int32_t SaveJmp(JmpFrame &/*f*/)
 __stk_attr_naked
 void RestoreJmp(JmpFrame &/*f*/, int32_t /*val*/)
 {
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
 
 #if (__CORTEX_M >= 3U)
@@ -1555,7 +1574,7 @@ STK_MPU_SHARED_CODE_SECTION
 ScopedPrivilegeBoost::ScopedPrivilegeBoost()
 {
     // boost privilege via SVC SVC_BOOST_PRIV handler
-    __asm__ __volatile__(
+    __asm volatile(
         "SVC %0 \n"
         : /* no outputs */
         : "I"(SVC_BOOST_PRIV)
@@ -2255,11 +2274,33 @@ extern "C" void STK_SYSTICK_HANDLER()
 #endif
 }
 
+/*! \def     STK_SYSVIEW_CALL
+    \brief   Call a C function (SysView hook) from the middle of a naked handler.
+    \details Preserves everything the AAPCS lets the callee clobber and which the handler may hold live at
+             the call: r0-r3, r12 and LR (EXC_RETURN). r4-r11 (including the r7/r11 frame pointers) are
+             callee-saved by the AAPCS and therefore not saved here. The frame is 6 words (24 bytes), so
+             the 8-byte stack alignment required at a call boundary is preserved.
+    \note    Thumb-1 (Cortex-M0/M0+, no STK_CORTEX_M_MANAGE_LR) cannot PUSH r12 and cannot POP into LR,
+             both are moved through r0/r1 which are already saved by then.
+*/
 #if STK_SEGGER_SYSVIEW
-    #define STK_SYSVIEW_CALL(func)\
-        "PUSH       {r0-r3, r7, r11, r12, LR}  \n"\
-        "BL         " #func "                  \n"\
-        "POP        {r0-r3, r7, r11, r12, LR}  \n"
+    #if STK_CORTEX_M_MANAGE_LR
+        #define STK_SYSVIEW_CALL(func)\
+            "PUSH       {r0-r3, r12, LR}           \n"\
+            "BL         " #func "                  \n"\
+            "POP        {r0-r3, r12, LR}           \n"
+    #else
+        #define STK_SYSVIEW_CALL(func)\
+            "PUSH       {r0-r3}                    \n"\
+            "MOV        r0, r12                    \n"\
+            "MOV        r1, LR                     \n"\
+            "PUSH       {r0, r1}                   \n"\
+            "BL         " #func "                  \n"\
+            "POP        {r0, r1}                   \n"\
+            "MOV        r12, r0                    \n"\
+            "MOV        LR, r1                     \n"\
+            "POP        {r0-r3}                    \n"
+    #endif
 #endif
 
 #if STK_SEGGER_SYSVIEW
@@ -2273,13 +2314,13 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     if (ctx.m_stack_idle->tid != SYS_TASK_ID_SLEEP)
     {
         // previous task went idle
-        SEGGER_SYSVIEW_OnTaskStopReady(ctx.m_stack_idle->tid, TRACE_EVENT_SWITCH);
+        SEGGER_SYSVIEW_OnTaskStopReady(ctx.m_stack_idle->tid.Value, TRACE_EVENT_SWITCH);
     }
 
     if (ctx.m_stack_active->tid != SYS_TASK_ID_SLEEP)
     {
         // current task resumed execution
-        SEGGER_SYSVIEW_OnTaskStartExec(ctx.m_stack_active->tid);
+        SEGGER_SYSVIEW_OnTaskStartExec(ctx.m_stack_active->tid.Value);
     }
 }
 #endif
@@ -2313,19 +2354,19 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
 */
 #if (STK_MPU_TASK_REGIONS == 2U)
 #define STK_ASM_BLOCK_MPU_S_STACK_GUARD\
-    "LDR   r0, =%[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
+    "LDR   r0, =%c[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
     "ADD   r12, r1, %[mpu_reg_of]    \n" /* point to mpu.region[0] */\
     "LDMIA r12, {r4-r7}              \n" /* burst load 4 words */\
     "STMIA r0, {r4-r7}               \n" /* write MPU RBAR..RLAR_A1 (r0 remains anchored) */
 #elif (STK_MPU_TASK_REGIONS == 4U)
 #define STK_ASM_BLOCK_MPU_S_STACK_GUARD\
-    "LDR   r0, =%[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
+    "LDR   r0, =%c[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
     "ADD   r12, r1, %[mpu_reg_of]    \n" /* point to mpu.region[0] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 (r0 remains anchored) */
 #elif (STK_MPU_TASK_REGIONS == 6U)
 #define STK_ASM_BLOCK_MPU_S_STACK_GUARD\
-    "LDR   r0, =%[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
+    "LDR   r0, =%c[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
     \
     /* Block 1 (Regions 0-3 / 8 words) */\
     "ADD   r12, r1, %[mpu_reg_of]    \n" /* point to mpu.region[0] */\
@@ -2333,18 +2374,18 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 2 (Regions 4-5 / 4 words) */\
-    "LDR   r12, =%[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+    "LDR   r12, =%c[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 4 (RNR is RBAR - 4) */\
     "ADD   r12, r1, %[mpu_reg4_of]   \n" /* point to mpu.region[4] */\
     "LDMIA r12, {r4-r7}              \n" /* burst load 4 words */\
     "STMIA r0, {r4-r7}               \n" /* write MPU RBAR..RLAR_A1 */\
     \
     /* Restore RNR */\
-    "LDR   r12, =%[mpu_rnr_idx]      \n" /* r12 = IDX */\
+    "LDR   r12, =%c[mpu_rnr_idx]      \n" /* r12 = IDX */\
     "STR   r12, [r0, #-4]            \n" /* restore MPU->RNR */
 #elif (STK_MPU_TASK_REGIONS == 8U)
 #define STK_ASM_BLOCK_MPU_S_STACK_GUARD\
-    "LDR   r0, =%[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
+    "LDR   r0, =%c[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
     \
     /* Block 1 (Regions 0-3 / 8 words) */\
     "ADD   r12, r1, %[mpu_reg_of]    \n" /* point to mpu.region[0] */\
@@ -2352,18 +2393,18 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 2 (Regions 4-7 / 8 words) */\
-    "LDR   r12, =%[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+    "LDR   r12, =%c[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 4 (RNR is RBAR - 4) */\
     "ADD   r12, r1, %[mpu_reg4_of]   \n" /* point to mpu.region[4] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Restore RNR */\
-    "LDR   r12, =%[mpu_rnr_idx]      \n" /* r12 = IDX */\
+    "LDR   r12, =%c[mpu_rnr_idx]      \n" /* r12 = IDX */\
     "STR   r12, [r0, #-4]            \n" /* restore MPU->RNR */
 #elif (STK_MPU_TASK_REGIONS == 12U)
 #define STK_ASM_BLOCK_MPU_S_STACK_GUARD\
-    "LDR   r0, =%[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
+    "LDR   r0, =%c[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
     \
     /* Block 1 (Regions 0-3 / 8 words) */\
     "ADD   r12, r1, %[mpu_reg_of]    \n" /* point to mpu.region[0] */\
@@ -2371,25 +2412,25 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 2 (Regions 4-7 / 8 words) */\
-    "LDR   r12, =%[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+    "LDR   r12, =%c[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 4 (RNR is RBAR - 4) */\
     "ADD   r12, r1, %[mpu_reg4_of]   \n" /* point to mpu.region[4] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 3 (Regions 8-11 / 8 words) */\
-    "LDR   r12, =%[mpu_rnr_idx8]     \n" /* r12 = IDX + 8 */\
+    "LDR   r12, =%c[mpu_rnr_idx8]     \n" /* r12 = IDX + 8 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 8 */\
     "ADD   r12, r1, %[mpu_reg8_of]   \n" /* point to mpu.region[8] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Restore RNR */\
-    "LDR   r12, =%[mpu_rnr_idx]      \n" /* r12 = IDX */\
+    "LDR   r12, =%c[mpu_rnr_idx]      \n" /* r12 = IDX */\
     "STR   r12, [r0, #-4]            \n" /* restore MPU->RNR */
 #elif (STK_MPU_TASK_REGIONS == 16U)
 #define STK_ASM_BLOCK_MPU_S_STACK_GUARD\
-    "LDR   r0, =%[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
+    "LDR   r0, =%c[mpu_start_of]      \n" /* r0 = &MPU->RBAR */\
     \
     /* Block 1 (Regions 0-3 / 8 words) */\
     "ADD   r12, r1, %[mpu_reg_of]    \n" /* point to mpu.region[0] */\
@@ -2397,28 +2438,28 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 2 (Regions 4-7 / 8 words) */\
-    "LDR   r12, =%[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+    "LDR   r12, =%c[mpu_rnr_idx4]     \n" /* r12 = IDX + 4 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 4 (RNR is RBAR - 4) */\
     "ADD   r12, r1, %[mpu_reg4_of]   \n" /* point to mpu.region[4] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 3 (Regions 8-11 / 8 words) */\
-    "LDR   r12, =%[mpu_rnr_idx8]     \n" /* r12 = IDX + 8 */\
+    "LDR   r12, =%c[mpu_rnr_idx8]     \n" /* r12 = IDX + 8 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 8 */\
     "ADD   r12, r1, %[mpu_reg8_of]   \n" /* point to mpu.region[8] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Block 4 (Regions 12-15 / 8 words) */\
-    "LDR   r12, =%[mpu_rnr_idx12]    \n" /* r12 = IDX + 12 */\
+    "LDR   r12, =%c[mpu_rnr_idx12]    \n" /* r12 = IDX + 12 */\
     "STR   r12, [r0, #-4]            \n" /* MPU->RNR = IDX + 12 */\
     "ADD   r12, r1, %[mpu_reg12_of]  \n" /* point to mpu.region[12] */\
     "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
     "STMIA r0, {r4-r11}              \n" /* write MPU RBAR..RLAR_A3 */\
     \
     /* Restore RNR */\
-    "LDR   r12, =%[mpu_rnr_idx]      \n" /* r12 = IDX */\
+    "LDR   r12, =%c[mpu_rnr_idx]      \n" /* r12 = IDX */\
     "STR   r12, [r0, #-4]            \n" /* restore MPU->RNR */
 #else
     #error "Unsupported region count, allowed - 2, 4, 6, 8, 12, 16!"
@@ -2429,7 +2470,7 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     #define STK_ASM_BLOCK_MPU_NS_STACK_GUARD\
         \
         /* Non-Secure Dual MPU (2 regions / 4 words) */\
-        "LDR   r0, =%[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
+        "LDR   r0, =%c[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
         "ADD   r12, r1, %[mpu_ns_reg_of] \n" /* point to mpu_ns.region[0] */\
         "LDMIA r12, {r4-r7}              \n" /* burst load 4 words */\
         "STMIA r0, {r4-r7}               \n" /* write MPU_NS RBAR..RLAR_A1 */
@@ -2437,7 +2478,7 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     #define STK_ASM_BLOCK_MPU_NS_STACK_GUARD\
         \
         /* Non-Secure Dual MPU (4 regions / 8 words) */\
-        "LDR   r0, =%[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
+        "LDR   r0, =%c[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
         "ADD   r12, r1, %[mpu_ns_reg_of] \n" /* point to mpu_ns.region[0] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */
@@ -2445,7 +2486,7 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
     #define STK_ASM_BLOCK_MPU_NS_STACK_GUARD\
         \
         /* Non-Secure Dual MPU (6 regions) */\
-        "LDR   r0, =%[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
+        "LDR   r0, =%c[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
         \
         /* NS Block 1 (Regions 0-3 / 8 words) */\
         "ADD   r12, r1, %[mpu_ns_reg_of] \n" /* point to mpu_ns.region[0] */\
@@ -2453,20 +2494,20 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 2 (Regions 4-5 / 4 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 4 */\
         "ADD   r12, r1, %[mpu_ns_reg4_of]\n" /* point to mpu_ns.region[4] */\
         "LDMIA r12, {r4-r7}              \n" /* burst load 4 words */\
         "STMIA r0, {r4-r7}               \n" /* write MPU_NS RBAR..RLAR_A1 */\
         \
         /* Restore NS RNR */\
-        "LDR   r12, =%[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
         "STR   r12, [r0, #-4]            \n" /* restore MPU_NS->RNR */
     #elif (STK_MPU_TASK_REGIONS_NS == 8U)
     #define STK_ASM_BLOCK_MPU_NS_STACK_GUARD\
         \
         /* Non-Secure Dual MPU (8 regions) */\
-        "LDR   r0, =%[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
+        "LDR   r0, =%c[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
         \
         /* NS Block 1 (Regions 0-3 / 8 words) */\
         "ADD   r12, r1, %[mpu_ns_reg_of] \n" /* point to mpu_ns.region[0] */\
@@ -2474,20 +2515,20 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 2 (Regions 4-7 / 8 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 4 */\
         "ADD   r12, r1, %[mpu_ns_reg4_of]\n" /* point to mpu_ns.region[4] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* Restore NS RNR */\
-        "LDR   r12, =%[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
         "STR   r12, [r0, #-4]            \n" /* restore MPU_NS->RNR */
     #elif (STK_MPU_TASK_REGIONS_NS == 12U)
     #define STK_ASM_BLOCK_MPU_NS_STACK_GUARD\
         \
         /* Non-Secure Dual MPU (12 regions / 3 blocks) */\
-        "LDR   r0, =%[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
+        "LDR   r0, =%c[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
         \
         /* NS Block 1 (Regions 0-3 / 8 words) */\
         "ADD   r12, r1, %[mpu_ns_reg_of] \n" /* point to mpu_ns.region[0] */\
@@ -2495,27 +2536,27 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 2 (Regions 4-7 / 8 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 4 */\
         "ADD   r12, r1, %[mpu_ns_reg4_of]\n" /* point to mpu_ns.region[4] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 3 (Regions 8-11 / 8 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx8]     \n" /* r12 = IDX + 8 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx8]     \n" /* r12 = IDX + 8 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 8 */\
         "ADD   r12, r1, %[mpu_ns_reg8_of]\n" /* point to mpu_ns.region[8] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* Restore NS RNR */\
-        "LDR   r12, =%[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
         "STR   r12, [r0, #-4]            \n" /* restore MPU_NS->RNR */
     #elif (STK_MPU_TASK_REGIONS_NS == 16U)
     #define STK_ASM_BLOCK_MPU_NS_STACK_GUARD\
         \
         /* Non-Secure Dual MPU (16 regions / 4 blocks) */\
-        "LDR   r0, =%[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
+        "LDR   r0, =%c[mpu_ns_start_of]   \n" /* r0 = &MPU_NS->RBAR */\
         \
         /* NS Block 1 (Regions 0-3 / 8 words) */\
         "ADD   r12, r1, %[mpu_ns_reg_of] \n" /* point to mpu_ns.region[0] */\
@@ -2523,28 +2564,28 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 2 (Regions 4-7 / 8 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx4]     \n" /* r12 = IDX + 4 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 4 */\
         "ADD   r12, r1, %[mpu_ns_reg4_of]\n" /* point to mpu_ns.region[4] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 3 (Regions 8-11 / 8 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx8]     \n" /* r12 = IDX + 8 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx8]     \n" /* r12 = IDX + 8 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 8 */\
         "ADD   r12, r1, %[mpu_ns_reg8_of]\n" /* point to mpu_ns.region[8] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* NS Block 4 (Regions 12-15 / 8 words) */\
-        "LDR   r12, =%[mpu_ns_rnr_idx12]    \n" /* r12 = IDX + 12 */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx12]    \n" /* r12 = IDX + 12 */\
         "STR   r12, [r0, #-4]            \n" /* MPU_NS->RNR = IDX + 12 */\
         "ADD   r12, r1, %[mpu_ns_reg12_of]\n" /* point to mpu_ns.region[12] */\
         "LDMIA r12, {r4-r11}             \n" /* burst load 8 words */\
         "STMIA r0, {r4-r11}              \n" /* write MPU_NS RBAR..RLAR_A3 */\
         \
         /* Restore NS RNR */\
-        "LDR   r12, =%[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
+        "LDR   r12, =%c[mpu_ns_rnr_idx]      \n" /* r12 = IDX */\
         "STR   r12, [r0, #-4]            \n" /* restore MPU_NS->RNR */
     #else
         #error "Unsupported region count, allowed - 2, 4, 6, 8, 12, 16!"
@@ -2553,18 +2594,37 @@ extern "C" __stk_attr_used void StkSystemView_OnContextSwitch(void)
 
 #if STK_CORTEX_M_TRUSTZONE_FRAME
     #define STK_ASM_BLOCK_MPU_STACK_GUARD\
-        "MOV   r1, %[st_active]          \n" /* r1 = Stack* */\
+        "MOV   r1, " STK_ASM_REG_ST_ACTIVE "          \n" /* r1 = Stack* */\
         STK_ASM_BLOCK_MPU_S_STACK_GUARD\
         STK_ASM_BLOCK_MPU_NS_STACK_GUARD
 #else
     #define STK_ASM_BLOCK_MPU_STACK_GUARD\
-        "MOV   r1, %[st_active]          \n" /* r1 = Stack* */\
+        "MOV   r1, " STK_ASM_REG_ST_ACTIVE "          \n" /* r1 = Stack* */\
         STK_ASM_BLOCK_MPU_S_STACK_GUARD
+#endif
+
+#if STK_ASM_NAKED_NO_LOCALS
+/*! \brief   Returns pointers to the Idle and Active stacks of the calling core.
+    \details Called (BL) from the naked STK_PENDSV_HANDLER and OnTaskStart on compilers which do not
+             allow C statements inside of naked functions (see STK_ASM_NAKED_NO_LOCALS). Follows AAPCS:
+             the 64-bit result is returned in r0 (low word = Idle Stack*) and r1 (high word = Active Stack*);
+             only r0-r3, r12 and LR are clobbered, r4-r11 are preserved.
+    \note    Unmangled name, referenced from asm; __stk_attr_used prevents LTO from discarding it.
+*/
+extern "C" __stk_attr_used __stk_attr_noinline uint64_t StkCortexmGetStacks()
+{
+    const Context &ctx = GetContext();
+
+    return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ctx.m_stack_idle)) |
+          (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ctx.m_stack_active)) << 32);
+}
 #endif
 
 extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
 {
-#if (STK_ARCH_CPU_COUNT > 1U)
+#if STK_ASM_NAKED_NO_LOCALS
+    // note: no C statements are allowed in the naked function, see STK_ASM_NAKED_NO_LOCALS
+#elif (STK_ARCH_CPU_COUNT > 1U)
     // optimize register utilization and prevent compiler from using r4-r11
     // registers before they are saved. Use r12 IPC scratch register for that
     // and calculate offset for p_ctx only once; instruct assembler to use
@@ -2588,10 +2648,22 @@ extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
     #endif
 #endif
 
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
 
     STK_ASM_DISABLE_INTERRUPTS " \n"
+
+#if STK_ASM_NAKED_NO_LOCALS
+    // fetch Idle/Active stack pointers: r3 = Idle, r2 = Active;
+    // LR holds EXC_RETURN and must survive the call (push 2 words to keep SP 8-byte aligned);
+    // r0-r3 and r12 are scratch at this point (stacked by the hardware on exception entry)
+    "PUSH       {r0, LR}         \n"
+    "BL         StkCortexmGetStacks \n"
+    "MOV        r3, r0           \n" /* Idle   */
+    "MOV        r2, r1           \n" /* Active */
+    "POP        {r0, r1}         \n"
+    "MOV        LR, r1           \n" /* note: POP {LR} is not available in Thumb-1 (M0/M0+) */
+#endif
 
     // start tracing
 #if STK_SEGGER_SYSVIEW
@@ -2664,7 +2736,7 @@ extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
 #endif
 
     // store in GetContext().m_stack_idle
-    "STR        r0, [%[st_idle]] \n" /* store the first member (Stack::SP) from r0 */
+    "STR        r0, [" STK_ASM_REG_ST_IDLE "] \n" /* store the first member (Stack::SP) from r0 */
 
     // Set per-task MPU guard.
 #if STK_MPU_STACK_GUARD
@@ -2673,7 +2745,7 @@ extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
 
     // load stack of the active task from GetContext().m_stack_active
     // note: keep in sync with OnTaskStart
-    "LDR        r0, [%[st_active]]\n" /* load the first member of Stack (Stack::SP) into r0 */
+    "LDR        r0, [" STK_ASM_REG_ST_ACTIVE "]\n" /* load the first member of Stack (Stack::SP) into r0 */
 
     // restore the incoming task's live CONTROL register exactly as it was
     // captured when that task was last switched out (or as initialized by
@@ -2740,7 +2812,9 @@ extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
 
     : /* output: none */
     : [access_mode_of]  "i" (offsetof(Stack, access_mode))
-    #ifdef __ICCARM__
+    #if STK_ASM_NAKED_NO_LOCALS
+    // no operands: r3/r2 are loaded inside of the asm
+    #elif defined(__ICCARM__)
     , [st_idle]         "r3" (p_st_idle)
     , [st_active]       "r2" (p_st_active)
     #else
@@ -2803,7 +2877,9 @@ __stk_attr_naked void OnTaskStart()
 {
     // note: HW_DisableInterrupts() must be called prior calling this function
 
-#if (STK_ARCH_CPU_COUNT > 1U)
+#if STK_ASM_NAKED_NO_LOCALS
+    // note: no C statements are allowed in the naked function, see STK_ASM_NAKED_NO_LOCALS
+#elif (STK_ARCH_CPU_COUNT > 1U)
     // optimize register utilization and prevent compiler from using r4-r11
     // registers before they are saved. Use r12 IPC scratch register for that
     // and calculate offset for p_ctx only once; instruct assembler to use
@@ -2823,8 +2899,15 @@ __stk_attr_naked void OnTaskStart()
     #endif
 #endif
 
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
+
+#if STK_ASM_NAKED_NO_LOCALS
+    // fetch Active stack pointer into r2; LR is not preserved: it is reloaded below
+    // (LDMIA / EXC_RETURN) and this function never returns to its caller
+    "BL         StkCortexmGetStacks \n"
+    "MOV        r2, r1              \n"
+#endif
 
     // set per-task MPU guard
 #if STK_MPU_STACK_GUARD
@@ -2833,7 +2916,7 @@ __stk_attr_naked void OnTaskStart()
 
     // load stack of the active task from GetContext().m_stack_active
     // note: keep in sync with OnTaskStart
-    "LDR        r0, [%[st_active]]\n" /* load the first member of Stack (Stack::SP) into r0, %[st_active] is a pointer value register */
+    "LDR        r0, [" STK_ASM_REG_ST_ACTIVE "]\n" /* load the first member of Stack (Stack::SP) into r0 */
 
     // restore this task's CONTROL register as initialized by InitStack (see
     // PrivilegeFrame); lowest-addressed word of the saved frame, popped first
@@ -2883,7 +2966,7 @@ __stk_attr_naked void OnTaskStart()
 
 #if !STK_CORTEX_M_MANAGE_LR
     // M0: set LR to Thread mode, use PSP state and stack
-    "LDR        r0, =%[exc_ret]  \n"
+    "LDR        r0, =%c[exc_ret]  \n"
     "MOV        LR, r0           \n"
 #endif
 
@@ -2893,7 +2976,9 @@ __stk_attr_naked void OnTaskStart()
 
     : /* output: none */
     : [access_mode_of]  "i" (offsetof(Stack, access_mode))
-    #ifdef __ICCARM__
+    #if STK_ASM_NAKED_NO_LOCALS
+    // no operands: r2 is loaded inside of the asm
+    #elif defined(__ICCARM__)
     , [st_active]       "r2" (p_st_active)
     #else
     , [st_active]       "r" (p_st_active)
@@ -3000,7 +3085,7 @@ void Context::OnStart()
 
     // start recording task execution start
 #if STK_SEGGER_SYSVIEW
-    SEGGER_SYSVIEW_OnTaskStartExec(m_stack_active->tid);
+    SEGGER_SYSVIEW_OnTaskStartExec(m_stack_active->tid.Value);
 #endif
 
     // start with initially 1 elapsed tick (after timer expires), should be the last
@@ -3187,7 +3272,7 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
 // details: "How to Write an SVC Function", https://developer.arm.com/documentation/ka004005/latest
 extern "C" __stk_attr_naked void STK_SVC_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
     STK_ASM_GLOBAL_SYMBOL(StkSVCHandlerMain)
     STK_ASM_ALIGN_2 // ensure the entry point is aligned
@@ -3210,7 +3295,7 @@ extern "C" __stk_attr_used
 void StkExceptionHandlerMain(const Word *stacked_regs, Word exc_id)
 {
     Word exc_return;
-    __asm__ __volatile__ ("MOV %0, LR" : "=r" (exc_return) :: "memory"); // EXC_RETURN, if not already clobbered
+    __asm volatile ("MOV %0, LR" : "=r" (exc_return) :: "memory"); // EXC_RETURN, if not already clobbered
 
     bool handled = false;
     Context &ctx = GetContext();
@@ -3240,7 +3325,7 @@ void StkExceptionHandlerMain(const Word *stacked_regs, Word exc_id)
 #if STK_USE_MEMMANAGE_HANDLER && defined(STK_MEMMANAGE_HANDLER)
 extern "C" __stk_attr_naked void STK_MEMMANAGE_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
     STK_ASM_GLOBAL_SYMBOL(StkExceptionHandlerMain)
     STK_ASM_ALIGN_2
@@ -3263,7 +3348,7 @@ extern "C" __stk_attr_naked void STK_MEMMANAGE_HANDLER()
 #if STK_USE_HARDFAULT_HANDLER && defined(STK_HARDFAULT_HANDLER)
 extern "C" __stk_attr_naked void STK_HARDFAULT_HANDLER()
 {
-    __asm__ __volatile__(
+    __asm volatile(
     STK_ASM_SYNTAX_UNIFIED
     STK_ASM_GLOBAL_SYMBOL(StkExceptionHandlerMain)
     STK_ASM_ALIGN_2

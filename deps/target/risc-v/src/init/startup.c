@@ -165,7 +165,7 @@ inline void __attribute__((always_inline)) __run_fini_array(void)
 void _enter(void)
 {
     // set up sp and gp, locations are defined in the linker script
-    __asm__ __volatile__ (
+    __asm volatile (
         ".option push;"
         // 'norelax' is critical here: without it the global pointer would be loaded relative to the global pointer
         ".option norelax;"
@@ -254,6 +254,6 @@ void _Exit(int exit_code)
     // halt
     while (1)
     {
-        __asm__ __volatile__ ("wfi");
+        __asm volatile ("wfi");
     }
 }

@@ -556,22 +556,22 @@
 #ifdef __GNUC__
 
 #define read_csr(reg) ({ unsigned long __tmp; \
-  __asm__ __volatile__ ("csrr %0, " #reg : "=r"(__tmp)); \
+  __asm volatile ("csrr %0, " #reg : "=r"(__tmp)); \
   __tmp; })
 
 #define write_csr(reg, val) ({ \
-  __asm__ __volatile__ ("csrw " #reg ", %0" :: "rK"(val)); })
+  __asm volatile ("csrw " #reg ", %0" :: "rK"(val)); })
 
 #define swap_csr(reg, val) ({ unsigned long __tmp; \
-  __asm__ __volatile__ ("csrrw %0, " #reg ", %1" : "=r"(__tmp) : "rK"(val)); \
+  __asm volatile ("csrrw %0, " #reg ", %1" : "=r"(__tmp) : "rK"(val)); \
   __tmp; })
 
 #define set_csr(reg, bit) ({ unsigned long __tmp; \
-  __asm__ __volatile__ ("csrrs %0, " #reg ", %1" : "=r"(__tmp) : "rK"(bit)); \
+  __asm volatile ("csrrs %0, " #reg ", %1" : "=r"(__tmp) : "rK"(bit)); \
   __tmp; })
 
 #define clear_csr(reg, bit) ({ unsigned long __tmp; \
-  __asm__ __volatile__ ("csrrc %0, " #reg ", %1" : "=r"(__tmp) : "rK"(bit)); \
+  __asm volatile ("csrrc %0, " #reg ", %1" : "=r"(__tmp) : "rK"(bit)); \
   __tmp; })
 
 #define rdtime() read_csr(time)
