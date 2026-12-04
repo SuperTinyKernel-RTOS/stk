@@ -31,29 +31,19 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
+			<name>deps/target</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
 			<name>src/driver</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/CMakeLists.txt</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/CMakeLists.txt</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/ProjectInclude.cmake</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/ProjectInclude.cmake</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/ProjectIncludeLib.cmake</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/ProjectIncludeLib.cmake</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/README.md</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/README.md</locationURI>
+			<name>deps/stm32/cmsis-core</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4</name>
@@ -61,12 +51,7 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/include</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/src</name>
+			<name>deps/target/stm32</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -96,6 +81,21 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
+			<name>deps/stm32/cmsis-core/.git</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.gitignore</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.gitignore</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
 			<name>deps/stm32/f4/cmsis-device</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
@@ -106,52 +106,12 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/include/cmsis_device.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/cmsis_device.h</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/include/diag</name>
+			<name>deps/target/stm32/include</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/include/stm32_assert.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32_assert.h</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/include/stm32f0xx_hal_conf.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f0xx_hal_conf.h</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/include/stm32f1xx_hal_conf.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f1xx_hal_conf.h</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/include/stm32f4xx_hal_conf.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f4xx_hal_conf.h</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/include/stm32f7xx_hal_conf.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f7xx_hal_conf.h</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/src/diag</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/src/init</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>deps/stm32/src/libc</name>
+			<name>deps/target/stm32/src</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -159,6 +119,221 @@
 			<name>src/driver/stm32f4xx/led.cpp</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/driver/stm32f4xx/led.cpp</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/FETCH_HEAD</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/FETCH_HEAD</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/HEAD</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/HEAD</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/config</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/config</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/config.worktree</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/config.worktree</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/description</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/description</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/index</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/index</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/info</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/logs</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/packed-refs</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/packed-refs</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/refs</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/shallow</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/shallow</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cachel1_armv7.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cachel1_armv7.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_armcc.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_armcc.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_armclang.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_armclang.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_armclang_ltm.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_armclang_ltm.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_compiler.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_compiler.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_gcc.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_gcc.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_iccarm.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_iccarm.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/cmsis_version.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/cmsis_version.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_armv81mml.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_armv81mml.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_armv8mbl.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_armv8mbl.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_armv8mml.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_armv8mml.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm0.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm0.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm0plus.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm0plus.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm1.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm1.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm23.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm23.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm3.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm3.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm33.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm33.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm35p.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm35p.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm4.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm4.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm55.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm55.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm7.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm7.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_cm85.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_cm85.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_sc000.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_sc000.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_sc300.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_sc300.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/core_starmc1.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/core_starmc1.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/mpu_armv7.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/mpu_armv7.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/mpu_armv8.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/mpu_armv8.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/pac_armv81.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/pac_armv81.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/pmu_armv8.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/pmu_armv8.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/Include/tz_context.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/Include/tz_context.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git</name>
@@ -201,74 +376,184 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/include/diag/trace.h</name>
+			<name>deps/target/stm32/include/cmsis_device.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/diag/trace.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/cmsis_device.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/diag/semihosting.h</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/diag/semihosting.h</locationURI>
+			<name>deps/target/stm32/include/diag</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/diag/trace.c</name>
+			<name>deps/target/stm32/include/stm32_assert.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/diag/trace.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32_assert.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/init/exceptions.c</name>
+			<name>deps/target/stm32/include/stm32f0xx_hal_conf.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/exceptions.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f0xx_hal_conf.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/init/exceptions.h</name>
+			<name>deps/target/stm32/include/stm32f1xx_hal_conf.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/exceptions.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f1xx_hal_conf.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/init/hardware.c</name>
+			<name>deps/target/stm32/include/stm32f4xx_hal_conf.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/hardware.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f4xx_hal_conf.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/init/startup.c</name>
+			<name>deps/target/stm32/include/stm32f7xx_hal_conf.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/startup.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/stm32f7xx_hal_conf.h</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/init/vectors_stm32f407xx.c</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/vectors_stm32f407xx.c</locationURI>
+			<name>deps/target/stm32/src/diag</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/libc/syscalls.c</name>
-			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/libc/syscalls.c</locationURI>
+			<name>deps/target/stm32/src/init</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/stm32/src/libc/system.c</name>
+			<name>deps/target/stm32/src/ld</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/libc</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/applypatch-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/libc/system.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/applypatch-msg.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/commit-msg.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/commit-msg.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/fsmonitor-watchman.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/fsmonitor-watchman.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/post-update.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/post-update.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/pre-applypatch.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/pre-applypatch.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/pre-commit.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/pre-commit.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/pre-merge-commit.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/pre-merge-commit.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/pre-push.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/pre-push.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/pre-rebase.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/pre-rebase.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/pre-receive.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/pre-receive.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/prepare-commit-msg.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/prepare-commit-msg.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/push-to-checkout.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/push-to-checkout.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/sendemail-validate.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/sendemail-validate.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/hooks/update.sample</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/hooks/update.sample</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/info/exclude</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/info/exclude</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/info/sparse-checkout</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/info/sparse-checkout</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/logs/HEAD</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/logs/HEAD</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/info</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/refs/heads</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/refs/tags</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/FETCH_HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/FETCH_HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/FETCH_HEAD</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/HEAD</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/config</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/config</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/config</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/description</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/description</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/description</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks</name>
@@ -278,7 +563,7 @@
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/index</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/index</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/index</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/info</name>
@@ -298,7 +583,7 @@
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/packed-refs</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/packed-refs</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/packed-refs</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/refs</name>
@@ -308,7 +593,7 @@
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/shallow</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/shallow</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/shallow</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE</name>
@@ -318,132 +603,132 @@
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.github/PULL_REQUEST_TEMPLATE.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.github/PULL_REQUEST_TEMPLATE.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.github/PULL_REQUEST_TEMPLATE.md</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f401xc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f401xc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f401xc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f401xe.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f401xe.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f401xe.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f405xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f405xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f405xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f407xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f407xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f407xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f410cx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f410cx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f410cx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f410rx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f410rx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f410rx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f410tx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f410tx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f410tx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f411xe.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f411xe.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f411xe.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f412cx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f412cx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f412cx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f412rx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f412rx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f412rx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f412vx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f412vx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f412vx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f412zx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f412zx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f412zx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f413xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f413xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f413xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f415xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f415xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f415xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f417xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f417xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f417xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f423xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f423xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f423xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f427xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f427xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f427xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f429xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f429xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f429xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f437xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f437xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f437xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f439xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f439xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f439xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f446xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f446xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f446xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f469xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f469xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f469xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f479xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f479xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f479xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/stm32f4xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/stm32f4xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/stm32f4xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Include/system_stm32f4xx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Include/system_stm32f4xx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Include/system_stm32f4xx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Source/Templates</name>
@@ -453,22 +738,22 @@
 		<link>
 			<name>deps/stm32/f4/hal/.git/FETCH_HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/FETCH_HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/FETCH_HEAD</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/HEAD</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/config</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/config</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/config</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/description</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/description</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/description</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks</name>
@@ -478,7 +763,7 @@
 		<link>
 			<name>deps/stm32/f4/hal/.git/index</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/index</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/index</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/info</name>
@@ -498,7 +783,7 @@
 		<link>
 			<name>deps/stm32/f4/hal/.git/packed-refs</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/packed-refs</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/packed-refs</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/refs</name>
@@ -508,7 +793,7 @@
 		<link>
 			<name>deps/stm32/f4/hal/.git/shallow</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/shallow</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/shallow</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.github/ISSUE_TEMPLATE</name>
@@ -518,7 +803,7 @@
 		<link>
 			<name>deps/stm32/f4/hal/.github/PULL_REQUEST_TEMPLATE.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.github/PULL_REQUEST_TEMPLATE.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.github/PULL_REQUEST_TEMPLATE.md</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/Legacy</name>
@@ -528,597 +813,1147 @@
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32_assert_template.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32_assert_template.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32_assert_template.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_adc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_adc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_adc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_adc_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_adc_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_adc_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_can.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_can.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_can.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_cec.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_cec.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_cec.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_conf_template.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_conf_template.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_conf_template.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_cortex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_cortex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_cortex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_crc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_crc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_crc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_cryp.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_cryp.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_cryp.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_cryp_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_cryp_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_cryp_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dac.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dac.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dac.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dac_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dac_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dac_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dcmi.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dcmi.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dcmi.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dcmi_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dcmi_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dcmi_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_def.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_def.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_def.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dfsdm.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dfsdm.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dfsdm.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dma.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dma.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dma.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dma2d.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dma2d.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dma2d.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dma_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dma_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dma_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_dsi.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_dsi.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_dsi.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_eth.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_eth.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_eth.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_exti.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_exti.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_exti.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_flash.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_flash.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_flash.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_flash_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_flash_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_flash_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_flash_ramfunc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_flash_ramfunc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_flash_ramfunc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_fmpi2c.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_fmpi2c.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_fmpi2c.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_fmpi2c_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_fmpi2c_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_fmpi2c_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_fmpsmbus.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_fmpsmbus.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_fmpsmbus.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_gpio.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_gpio.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_gpio.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_gpio_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_gpio_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_gpio_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_hash.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_hash.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_hash.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_hash_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_hash_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_hash_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_hcd.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_hcd.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_hcd.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2c.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2c.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_i2c.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2c_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2c_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_i2c_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2s.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2s.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_i2s.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2s_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_i2s_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_i2s_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_irda.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_irda.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_irda.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_iwdg.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_iwdg.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_iwdg.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_lptim.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_lptim.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_lptim.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_ltdc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_ltdc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_ltdc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_ltdc_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_ltdc_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_ltdc_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_mmc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_mmc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_mmc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_nand.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_nand.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_nand.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_nor.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_nor.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_nor.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_pccard.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_pccard.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_pccard.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_pcd.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_pcd.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_pcd.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_pcd_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_pcd_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_pcd_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_pwr.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_pwr.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_pwr.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_pwr_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_pwr_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_pwr_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_qspi.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_qspi.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_qspi.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_rcc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_rcc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_rcc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_rcc_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_rcc_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_rcc_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_rng.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_rng.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_rng.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_rtc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_rtc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_rtc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_rtc_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_rtc_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_rtc_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_sai.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_sai.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_sai.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_sai_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_sai_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_sai_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_sd.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_sd.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_sd.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_sdram.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_sdram.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_sdram.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_smartcard.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_smartcard.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_smartcard.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_smbus.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_smbus.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_smbus.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_spdifrx.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_spdifrx.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_spdifrx.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_spi.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_spi.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_spi.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_sram.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_sram.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_sram.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_tim.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_tim.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_tim.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_tim_ex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_tim_ex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_tim_ex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_uart.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_uart.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_uart.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_usart.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_usart.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_usart.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_hal_wwdg.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_hal_wwdg.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_hal_wwdg.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_adc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_adc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_adc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_bus.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_bus.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_bus.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_cortex.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_cortex.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_cortex.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_crc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_crc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_crc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_dac.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_dac.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_dac.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_dma.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_dma.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_dma.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_dma2d.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_dma2d.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_dma2d.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_exti.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_exti.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_exti.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_fmc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_fmc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_fmc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_fmpi2c.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_fmpi2c.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_fmpi2c.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_fsmc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_fsmc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_fsmc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_gpio.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_gpio.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_gpio.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_i2c.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_i2c.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_i2c.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_iwdg.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_iwdg.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_iwdg.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_lptim.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_lptim.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_lptim.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_pwr.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_pwr.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_pwr.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_rcc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_rcc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_rcc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_rng.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_rng.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_rng.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_rtc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_rtc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_rtc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_sdmmc.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_sdmmc.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_sdmmc.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_spi.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_spi.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_spi.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_system.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_system.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_system.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_tim.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_tim.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_tim.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_usart.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_usart.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_usart.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_usb.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_usb.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_usb.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_utils.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_utils.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_utils.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/stm32f4xx_ll_wwdg.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/stm32f4xx_ll_wwdg.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/stm32f4xx_ll_wwdg.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/Legacy</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal.c</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Src/stm32f4xx_hal.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_adc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_adc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_adc_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_adc_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_can.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_can.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_cec.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_cec.c</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_cortex.c</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Src/stm32f4xx_hal_cortex.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_cortex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_crc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_crc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_cryp.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_cryp.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_cryp_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_cryp_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dac.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dac.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dac_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dac_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dcmi.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dcmi.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dcmi_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dcmi_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dfsdm.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dfsdm.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dma.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dma.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dma2d.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dma2d.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dma_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dma_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_dsi.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_dsi.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_eth.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_eth.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_exti.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_exti.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_flash.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_flash.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_flash_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_flash_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_flash_ramfunc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_flash_ramfunc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_fmpi2c.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_fmpi2c.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_fmpi2c_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_fmpi2c_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_fmpsmbus.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_fmpsmbus.c</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_gpio.c</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Src/stm32f4xx_hal_gpio.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_gpio.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_hash.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_hash.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_hash_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_hash_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_hcd.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_hcd.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_i2c.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_i2c.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_i2c_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_i2c_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_i2s.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_i2s.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_i2s_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_i2s_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_irda.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_irda.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_iwdg.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_iwdg.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_lptim.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_lptim.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_ltdc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_ltdc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_ltdc_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_ltdc_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_mmc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_mmc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_nand.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_nand.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_nor.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_nor.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_pccard.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_pccard.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_pcd.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_pcd.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_pcd_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_pcd_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_pwr.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_pwr.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_pwr_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_pwr_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_qspi.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_qspi.c</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_rcc.c</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Src/stm32f4xx_hal_rcc.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_rcc.c</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_rcc_ex.c</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Src/stm32f4xx_hal_rcc_ex.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_rcc_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_rng.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_rng.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_rtc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_rtc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_rtc_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_rtc_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_sai.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_sai.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_sai_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_sai_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_sd.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_sd.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_sdram.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_sdram.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_smartcard.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_smartcard.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_smbus.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_smbus.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_spdifrx.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_spdifrx.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_spi.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_spi.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_sram.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_sram.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_tim.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_tim.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_tim_ex.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_tim_ex.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_uart.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_uart.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_usart.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_usart.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_hal_wwdg.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_hal_wwdg.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_adc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_adc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_crc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_crc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_dac.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_dac.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_dma.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_dma.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_dma2d.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_dma2d.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_exti.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_exti.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_fmc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_fmc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_fmpi2c.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_fmpi2c.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_fsmc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_fsmc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_gpio.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_gpio.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_i2c.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_i2c.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_lptim.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_lptim.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_pwr.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_pwr.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_rcc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_rcc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_rng.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_rng.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_rtc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_rtc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_sdmmc.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_sdmmc.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_spi.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_spi.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_tim.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_tim.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_usart.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_usart.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_usb.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_usb.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/stm32f4xx_ll_utils.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/stm32f4xx_ll_utils.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/include/diag/trace.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/include/diag/trace.h</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/diag/semihosting.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/diag/semihosting.h</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/diag/trace.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/diag/trace.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/init/exceptions.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/exceptions.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/init/exceptions.h</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/exceptions.h</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/init/hardware.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/hardware.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/init/startup.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/startup.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/init/vectors_stm32f407xx.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/init/vectors_stm32f407xx.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/ld/sections.ld</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/ld/sections.ld</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/ld/stm32f4</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/libc/syscalls.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/libc/syscalls.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/libc/system.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/libc/system.c</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.idx</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.idx</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.pack</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.pack</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.promisor</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.promisor</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.rev</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-47795a9994d7a15a7cdc650eb4df3adbedb6d63a.rev</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.idx</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.idx</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.pack</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.pack</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.promisor</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.promisor</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.rev</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-bf08b3a8160a3ac108787a0565c8fafe4901694a.rev</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.idx</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.idx</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.pack</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.pack</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.promisor</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.promisor</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.rev</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/objects/pack/pack-f996130f8d0cd6f9f3c6631314fd06a0d7179c4f.rev</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/cmsis-core/.git/refs/tags/v5.9.0_20220705</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/cmsis-core/.git/refs/tags/v5.9.0_20220705</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/applypatch-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/applypatch-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/applypatch-msg.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/commit-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/commit-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/commit-msg.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/fsmonitor-watchman.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/fsmonitor-watchman.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/fsmonitor-watchman.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/post-update.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/post-update.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/post-update.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/pre-applypatch.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/pre-applypatch.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/pre-applypatch.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/pre-commit.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/pre-commit.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/pre-commit.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/pre-merge-commit.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/pre-merge-commit.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/pre-merge-commit.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/pre-push.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/pre-push.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/pre-push.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/pre-rebase.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/pre-rebase.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/pre-rebase.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/pre-receive.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/pre-receive.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/pre-receive.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/prepare-commit-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/prepare-commit-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/prepare-commit-msg.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/push-to-checkout.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/push-to-checkout.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/push-to-checkout.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/sendemail-validate.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/sendemail-validate.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/sendemail-validate.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/hooks/update.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/hooks/update.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/hooks/update.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/info/exclude</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/info/exclude</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/info/exclude</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/logs/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/logs/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/logs/HEAD</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/objects/info</name>
@@ -1143,97 +1978,97 @@
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE/bug_report.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE/bug_report.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE/bug_report.md</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE/other-issue.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE/other-issue.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.github/ISSUE_TEMPLATE/other-issue.md</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/Source/Templates/system_stm32f4xx.c</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/Source/Templates/system_stm32f4xx.c</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/Source/Templates/system_stm32f4xx.c</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/applypatch-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/applypatch-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/applypatch-msg.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/commit-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/commit-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/commit-msg.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/fsmonitor-watchman.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/fsmonitor-watchman.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/fsmonitor-watchman.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/post-update.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/post-update.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/post-update.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/pre-applypatch.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/pre-applypatch.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/pre-applypatch.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/pre-commit.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/pre-commit.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/pre-commit.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/pre-merge-commit.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/pre-merge-commit.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/pre-merge-commit.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/pre-push.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/pre-push.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/pre-push.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/pre-rebase.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/pre-rebase.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/pre-rebase.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/pre-receive.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/pre-receive.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/pre-receive.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/prepare-commit-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/prepare-commit-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/prepare-commit-msg.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/push-to-checkout.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/push-to-checkout.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/push-to-checkout.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/sendemail-validate.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/sendemail-validate.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/sendemail-validate.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/hooks/update.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/hooks/update.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/hooks/update.sample</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/info/exclude</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/info/exclude</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/info/exclude</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/logs/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/logs/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/logs/HEAD</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/objects/info</name>
@@ -1258,52 +2093,62 @@
 		<link>
 			<name>deps/stm32/f4/hal/.github/ISSUE_TEMPLATE/bug_report.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.github/ISSUE_TEMPLATE/bug_report.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.github/ISSUE_TEMPLATE/bug_report.md</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.github/ISSUE_TEMPLATE/other-issue.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.github/ISSUE_TEMPLATE/other-issue.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.github/ISSUE_TEMPLATE/other-issue.md</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/Legacy/stm32_hal_legacy.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/Legacy/stm32_hal_legacy.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/Legacy/stm32_hal_legacy.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/Inc/Legacy/stm32f4xx_hal_can_legacy.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/Inc/Legacy/stm32f4xx_hal_can_legacy.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Inc/Legacy/stm32f4xx_hal_can_legacy.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stm32/f4/hal/Src/Legacy/stm32f4xx_hal_can.c</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/Src/Legacy/stm32f4xx_hal_can.c</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/ld/stm32f4/mem.ld</name>
+			<type>1</type>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/target/stm32/src/ld/stm32f4/mem.ld</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.idx</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.idx</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.idx</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.pack</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.pack</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.pack</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.rev</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.rev</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/cmsis-device/.git/objects/pack/pack-97c5cf3e3c094033613cf7f5555772b1c3c5e688.rev</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.idx</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.idx</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.idx</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.pack</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.pack</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.pack</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.rev</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.rev</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/stm32/f4/hal/.git/objects/pack/pack-30375c9f0100c104599b07ed48072b35ef42dde4.rev</locationURI>
 		</link>
 	</linkedResources>
 	<variableList>

@@ -38,7 +38,7 @@
       "purl": "pkg:github/stmicroelectronics/cmsis_core@v5.9.0",
       "relationship": "DEPENDS_ON",
       "comment": "Core headers (core_cm*.h, cmsis_gcc.h, ...) included through the device header (_STK_DEVICE_INC) when compiling the library. Fetched by deps/scripts/fetch_deps.py (only the Include directory).",
-      "paths": ["deps/stm32/cmsis-core"],
+      "paths": ["deps/ext/stm32/cmsis-core"],
       "when": { "all": ["VENDOR_STM32"] }
     },
     {
@@ -66,7 +66,7 @@
       "purl": "pkg:github/stmicroelectronics/cmsis_device_f0@v2.3.4",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-cmsis-device-f0).",
-      "paths": ["deps/stm32/f0/cmsis-device"],
+      "paths": ["deps/ext/stm32/f0/cmsis-device"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M0"] }
     },
     {
@@ -80,7 +80,7 @@
       "purl": "pkg:github/stmicroelectronics/stm32f0xx_hal_driver@v1.7.4",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-hal-f0).",
-      "paths": ["deps/stm32/f0/hal"],
+      "paths": ["deps/ext/stm32/f0/hal"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M0"] }
     },
     {
@@ -94,7 +94,7 @@
       "purl": "pkg:github/stmicroelectronics/cmsis_device_f1@v4.3.2",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-cmsis-device-f1).",
-      "paths": ["deps/stm32/f1/cmsis-device"],
+      "paths": ["deps/ext/stm32/f1/cmsis-device"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M3"] }
     },
     {
@@ -108,7 +108,7 @@
       "purl": "pkg:github/stmicroelectronics/stm32f1xx_hal_driver@v1.1.7",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-hal-f1).",
-      "paths": ["deps/stm32/f1/hal"],
+      "paths": ["deps/ext/stm32/f1/hal"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M3"] }
     },
     {
@@ -122,7 +122,7 @@
       "purl": "pkg:github/stmicroelectronics/cmsis_device_f4@v2.6.6",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-cmsis-device-f4).",
-      "paths": ["deps/stm32/f4/cmsis-device"],
+      "paths": ["deps/ext/stm32/f4/cmsis-device"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M4"] }
     },
     {
@@ -136,7 +136,7 @@
       "purl": "pkg:github/stmicroelectronics/stm32f4xx_hal_driver@v1.7.10",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-hal-f4).",
-      "paths": ["deps/stm32/f4/hal"],
+      "paths": ["deps/ext/stm32/f4/hal"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M4"] }
     },
     {
@@ -150,7 +150,7 @@
       "purl": "pkg:github/stmicroelectronics/cmsis_device_f7@v1.2.10",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-cmsis-device-f7).",
-      "paths": ["deps/stm32/f7/cmsis-device"],
+      "paths": ["deps/ext/stm32/f7/cmsis-device"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M7"] }
     },
     {
@@ -164,7 +164,7 @@
       "purl": "pkg:github/stmicroelectronics/stm32f7xx_hal_driver@v1.3.3",
       "relationship": "DEPENDS_ON",
       "comment": "Fetched by deps/scripts/fetch_deps.py (dependency st-hal-f7).",
-      "paths": ["deps/stm32/f7/hal"],
+      "paths": ["deps/ext/stm32/f7/hal"],
       "when": { "all": ["VENDOR_STM32", "TARGET_CORTEX_M7"] }
     },
     {
@@ -212,7 +212,7 @@
       "download": "https://www.segger.com/products/development-tools/systemview/",
       "relationship": "STATIC_LINK",
       "comment": "Tracing, linked in when ENABLE_SEGGER_SYSVIEW=ON. SEGGER recommends not to modify these sources.",
-      "paths": ["deps/segger"],
+      "paths": ["deps/ext/segger"],
       "when": { "all": ["ENABLE_SEGGER_SYSVIEW"] }
     }
   ]

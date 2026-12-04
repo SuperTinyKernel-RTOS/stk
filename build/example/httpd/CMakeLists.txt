@@ -13,7 +13,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/Example.cmake)
 set(EXAMPLE_WIFI_SSID     "" CACHE STRING "Wi-Fi SSID for the httpd examples")
 set(EXAMPLE_WIFI_PASSWORD "" CACHE STRING "Wi-Fi password for the httpd examples")
 
-# lwIP (fork with LWIP_STK_* options, cloned to deps/lwip or -DPICO_LWIP_PATH=...) is required. The example does not
+# lwIP (fork with LWIP_STK_* options, cloned to deps/ext/lwip or -DPICO_LWIP_PATH=...) is required. The example does not
 # ship lwipopts.h: put it into the example folder or point EXAMPLE_LWIP_CONFIG_DIR to the folder which has it
 # (the Eclipse project build/example/project/eclipse/rpi/httpd-rp2350w provides one).
 set(EXAMPLE_LWIP_CONFIG_DIR "" CACHE PATH "Folder with lwipopts.h for build/example/httpd")

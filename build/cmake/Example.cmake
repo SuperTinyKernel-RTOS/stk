@@ -139,12 +139,12 @@ macro(stk_add_example _EX_NAME)
         # SEGGER SystemView headers (stk.h uses them when STK_SEGGER_SYSVIEW=1)
         if (ENABLE_SEGGER_SYSVIEW)
             include_directories(
-                ${ROOT_DIR}/deps/segger
-                ${ROOT_DIR}/deps/segger/systemview/SEGGER
-                ${ROOT_DIR}/deps/segger/systemview/Config
-                ${ROOT_DIR}/deps/segger/systemview/SYSVIEW
-                ${ROOT_DIR}/deps/segger/rtt/RTT
-                ${ROOT_DIR}/deps/segger/rtt/Config
+                ${ROOT_DIR}/deps/ext/segger
+                ${ROOT_DIR}/deps/ext/segger/systemview/SEGGER
+                ${ROOT_DIR}/deps/ext/segger/systemview/Config
+                ${ROOT_DIR}/deps/ext/segger/systemview/SYSVIEW
+                ${ROOT_DIR}/deps/ext/segger/rtt/RTT
+                ${ROOT_DIR}/deps/ext/segger/rtt/Config
             )
         endif()
 
@@ -199,16 +199,16 @@ macro(stk_add_example _EX_NAME)
         # Sources: STM32 HAL modules used by the LED driver/examples which are not part of the stm32fx library
         if (VENDOR_STM32 AND NOT _EX_NO_DRIVER OR _EX_STM32_HAL)
             if (TARGET_CORTEX_M0)
-                set(_EX_HAL_DIR ${ROOT_DIR}/deps/stm32/f0/hal/Src)
+                set(_EX_HAL_DIR ${ROOT_DIR}/deps/ext/stm32/f0/hal/Src)
                 set(_EX_HAL_PFX stm32f0xx_hal_)
             elseif (TARGET_CORTEX_M3)
-                set(_EX_HAL_DIR ${ROOT_DIR}/deps/stm32/f1/hal/Src)
+                set(_EX_HAL_DIR ${ROOT_DIR}/deps/ext/stm32/f1/hal/Src)
                 set(_EX_HAL_PFX stm32f1xx_hal_)
             elseif (TARGET_CORTEX_M4)
-                set(_EX_HAL_DIR ${ROOT_DIR}/deps/stm32/f4/hal/Src)
+                set(_EX_HAL_DIR ${ROOT_DIR}/deps/ext/stm32/f4/hal/Src)
                 set(_EX_HAL_PFX stm32f4xx_hal_)
             else()
-                set(_EX_HAL_DIR ${ROOT_DIR}/deps/stm32/f7/hal/Src)
+                set(_EX_HAL_DIR ${ROOT_DIR}/deps/ext/stm32/f7/hal/Src)
                 set(_EX_HAL_PFX stm32f7xx_hal_)
             endif()
             foreach (_EX_HAL gpio ${_EX_STM32_HAL})
@@ -246,7 +246,7 @@ macro(stk_add_example _EX_NAME)
                 include_directories(
                     ${ROOT_DIR}/interop/cyabs_rtos/include
                     ${ROOT_DIR}/interop/cyabs_rtos/include/COMPONENT_STK                
-                    ${ROOT_DIR}/deps/infineon/core-lib/include      
+                    ${ROOT_DIR}/deps/ext/infineon/core-lib/include      
                 )
                 file(GLOB _EX_IOP_SRC
                     ${ROOT_DIR}/interop/cyabs_rtos/source/COMPONENT_STK/*.cpp

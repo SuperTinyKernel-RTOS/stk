@@ -32,7 +32,7 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon</name>
+			<name>deps/ext/infineon</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -62,7 +62,7 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib</name>
+			<name>deps/ext/infineon/core-lib</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -137,49 +137,49 @@
 			<locationURI>PARENT-6-PROJECT_LOC/interop/cyabs_rtos/source/cy_worker_thread.c</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.cyignore</name>
+			<name>deps/ext/infineon/core-lib/.cyignore</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.cyignore</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.cyignore</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git</name>
+			<name>deps/ext/infineon/core-lib/.git</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/EULA</name>
+			<name>deps/ext/infineon/core-lib/EULA</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/EULA</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/EULA</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/LICENSE</name>
+			<name>deps/ext/infineon/core-lib/LICENSE</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/LICENSE</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/LICENSE</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/README.md</name>
+			<name>deps/ext/infineon/core-lib/README.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/README.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/README.md</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/RELEASE.md</name>
+			<name>deps/ext/infineon/core-lib/RELEASE.md</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/RELEASE.md</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/RELEASE.md</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs</name>
+			<name>deps/ext/infineon/core-lib/docs</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/include</name>
+			<name>deps/ext/infineon/core-lib/include</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/props.json</name>
+			<name>deps/ext/infineon/core-lib/props.json</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/props.json</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/props.json</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/arch</name>
@@ -267,84 +267,84 @@
 			<locationURI>PARENT-6-PROJECT_LOC/interop/cyabs_rtos/source/COMPONENT_STK/cyabs_rtos_stk.cpp</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/FETCH_HEAD</name>
+			<name>deps/ext/infineon/core-lib/.git/FETCH_HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/FETCH_HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/FETCH_HEAD</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/HEAD</name>
+			<name>deps/ext/infineon/core-lib/.git/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/HEAD</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/ORIG_HEAD</name>
+			<name>deps/ext/infineon/core-lib/.git/ORIG_HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/ORIG_HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/ORIG_HEAD</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/config</name>
+			<name>deps/ext/infineon/core-lib/.git/config</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/config</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/config</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/description</name>
+			<name>deps/ext/infineon/core-lib/.git/description</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/description</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/description</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/index</name>
+			<name>deps/ext/infineon/core-lib/.git/index</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/index</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/index</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/info</name>
+			<name>deps/ext/infineon/core-lib/.git/info</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs</name>
+			<name>deps/ext/infineon/core-lib/.git/logs</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/objects</name>
+			<name>deps/ext/infineon/core-lib/.git/objects</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/packed-refs</name>
+			<name>deps/ext/infineon/core-lib/.git/packed-refs</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/packed-refs</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/packed-refs</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs</name>
+			<name>deps/ext/infineon/core-lib/.git/refs</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html</name>
+			<name>deps/ext/infineon/core-lib/docs/html</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/reference_manual.html</name>
+			<name>deps/ext/infineon/core-lib/docs/reference_manual.html</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/reference_manual.html</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/reference_manual.html</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/include/cy_result.h</name>
+			<name>deps/ext/infineon/core-lib/include/cy_result.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/include/cy_result.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/include/cy_result.h</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/include/cy_utils.h</name>
+			<name>deps/ext/infineon/core-lib/include/cy_utils.h</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/include/cy_utils.h</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/include/cy_utils.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/arch/arm</name>
@@ -512,239 +512,239 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/applypatch-msg.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/applypatch-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/applypatch-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/applypatch-msg.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/commit-msg.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/commit-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/commit-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/commit-msg.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/fsmonitor-watchman.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/fsmonitor-watchman.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/fsmonitor-watchman.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/fsmonitor-watchman.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/post-update.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/post-update.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/post-update.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/post-update.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/pre-applypatch.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/pre-applypatch.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/pre-applypatch.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/pre-applypatch.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/pre-commit.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/pre-commit.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/pre-commit.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/pre-commit.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/pre-merge-commit.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/pre-merge-commit.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/pre-merge-commit.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/pre-merge-commit.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/pre-push.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/pre-push.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/pre-push.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/pre-push.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/pre-rebase.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/pre-rebase.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/pre-rebase.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/pre-rebase.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/pre-receive.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/pre-receive.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/pre-receive.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/pre-receive.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/prepare-commit-msg.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/prepare-commit-msg.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/prepare-commit-msg.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/prepare-commit-msg.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/push-to-checkout.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/push-to-checkout.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/push-to-checkout.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/push-to-checkout.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/sendemail-validate.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/sendemail-validate.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/sendemail-validate.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/sendemail-validate.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/hooks/update.sample</name>
+			<name>deps/ext/infineon/core-lib/.git/hooks/update.sample</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/hooks/update.sample</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/hooks/update.sample</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/info/exclude</name>
+			<name>deps/ext/infineon/core-lib/.git/info/exclude</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/info/exclude</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/info/exclude</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/HEAD</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/logs/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/logs/HEAD</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/refs</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/refs</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/objects/info</name>
+			<name>deps/ext/infineon/core-lib/.git/objects/info</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/objects/pack</name>
+			<name>deps/ext/infineon/core-lib/.git/objects/pack</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs/heads</name>
+			<name>deps/ext/infineon/core-lib/.git/refs/heads</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs/remotes</name>
+			<name>deps/ext/infineon/core-lib/.git/refs/remotes</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs/tags</name>
+			<name>deps/ext/infineon/core-lib/.git/refs/tags</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/clipboard.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/clipboard.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/clipboard.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/clipboard.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/cookie.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/cookie.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/cookie.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/cookie.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/doxygen.svg</name>
+			<name>deps/ext/infineon/core-lib/docs/html/doxygen.svg</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/doxygen.svg</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/doxygen.svg</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/doxygen_core-lib.css</name>
+			<name>deps/ext/infineon/core-lib/docs/html/doxygen_core-lib.css</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/doxygen_core-lib.css</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/doxygen_core-lib.css</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/doxygen_crawl.html</name>
+			<name>deps/ext/infineon/core-lib/docs/html/doxygen_crawl.html</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/doxygen_crawl.html</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/doxygen_crawl.html</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/doxygen_style.css</name>
+			<name>deps/ext/infineon/core-lib/docs/html/doxygen_style.css</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/doxygen_style.css</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/doxygen_style.css</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/dynsections.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/dynsections.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/dynsections.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/dynsections.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/group__group__result.html</name>
+			<name>deps/ext/infineon/core-lib/docs/html/group__group__result.html</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/group__group__result.html</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/group__group__result.html</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/group__group__result.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/group__group__result.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/group__group__result.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/group__group__result.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/group__group__utils.html</name>
+			<name>deps/ext/infineon/core-lib/docs/html/group__group__utils.html</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/group__group__utils.html</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/group__group__utils.html</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/group__group__utils.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/group__group__utils.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/group__group__utils.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/group__group__utils.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/index.html</name>
+			<name>deps/ext/infineon/core-lib/docs/html/index.html</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/index.html</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/index.html</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/index.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/index.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/index.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/index.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/jquery.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/jquery.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/jquery.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/jquery.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/logo.png</name>
+			<name>deps/ext/infineon/core-lib/docs/html/logo.png</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/logo.png</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/logo.png</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/menu.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/menu.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/menu.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/menu.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/menudata.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/menudata.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/menudata.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/menudata.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/navtree.css</name>
+			<name>deps/ext/infineon/core-lib/docs/html/navtree.css</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/navtree.css</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/navtree.css</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/navtree.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/navtree.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/navtree.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/navtree.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/navtreedata.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/navtreedata.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/navtreedata.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/navtreedata.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/navtreeindex0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/navtreeindex0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/navtreeindex0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/navtreeindex0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/tabs.css</name>
+			<name>deps/ext/infineon/core-lib/docs/html/tabs.css</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/tabs.css</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/tabs.css</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/topics.html</name>
+			<name>deps/ext/infineon/core-lib/docs/html/topics.html</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/topics.html</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/topics.html</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/topics.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/topics.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/topics.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/topics.js</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/arch/arm/cortex-m</name>
@@ -772,239 +772,239 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/refs/heads</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/refs/heads</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/refs/remotes</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/refs/remotes</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.idx</name>
+			<name>deps/ext/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.idx</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.idx</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.idx</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.pack</name>
+			<name>deps/ext/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.pack</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.pack</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.pack</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.rev</name>
+			<name>deps/ext/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.rev</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.rev</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/objects/pack/pack-44bdcaec67fc5e35a050b7377e924f042618231c.rev</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs/heads/master</name>
+			<name>deps/ext/infineon/core-lib/.git/refs/heads/master</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/refs/heads/master</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/refs/heads/master</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs/remotes/origin</name>
+			<name>deps/ext/infineon/core-lib/.git/refs/remotes/origin</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_1.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_1.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_1.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_1.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_2.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_2.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_2.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_2.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_3.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_3.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_3.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_3.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_4.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_4.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_4.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_4.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_5.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_5.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_5.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_5.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_6.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_6.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_6.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_6.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_7.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_7.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_7.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_7.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_8.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_8.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_8.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_8.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_9.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_9.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_9.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_9.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_a.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_a.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_a.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_a.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_b.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_b.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_b.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_b.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_c.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_c.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_c.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_c.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/all_d.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/all_d.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/all_d.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/all_d.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/classes_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/classes_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/classes_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/classes_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/enums_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/enums_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/enums_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/enums_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/enumvalues_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/enumvalues_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/enumvalues_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/enumvalues_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/groups_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/groups_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/groups_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/groups_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/groups_1.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/groups_1.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/groups_1.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/groups_1.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/groups_2.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/groups_2.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/groups_2.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/groups_2.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_1.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_1.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_1.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_1.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_2.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_2.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_2.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_2.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_3.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_3.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_3.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_3.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_4.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_4.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_4.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_4.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_5.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_5.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_5.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_5.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_6.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_6.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_6.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_6.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_7.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_7.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_7.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_7.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_8.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_8.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_8.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_8.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_9.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_9.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_9.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_9.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_a.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_a.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_a.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_a.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_b.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_b.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_b.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_b.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/pages_c.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/pages_c.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/pages_c.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/pages_c.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/search.css</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/search.css</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/search.css</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/search.css</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/search.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/search.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/search.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/search.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/searchdata.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/searchdata.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/searchdata.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/searchdata.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/typedefs_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/typedefs_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/typedefs_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/typedefs_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/variables_0.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/variables_0.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/variables_0.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/variables_0.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/variables_1.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/variables_1.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/variables_1.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/variables_1.js</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/docs/html/search/variables_2.js</name>
+			<name>deps/ext/infineon/core-lib/docs/html/search/variables_2.js</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/docs/html/search/variables_2.js</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/docs/html/search/variables_2.js</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/arch/arm/cortex-m/README.md</name>
@@ -1032,24 +1032,24 @@
 			<locationURI>PARENT-6-PROJECT_LOC/stk/src/arch/arm/cortex-m/stk_arch_arm-cortex-m.cpp</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/refs/heads/master</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/refs/heads/master</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/logs/refs/heads/master</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/logs/refs/heads/master</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/refs/remotes/origin</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/refs/remotes/origin</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/refs/remotes/origin/HEAD</name>
+			<name>deps/ext/infineon/core-lib/.git/refs/remotes/origin/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/refs/remotes/origin/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/refs/remotes/origin/HEAD</locationURI>
 		</link>
 		<link>
-			<name>deps/infineon/core-lib/.git/logs/refs/remotes/origin/HEAD</name>
+			<name>deps/ext/infineon/core-lib/.git/logs/refs/remotes/origin/HEAD</name>
 			<type>1</type>
-			<locationURI>PARENT-6-PROJECT_LOC/deps/infineon/core-lib/.git/logs/refs/remotes/origin/HEAD</locationURI>
+			<locationURI>PARENT-6-PROJECT_LOC/deps/ext/infineon/core-lib/.git/logs/refs/remotes/origin/HEAD</locationURI>
 		</link>
 	</linkedResources>
 	<variableList>

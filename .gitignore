@@ -1,6 +1,5 @@
-/Debug/
-Debug
-Release
+Debug*
+Release*
 build-*/
 .settings
 .idea
@@ -8,10 +7,11 @@ doxydoc
 *.launch
 .vs
 *.vcxproj.user
-deps/infineon
-deps/lwip
-deps/mbedtls
-deps/segger/rtt
-deps/segger/systemview
-deps/tinyusb
-deps/stm32
+deps/ext/infineon
+deps/ext/lwip
+deps/ext/mbedtls
+deps/ext/segger/rtt
+deps/ext/segger/systemview
+deps/ext/tinyusb
+deps/ext/stm32
+deps/ext/pico-sdk

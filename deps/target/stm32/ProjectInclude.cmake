@@ -28,7 +28,7 @@ if (NOT TARGET_CPU_FAMILY)
 endif()
 
 # CMSIS-Core, CMSIS device package and HAL driver are fetched from STMicroelectronics, see deps/scripts/deps.py
-set(STM32FX_ST_DIR            ${ROOT_DIR}/deps/stm32)
+set(STM32FX_ST_DIR            ${ROOT_DIR}/deps/ext/stm32)
 set(STM32FX_CMSIS_CORE_DIR    ${STM32FX_ST_DIR}/cmsis-core)
 set(STM32FX_CMSIS_DEVICE_DIR  ${STM32FX_ST_DIR}/${STM32FX_FAMILY}/cmsis-device)
 set(STM32FX_HAL_DIR           ${STM32FX_ST_DIR}/${STM32FX_FAMILY}/hal)

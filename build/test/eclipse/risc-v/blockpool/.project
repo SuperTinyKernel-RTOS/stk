@@ -278,7 +278,7 @@
 		<link>
 			<name>deps/stk/src/memory/stk_memory_allocator_malloc.cpp</name>
 			<type>1</type>
-			<location>D:/SVN/private/stk/stk/src/memory/stk_memory_allocator_malloc.cpp</location>
+			<location>PARENT-5-PROJECT_LOC/stk/src/memory/stk_memory_allocator_malloc.cpp</location>
 		</link>
 		<link>
 			<name>deps/stk/include/arch/arm/cortex-m</name>

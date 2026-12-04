@@ -32,14 +32,14 @@ elseif (VENDOR_RPI)
     if (NOT DEFINED PICO_NO_PICOTOOL)
         set(PICO_NO_PICOTOOL 1 CACHE BOOL "Do not use picotool (set to 0 to produce UF2 files)")
     endif()
-    # lwIP and mbedTLS are not vendored: use deps/lwip and deps/mbedtls when cloned there (see build/example/httpd*)
-    if (NOT PICO_LWIP_PATH AND NOT DEFINED ENV{PICO_LWIP_PATH} AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../deps/lwip/src)
-        set(PICO_LWIP_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../deps/lwip CACHE PATH "Path to lwIP")
+    # lwIP and mbedTLS are not vendored: use deps/ext/lwip and deps/ext/mbedtls when cloned there (see build/example/httpd*)
+    if (NOT PICO_LWIP_PATH AND NOT DEFINED ENV{PICO_LWIP_PATH} AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/lwip/src)
+        set(PICO_LWIP_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/lwip CACHE PATH "Path to lwIP")
     endif()
-    if (NOT PICO_MBEDTLS_PATH AND NOT DEFINED ENV{PICO_MBEDTLS_PATH} AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../deps/mbedtls/library)
-        set(PICO_MBEDTLS_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../deps/mbedtls CACHE PATH "Path to Mbed TLS")
+    if (NOT PICO_MBEDTLS_PATH AND NOT DEFINED ENV{PICO_MBEDTLS_PATH} AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/mbedtls/library)
+        set(PICO_MBEDTLS_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/mbedtls CACHE PATH "Path to Mbed TLS")
     endif()
-    include(${CMAKE_CURRENT_SOURCE_DIR}/../deps/pico-sdk/pico_sdk_init.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/pico-sdk/pico_sdk_init.cmake)
     enable_language(ASM)
     pico_sdk_init()
     include(${CMAKE_CURRENT_SOURCE_DIR}/../deps/target/rpi/ProjectInclude.cmake)
@@ -53,12 +53,12 @@ endif()
 # SEGGER SystemView headers (stk.h uses them when STK_SEGGER_SYSVIEW=1)
 if (ENABLE_SEGGER_SYSVIEW)
     include_directories(
-        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/segger
-        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/segger/systemview/SEGGER
-        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/segger/systemview/Config
-        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/segger/systemview/SYSVIEW
-        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/segger/rtt/RTT
-        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/segger/rtt/Config
+        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/segger
+        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/segger/systemview/SEGGER
+        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/segger/systemview/Config
+        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/segger/systemview/SYSVIEW
+        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/segger/rtt/RTT
+        ${CMAKE_CURRENT_SOURCE_DIR}/../deps/ext/segger/rtt/Config
     )
 endif()
 

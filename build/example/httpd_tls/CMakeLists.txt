@@ -13,7 +13,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/Example.cmake)
 set(EXAMPLE_WIFI_SSID     "" CACHE STRING "Wi-Fi SSID for the httpd examples")
 set(EXAMPLE_WIFI_PASSWORD "" CACHE STRING "Wi-Fi password for the httpd examples")
 
-# lwIP (fork with LWIP_STK_* options, cloned to deps/lwip or -DPICO_LWIP_PATH=...) and mbedTLS are required,
+# lwIP (fork with LWIP_STK_* options, cloned to deps/ext/lwip or -DPICO_LWIP_PATH=...) and mbedTLS are required,
 # lwipopts.h / mbedtls_config.h / crypto_config.h come with the example
 stk_add_example(httpd_tls
     SOURCES        example.cpp fsdata.c
