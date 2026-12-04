@@ -197,14 +197,14 @@ public:
     template <typename Func>
     Cycles Update(Func now_func)
     {
-        Cycles now = static_cast<Cycles>(now_func());
+        const Cycles now = static_cast<Cycles>(now_func());
 
         if (STK_UNLIKELY(m_prev == NOT_STARTED))
         {
             m_prev = now;
         }
 
-        Cycles diff = now - m_prev;
+        const Cycles diff = now - m_prev;
         m_prev = now;
 
         return diff;

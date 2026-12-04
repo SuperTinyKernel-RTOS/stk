@@ -112,7 +112,7 @@ extern "C" osal_task_handle_t osal_task_get_current_handle(void)
   static_assert(sizeof(stk::TId) <= sizeof(osal_task_handle_t),
                 "stk::TId no longer fits in osal_task_handle_t (osal_task_handle_t)");
 
-  const uintptr_t tid = static_cast<uintptr_t>(stk::GetTid());
+  const uintptr_t tid = static_cast<uintptr_t>(stk::GetTid().Value);
   return reinterpret_cast<osal_task_handle_t>(tid);
 }
 

@@ -13,7 +13,7 @@ list(APPEND TARGET_LIBS stk)
 
 # SEGGER SystemView tracing (must follow stk on the link line)
 if (ENABLE_SEGGER_SYSVIEW AND TARGET segger)
-    include_directories(${ROOT_DIR}/deps/segger)
+    include_directories(${ROOT_DIR}/deps/ext/segger)
     list(APPEND TARGET_DEPS segger)
     list(APPEND TARGET_LIBS segger)
 endif()
@@ -200,6 +200,48 @@ if (ARM_CORTEX_R)
         )
     else()
         message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': qemu-system-arm not found (set QEMU_ARM_R_EXECUTABLE or QEMU_ARM_PATH)")
+    endif()
+endif()
+
+# Define a custom build target for running a RISC-V binary in QEMU with semihosting
+if (RISCV)
+    set(_qemu_riscv_args -M virt)
+
+    if (TARGET_RV64I)
+        set(_qemu_riscv_names qemu-system-riscv64 qemu-system-riscv64.exe)
+        set(_qemu_riscv_board_desc "virt (rv64)")
+        list(APPEND _qemu_riscv_args -cpu rv64)
+    else()
+        set(_qemu_riscv_names qemu-system-riscv32 qemu-system-riscv32.exe)
+        set(_qemu_riscv_board_desc "virt (rv32)")
+        list(APPEND _qemu_riscv_args -cpu rv32)
+    endif()
+    
+    # RTOS/firmware boots directly in M-mode instead of via OpenSBI:
+    list(APPEND _qemu_riscv_args -bios none)
+
+    find_program(QEMU_RISCV_EXECUTABLE
+        NAMES ${_qemu_riscv_names}
+        HINTS
+            "$ENV{QEMU_RISCV_PATH}"
+            "/usr/local/bin"
+    )
+
+    if (QEMU_RISCV_EXECUTABLE)
+        add_custom_target(qemu-${TARGET_BINARY}
+            COMMAND ${QEMU_RISCV_EXECUTABLE} ${_qemu_riscv_args}
+                    -display none
+                    -monitor none
+                    -serial null
+                    -semihosting
+                    -device loader,file=$<TARGET_FILE:${TARGET_BINARY}>,cpu-num=0                    
+            DEPENDS ${TARGET_BINARY}
+            USES_TERMINAL
+            COMMENT "Running ${TARGET_BINARY} in QEMU (${_qemu_riscv_board_desc})..."
+        )
+    else()
+        list(GET _qemu_riscv_names 0 _qemu_primary_name)
+        message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': ${_qemu_primary_name} not found (set QEMU_RISCV_EXECUTABLE, QEMU_RISCV_PATH)")
     endif()
 endif()
 

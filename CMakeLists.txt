@@ -141,7 +141,7 @@ elseif (VENDOR_RPI)
 	# Pico SDK sources need GNU dialects (e.g. "asm" keyword), let CMake choose gnu11 / gnu++11
 	set(CMAKE_C_STANDARD 11)
 	set(CMAKE_CXX_STANDARD 11)
-    add_definitions(-DPICO_CXX_DISABLE_ALLOCATION_OVERRIDES=1)
+    add_definitions(-DPICO_CXX_DISABLE_ALLOCATION_OVERRIDES=1 -DPICO_CMSIS_RENAME_EXCEPTIONS=0)
 endif()
 if (MSVC)
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /std:c20")
