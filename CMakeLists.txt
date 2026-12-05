@@ -94,6 +94,12 @@ set(STK_C_EF_VALUE_TYPE               ""   CACHE STRING "C interface: event flag
 set(STK_TARGET_ARM_CORTEX_R_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-cortex-r" CACHE STRING "Path to ARM Cortex-R branch path")
 
 # ==============================================================================
+# ARM Cortex-A
+# ==============================================================================
+
+set(STK_TARGET_ARM_CORTEX_A_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-cortex-a" CACHE STRING "Path to ARM Cortex-A branch path")
+
+# ==============================================================================
 # ==============================================================================
 
 # Python3 is required
