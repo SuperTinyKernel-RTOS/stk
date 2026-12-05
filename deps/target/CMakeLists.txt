@@ -20,6 +20,13 @@ if (ARM_CORTEX_R)
     )
 endif()
 
+if (ARM_CORTEX_A)
+    add_subdirectory(
+        ${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/deps/target/arm-a
+        ${CMAKE_CURRENT_BINARY_DIR}/deps/target/arm-a
+    )
+endif()
+
 if (RISCV AND NOT VENDOR_RPI)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/risc-v)
 endif()

@@ -38,6 +38,14 @@ elseif (ARM_CORTEX_R)
     set(CMAKE_C_LINK_FLAGS "${CMAKE_C_LINK_FLAGS} ${LINKER_FLAGS}")
     set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} ${LINKER_FLAGS}")
     set(TARGET_BINARY ${TARGET_NAME}.elf)
+elseif (ARM_CORTEX_A)
+    include_directories(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/stk/include)
+    include(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/deps/target/arm-a/ProjectInclude.cmake)
+    include(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/deps/target/arm-a/ProjectIncludeLib.cmake)
+    set(LINKER_FLAGS "-Wl,-Map=${TARGET_NAME}.map")
+    set(CMAKE_C_LINK_FLAGS "${CMAKE_C_LINK_FLAGS} ${LINKER_FLAGS}")
+    set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} ${LINKER_FLAGS}")
+    set(TARGET_BINARY ${TARGET_NAME}.elf)
 elseif (RISCV)
     include(${ROOT_DIR}/deps/target/risc-v/ProjectInclude.cmake)
     include(${ROOT_DIR}/deps/target/risc-v/ProjectIncludeLib.cmake)
@@ -200,6 +208,53 @@ if (ARM_CORTEX_R)
         )
     else()
         message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': qemu-system-arm not found (set QEMU_ARM_R_EXECUTABLE or QEMU_ARM_PATH)")
+    endif()
+endif()
+
+# Define a custom build target for running a Cortex-A binary in QEMU with semihosting
+if (ARM_CORTEX_A AND (STK_ARM_A_BOARD STREQUAL "virt" OR STK_ARM_A_BOARD STREQUAL "realview-pb-a8"))
+    if (STK_ARM_A_BOARD STREQUAL "virt")
+        # -cpu: cortex-a15 (default), cortex-a7. Set STK_QEMU_VIRT_CPU to change, STK_QEMU_VIRT_EXTRA for more
+        # machine options, e.g. "virtualization=on" to enter the image in Hyp mode
+        if (NOT STK_QEMU_VIRT_CPU)
+            if (TARGET_CORTEX_A7)
+                set(STK_QEMU_VIRT_CPU cortex-a7)
+            elseif (TARGET_CORTEX_A53)
+                set(STK_QEMU_VIRT_CPU max)      # QEMU has no 32-bit Cortex-A53 model, "max" is an ARMv8-A core
+            else()
+                set(STK_QEMU_VIRT_CPU cortex-a15)
+            endif()
+        endif()
+        if (STK_QEMU_VIRT_EXTRA)
+            set(_qemu_a_args -M virt,${STK_QEMU_VIRT_EXTRA} -cpu ${STK_QEMU_VIRT_CPU})
+        else()
+            set(_qemu_a_args -M virt -cpu ${STK_QEMU_VIRT_CPU})
+        endif()
+    else()
+        set(_qemu_a_args -M realview-pb-a8 -cpu cortex-a8)
+    endif()
+
+    find_program(QEMU_ARM_A_EXECUTABLE
+        NAMES qemu-system-arm qemu-system-arm.exe
+        HINTS
+            "$ENV{QEMU_ARM_PATH}"
+            "/usr/local/bin"
+    )
+
+    if (QEMU_ARM_A_EXECUTABLE)
+        add_custom_target(qemu-${TARGET_BINARY}
+            COMMAND ${QEMU_ARM_A_EXECUTABLE} ${_qemu_a_args}
+                    -display none
+                    -monitor none
+                    -serial null
+                    -semihosting-config enable=on,target=native,userspace=on
+                    -kernel $<TARGET_FILE:${TARGET_BINARY}>
+            DEPENDS ${TARGET_BINARY}
+            USES_TERMINAL
+            COMMENT "Running ${TARGET_BINARY} in QEMU (${STK_ARM_A_BOARD})..."
+        )
+    else()
+        message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': qemu-system-arm not found (set QEMU_ARM_A_EXECUTABLE or QEMU_ARM_PATH)")
     endif()
 endif()
 

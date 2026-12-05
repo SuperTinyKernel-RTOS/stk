@@ -30,6 +30,7 @@ option(TEST_BARRIER    "build test: sync::BARRIER (platform-dependent)"         
 option(TEST_TIMERHOST  "build test: time::TimerHost (platform-dependent)"         OFF)
 option(TEST_BLOCKPOOL  "build test: memory::BlockPool (platform-dependent)"       OFF)
 option(TEST_BYTEPOOL   "build test: memory::BytePool (platform-dependent)"        OFF)
+option(TEST_USERMODE_A "build test: unprivileged tasks (ARM Cortex-A package only)" OFF)
 
 if (TEST_GENERIC)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/generic)
@@ -113,4 +114,8 @@ endif()
 
 if (TEST_BYTEPOOL)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/bytepool)
+endif()
+
+if (TEST_USERMODE_A AND ARM_CORTEX_A)
+    add_subdirectory(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/test/usermode ${CMAKE_CURRENT_BINARY_DIR}/usermode-a)
 endif()

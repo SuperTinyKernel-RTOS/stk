@@ -533,6 +533,7 @@ A complete ultra-low power demo targeting the [STM32F407G-DISC1](https://www.st.
 
 * ARM Cortex-M (ARMv6-M, ARMv7-M, ARMv7E-M, ARMv8-M, ARMv8.1-M)
 * ARM Cortex-R (ARMv7-R, ARMv8-R AArch32) 🔒
+* ARM Cortex-A (ARMv7-A, ARMv8-A AArch32) 🔒
 * RISC-V RV32I (RV32IMA_ZICSR) - with optional PMP memory protection and U-mode (see [RISC-V PMP Support](#risc-v-pmp-support))
 * RISC-V RV32E (RV32EMA_ZICSR) - including very small RAM devices
 * RISC-V RV64I (RV64IMAFDC_ZICSR_ZIFENCEI, e.g. `-march=rv64gc_zicsr_zifencei -mabi=lp64d -mcmodel=medany`) - see [supported toolchain configurations](stk/include/arch/risc-v/README.md#supported-toolchain-configurations)
@@ -1019,14 +1020,14 @@ STK includes a full scheduling emulator for Windows to speed up a prototype deve
 
 ## Test Boards
 
-STK has been tested on the following development boards:
+Use these development boards for STK testing and running its examples:
 
 * STM STM32F0DISCOVERY (Cortex-M0)
 * STM NUCLEO-F103RB (Cortex-M3)
 * NXP FRDM-K66F (Cortex-M4F)
-* STM STM32F4DISCOVERY (Cortex-M4F)
+* STM STM32F4DISCOVERY (Cortex-M4F) - main development board of STK for Cortex-M4
 * NXP MIMXRT1050 EVKB (Cortex-M7)
-* Raspberry Pi Pico 2 W (Cortex-M33 / RISC-V variant)
+* Raspberry Pi Pico 2 W (Cortex-M33 / RISC-V variant) - main development board of STK for Cortex-M33 and RISC-V
 
 > **Note:** The list of tested boards does not limit STK’s compatibility. STK does not depend on a specific board and relies only on the underlying CPU architecture. As long as target CPU is supported, STK can be integrated with your hardware platform.
 

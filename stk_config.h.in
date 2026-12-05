@@ -31,6 +31,9 @@
 // Define for Arm Cortex-R family
 #cmakedefine _STK_ARCH_ARM_CORTEX_R
 
+// Define for Arm Cortex-A family
+#cmakedefine _STK_ARCH_ARM_CORTEX_A
+
 // Define for RISC-V architecture
 #cmakedefine _STK_ARCH_RISC_V
 
@@ -42,7 +45,7 @@
 // ISR HANDLERS & INTERRUPT CONFIGURATION
 // =============================================================================
 
-#if defined(_STK_ARCH_ARM_CORTEX_R)
+#if defined(_STK_ARCH_ARM_CORTEX_R) || defined(_STK_ARCH_ARM_CORTEX_A)
     // Redefine if exception handler names differ from SVC_Handler / IRQ_Handler
     #cmakedefine STK_SVC_HANDLER @STK_SVC_HANDLER@
     #cmakedefine STK_IRQ_HANDLER @STK_IRQ_HANDLER@

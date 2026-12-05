@@ -7,6 +7,51 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
+/*! \file  stk_arch_arm-cortex-m.cpp
+    \brief ARM Cortex-M platform driver (ARMv6-M, ARMv7-M, ARMv8-M Baseline/Mainline, optional TrustZone).
+
+    Exceptions and priorities:
+     - PendSV (STK_PENDSV_HANDLER) performs the context switch, at the lowest priority.
+     - SysTick (STK_SYSTICK_HANDLER) is the tick source, at the lowest priority (set in Context::StartTickTimer()).
+     - SVCall (STK_SVC_HANDLER) starts the scheduler, forces a switch, enters/exits critical sections for
+       unprivileged tasks and boosts privileges (STK_MPU). On ARMv7-M+ it runs at STK_CORTEX_M_SVCALL_ISR_PRIORITY
+       (set in Context::OnStart()): the one level which the BASEPRI critical section mask leaves open.
+
+    Context switch:
+     PendSV saves the software part of the outgoing context on its process stack (PSP), stores the new top of
+     stack to Stack::SP, loads the MPU regions of the incoming task, and restores it in the reverse order. The
+     hardware exception frame (r0-r3, r12, LR, PC, xPSR) is stacked and unstacked by the CPU itself. Stack layout
+     of a task which is not running (low address -> high address, Stack::SP points to the first word):
+
+       [CONTROL]                       STK_CORTEX_M_PRIVILEGE_FRAME (ARMv7-M+): PrivilegeFrame
+       [PSP_NS, CONTROL_NS,
+        PSPLIM, PSPLIM_NS]             _STK_CORTEX_M_TRUSTZONE: TrustZoneFrame
+       [r4-r11, LR]                    LR (EXC_RETURN) only if STK_CORTEX_M_MANAGE_LR (ARMv7-M+)
+       [s16-s31]                       only if the FPU context of the task is active (EXC_RETURN bit 4 clear)
+       [r0-r3, r12, LR, PC, xPSR]      hw::ExceptionFrame, stacked by the hardware
+       [FPU extended frame]            only with FPU: s0-s15, FPSCR, reserved (stacked by the hardware)
+
+     The frame of a brand new task (see InitStack()) is TaskFrame (+ PrivilegeFrame/TrustZoneFrame), the FPU
+     part is not present until the task first uses the FPU.
+
+    Critical sections:
+     Privileged code and handlers mask PRIMASK (HW_CriticalSectionStart()). Unprivileged tasks can not write PRIMASK
+     and use SVC_ENTER_CRITICAL: the handler sets BASEPRI to STK_CORTEX_M_BASEPRI_CS, which masks every configurable
+     interrupt except SVCall. Multi-core builds add a global spin-lock for inter-core exclusion on top of that.
+
+    Tick:
+     SysTick provides the tick. In tickless mode (STK_TICKLESS_IDLE) the period is reloaded for several ticks at once
+     (Context::ReloadTickPeriod()), the reload error is measured with DWT CYCCNT where available
+     (STK_TICKLESS_USE_ARM_DWT).
+
+    Privilege separation (STK_MPU):
+     Tasks run unprivileged (CONTROL.nPRIV = 1) and elevate themselves for the time of a kernel call through
+     SVC_BOOST_PRIV, which is honoured only for a caller within the shared code window
+     (STK_MPU_SHARED_CODE_SECTION). Per-task regions and the stack guard are programmed by the context switch.
+
+    \see README.md (this folder) for the comparison of this driver with the Cortex-R driver.
+*/
+
 // note: If missing, this header must be customized (get it in the root of the source folder) and
 //       copied to the /include folder manually.
 #include "stk_config.h"
@@ -85,7 +130,7 @@ using namespace stk;
 #endif
 
 /*! \def     STK_CORTEX_M_MPU_TASK_REGION_IDX_NS
-    \brief   Base MPU region index reserved for per-task stack protection.
+    \brief   Base MPU_NS (Non-Secure MPU instance) region index reserved for per-task stack protection.
     \note    Defaults to the last \ref STK_MPU_TASK_REGIONS_NS slots (\c STK_CORTEX_M_MPU_REGIONS_MAX - \ref STK_MPU_TASK_REGIONS_NS).
     \warning Context-switch burst writes use RBAR aliases (RBAR_A1..A3) which wrap within 4-region hardware blocks.
              For \c STK_MPU_TASK_REGIONS_NS \c <= \c 4, index must satisfy:
@@ -109,9 +154,16 @@ using namespace stk;
 //! Exception return token.
 #define STK_CORTEX_M_EXC_RETURN_THREAD_PSP (0xFFFFFFFDU) // Thread mode, PSP, basic
 
-// ISR priorities:
+/*! \name  ISR priorities (8-bit values, the implemented upper __NVIC_PRIO_BITS bits are used by NVIC_SetPriority()).
+    \note  PendSV and SysTick are set to the lowest priority, so that they never preempt an application interrupt.
+    \note  STK_CORTEX_M_SVCALL_ISR_PRIORITY (SVCall priority, ARMv7-M+) is provided outside of this file by the
+           architecture configuration. It must leave at least one lower level, see the static assert in
+           StkSVCHandlerMain(): STK_CORTEX_M_BASEPRI_CS masks everything below it.
+    @{
+*/
 #define STK_CORTEX_M_ISR_PRIORITY_HIGHEST (0U)
 #define STK_CORTEX_M_ISR_PRIORITY_LOWEST  (0xFFU)
+//! @}
 
 #ifdef CONTROL_nPRIV_Msk
 //! BASEPRI value that masks every configurable-priority ISR except SVCall (priority level
@@ -129,12 +181,12 @@ using namespace stk;
 
 /*! \def     STK_CORTEX_M_TZ_REGISTER_COUNT
     \brief   Number of additional hardware stack words pushed per context frame when TrustZone is enabled.
-    \details Layout of saved TrustZone registers (low address to high address, pushed last to first):
-               - [0] PSPLIM    : Secure Process Stack Pointer Limit
-               - [1] PSPLIM_NS : Non-Secure Process Stack Pointer Limit
-               - [2] PSP_NS    : Non-Secure Process Stack Pointer (mid-execution value)
-               - [3] CONTROL_NS: Non-Secure CONTROL register (nPRIV, SPSEL)
-    \see     STK_STACK_FRAME_SIZE
+    \details Layout of saved TrustZone registers (low address to high address, i.e. last pushed to first pushed):
+               - [0] PSP_NS    : Non-Secure Process Stack Pointer (mid-execution value)
+               - [1] CONTROL_NS: Non-Secure CONTROL register (nPRIV, SPSEL)
+               - [2] PSPLIM    : Secure Process Stack Pointer Limit
+               - [3] PSPLIM_NS : Non-Secure Process Stack Pointer Limit
+    \see     TrustZoneFrame, STK_CORTEX_M_TOTAL_REGISTER_COUNT
 */
 #ifdef _STK_CORTEX_M_TRUSTZONE
     #define STK_CORTEX_M_TZ_REGISTER_COUNT (4U)
@@ -229,8 +281,11 @@ using namespace stk;
 /*! \enum    ESvcCommandId
     \brief   Supervisor Call (SVC) command identifiers for kernel service requests.
     \details Enumerates system call vectors serviced by the SVC exception handler to execute
-             privileged kernel operations from unprivileged thread mode.
-    \see     STK_MPU
+             privileged kernel operations from unprivileged thread mode. The number is the 8-bit immediate of the
+             Thumb SVC instruction, the handler reads it from the halfword which precedes the stacked PC. A single
+             argument is passed in r0 (SVC_FORCE_SWITCH: task id).
+    \note    SVC is reserved for the kernel, the application must not use it.
+    \see     STK_MPU, StkSVCHandlerMain
 */
 enum ESvcCommandId : uint8_t
 {
@@ -642,6 +697,9 @@ __stk_forceinline void HW_StartScheduler()
 }
 
 /*! \brief     Force an immediate context switch.
+    \details   Issues \c SVC_FORCE_SWITCH with the task id in r0 (the handler passes it to the kernel through
+               IEventHandler::OnForceContextSwitch(), which decides whether PendSV must be pended).
+    \param[in] id: Id of the task which asks for the switch (e.g. one which went to sleep).
 */
 __stk_forceinline void HW_ForceContextSwitch(TId id)
 {
@@ -744,7 +802,7 @@ __stk_forceinline uint32_t HW_CriticalSectionStart()
 }
 
 /*! \brief     Exit critical section.
-    \param[in] ses: Session value obtained by HW_EnterCriticalSection().
+    \param[in] ses: Session value obtained by HW_CriticalSectionStart().
 */
 __stk_forceinline void HW_CriticalSectionEnd(uint32_t ses)
 {
@@ -837,7 +895,7 @@ __stk_forceinline void HW_EnterSleepMode()
 #endif
 
 #ifdef CONTROL_nPRIV_Msk
-/*! \brief     Attempt to acquire a spin-lock without blocking (M3/M4/M7).
+/*! \brief     Attempt to acquire a spin-lock without blocking (ARMv7-M / ARMv8-M Mainline: needs LDREX/STREX).
     \details   Uses a GCC built-in atomic test-and-set with acquire memory ordering,
                mapping to an LDREX/STREX sequence on ARMv7-M. If the lock byte was
                already set the operation fails immediately without modifying state.
@@ -854,7 +912,7 @@ __stk_forceinline bool HW_SpinLockTryLock(volatile bool &slock)
     return !__atomic_test_and_set(&slock, __ATOMIC_ACQUIRE);
 }
 
-/*! \brief     Release a spin-lock (M3/M4/M7).
+/*! \brief     Release a spin-lock (ARMv7-M / ARMv8-M Mainline).
     \details   Issues a \c dmb ishst barrier to flush all store-buffer writes (including
                scheduler metadata modified under the lock) to the point-of-coherency
                before clearing the lock byte with a GCC atomic clear at release ordering.
@@ -1226,7 +1284,8 @@ __stk_forceinline uint32_t HW_SysTickValueAfterDisable()
 }
 
 /*! \brief     Get number of elapsed ticks of the current period of SysTick timer peripheral.
-    \param[in] val: a value of SysTick->VAL register.
+    \param[in] ticks: a value of SysTick->VAL register (counts down from SysTick->LOAD).
+    \return    Elapsed cycles: SysTick->LOAD - \a ticks.
 */
 __stk_attr_unused /* can be unused due to configuration */
 __stk_forceinline uint32_t HW_SysTickElapsed(uint32_t ticks)
@@ -1276,7 +1335,7 @@ __stk_forceinline void HW_DWTEnableCounter()
 
 /*! \brief   Get current DWT Counter (CYCCNT) value.
     \return  Counter value.
-    \warning Counter value us prone to periodic wrapping.
+    \warning Counter value is prone to periodic wrapping (32 bit).
 */
 __stk_forceinline uint32_t HW_DWTGetCounter()
 {
@@ -1425,7 +1484,7 @@ int32_t SaveJmp(JmpFrame &/*f*/)
 
 #ifdef __ICCARM__
 #pragma diag_suppress=Pe940
-    // return value is passed in r0 by the SVC handler per AAPCS;
+    // return value (0) is set in r0 by the asm above ("MOVS r0, #0") per AAPCS;
     // IAR cannot see this through the naked asm, suppress the warning.
     return 0;
 #pragma diag_default=Pe940
@@ -1437,7 +1496,8 @@ int32_t SaveJmp(JmpFrame &/*f*/)
     \param[in] f: Frame previously populated by SaveJmp().
     \param[in] val: Value that SaveJmp() will appear to return at the restored
                call site. Should be non-zero to distinguish a restore from
-               an original save.
+               an original save (note: this driver passes 0 and tells the two returns apart by
+               Context::m_exiting instead).
     \note      Naked noreturn function - execution transfers directly to the
                saved LR; this function never returns to its own caller.
     \note      MISRA deviation: [STK-DEV-003] Rule 7-5-1, 7-5-2, 6-6-4
@@ -1773,7 +1833,12 @@ constexpr MpuRegionConfig s_StkDisabledMpuRegion =
 #endif // STK_MPU
 // ############################################################################
 
-//! Internal context.
+/*! \struct  Context
+    \brief   Internal context of the platform driver (one instance per core, see s_StkPlatformContext).
+    \details Holds the state of the driver: stack pointers shared with the kernel (via PlatformContext), the
+             tickless idle bookkeeping, the nesting state of critical sections of unprivileged tasks, the event
+             overriders and the saved context of the exit point.
+*/
 struct Context final : public PlatformContext
 {
     typedef IPlatform::IEventOverrider eovrd_t;
@@ -1788,6 +1853,12 @@ struct Context final : public PlatformContext
         m_csu(0U), m_csu_nesting(0U), m_started(false), m_exiting(false)
     {}
 
+    /*! \brief     Initialize the context and validate the layout assumptions of the assembly code.
+        \param[in] handler: Kernel event handler (tick, switch and exit requests).
+        \param[in] service: Kernel service instance.
+        \param[in] exit_trap: Stack of the exit trap, the context which is switched to when scheduling ends.
+        \param[in] resolution_us: Tick resolution (microseconds).
+    */
     void Initialize(IPlatform::IEventHandler *handler, IKernelService *service, Stack *exit_trap,
         uint32_t resolution_us)
     {
@@ -1857,6 +1928,10 @@ struct Context final : public PlatformContext
     #endif
     }
 
+    /*! \brief         Notify the kernel about a tick, pend PendSV if it requests a context switch.
+        \param[in,out] ticks: (tickless idle only) in: ticks of the elapsed period, out: ticks until the next
+                       interrupt which the kernel wants.
+    */
 #if STK_TICKLESS_IDLE
     __stk_forceinline void OnTick(Timeout &ticks)
 #else
@@ -1873,6 +1948,9 @@ struct Context final : public PlatformContext
         }
     }
 
+    /*! \brief Process the tick: notify the kernel and (tickless idle) re-arm SysTick if the period changed.
+        \note  Runs in the SysTick handler, also available to the application through PlatformArmCortexM::ProcessTick().
+    */
     __stk_forceinline void ProcessTick()
     {
     #if (STK_ARCH_CPU_COUNT > 1U)
@@ -1902,6 +1980,7 @@ struct Context final : public PlatformContext
     #endif
     }
 
+    //! Forward a request of a task to switch away (e.g. a task which went to sleep) to the kernel.
     __stk_forceinline void OnForceContextSwitch(TId id)
     {
         if (m_handler->OnForceContextSwitch(id, m_stack_idle, m_stack_active))
@@ -1910,6 +1989,11 @@ struct Context final : public PlatformContext
         }
     }
 
+    /*! \brief     Track entering of a critical section (nesting counter, state to restore, multi-core lock).
+        \param[in] current_ses: Interrupt state of the code which enters the section (PRIMASK for privileged,
+                   BASEPRI for unprivileged callers). The state of the outermost entry is the one which is restored.
+        \note      Interrupts are already masked at this point. Multi-core: the outermost entry also takes the global lock.
+    */
     __stk_forceinline void OnEnterCriticalSection(uint32_t current_ses)
     {
         if (m_csu_nesting == 0U)
@@ -1932,6 +2016,11 @@ struct Context final : public PlatformContext
         }
     }
 
+    /*! \brief      Track exiting of a critical section.
+        \param[out] restore_ses: Interrupt state to restore, valid only if the function returns 'true'.
+        \return    'true' if the outermost section was left (the global lock is released) and the interrupt
+                    state has to be restored by the caller.
+    */
     __stk_forceinline bool OnExitCriticalSection(uint32_t &restore_ses)
     {
         bool released = false;
@@ -1959,6 +2048,7 @@ struct Context final : public PlatformContext
         return released;
     }
 
+    //! Enter a critical section (privileged callers and handlers): mask PRIMASK, then track nesting.
     __stk_forceinline void EnterCriticalSection()
     {
         const uint32_t current_ses = HW_CriticalSectionStart();
@@ -1966,6 +2056,7 @@ struct Context final : public PlatformContext
         OnEnterCriticalSection(current_ses);
     }
 
+    //! Exit a critical section (privileged callers and handlers), PRIMASK is restored on the outermost exit.
     __stk_forceinline void ExitCriticalSection()
     {
         uint32_t restore_ses;
@@ -1975,6 +2066,10 @@ struct Context final : public PlatformContext
         }
     }
 
+    /*! \brief     Start SysTick: the first interrupt is due after one tick period.
+        \param[in] elapsed_ticks: (tickless idle only) ticks which are considered elapsed when the interrupt fires.
+        \note      Interrupts must be disabled: SysTick can not fire until they are enabled again.
+    */
     void StartTickTimer(Timeout elapsed_ticks)
     {
     #if STK_TICKLESS_IDLE
@@ -2011,6 +2106,7 @@ struct Context final : public PlatformContext
     }
 #endif // STK_TLS && !STK_INLINE_TLS
 
+    //! Sleep trap body when the application overrides sleeping (IEventOverrider::OnSleep()).
     void OnSleepOverride()
     {
     #if STK_TICKLESS_IDLE
@@ -2025,6 +2121,7 @@ struct Context final : public PlatformContext
         }
     }
 
+    //! Tick resolution expressed in CPU clock cycles (0 if the core clock is not configured).
     uint32_t GetTickResolutionInClockCycles()
     {
         const Ticks resolution_ticks = static_cast<Ticks>(m_tick_resolution);
@@ -2032,6 +2129,11 @@ struct Context final : public PlatformContext
     }
 
 #if STK_MPU
+    /*! \brief     Apply the global MPU configuration of one overrider (IEventOverrider::OnConfigureMpu).
+        \param[in] overrider: Overrider of the side which is configured, may be null (nothing is done).
+        \param[in] non_secure: 'true' to program MPU_NS (TrustZone Non-Secure side), 'false' for the MPU.
+        \note      Privileged code only, interrupts disabled.
+    */
     void ConfigureMpuInstance(eovrd_t *overrider, bool non_secure)
     {
         // configure Secure binary side if TrustZone enabled, or just standard
@@ -2085,6 +2187,7 @@ struct Context final : public PlatformContext
 #endif // STK_MPU
 
 #if STK_MPU
+    //! Apply the global MPU configuration of the application: Secure (or the only) MPU, then MPU_NS if TrustZone is used.
     void ConfigureMpu()
     {
         // configure Secure binary side if TrustZone enabled, or just standard
@@ -2097,6 +2200,7 @@ struct Context final : public PlatformContext
     }
 #endif // STK_MPU
 
+    //! Get id of the running task (TID_NONE if unknown), used for fault reporting.
     TId GetCurrentTId() const
     {
 	#if STK_STACK_NEEDS_TASK_ID
@@ -2108,6 +2212,7 @@ struct Context final : public PlatformContext
         return tid;
     }
 
+    // defined below (see the documentation at definitions)
     void Start();
     void OnStart();
     void OnStop();
@@ -2165,6 +2270,16 @@ void PlatformArmCortexM::ProcessTick()
 }
 
 #if STK_TICKLESS_IDLE
+/*! \brief     Re-arm SysTick for a new number of ticks, accounting for the time which already elapsed.
+    \details   SysTick has a 24-bit LOAD register, so the request is clamped to what fits. The timer is paused, the
+               cycles which passed since the last tick interrupt and the overhead (error) of the previous reload are
+               subtracted from the new period, and the timer is restarted. With DWT (STK_TICKLESS_USE_ARM_DWT, ARMv7-M+)
+               the cycles which the reload itself consumes are measured and carried over to the next reload
+               (m_sleep_error), otherwise a systematic error of about 80 cycles per reload remains.
+    \param[in] ticks_requested: Ticks until the next interrupt which the kernel wants.
+    \return    Ticks actually armed (clamped), NO_WAIT if the core clock is not configured.
+    \note      Must be called with interrupts disabled (tick ISR or Suspend()/Resume() path).
+*/
 Timeout Context::ReloadTickPeriod(Timeout ticks_requested)
 {
     Timeout clamped_ticks;
@@ -2208,7 +2323,7 @@ Timeout Context::ReloadTickPeriod(Timeout ticks_requested)
 
         const uint32_t cpu_ticks_requested = static_cast<uint32_t>(clamped_ticks) * tick_resolution;
 
-        // substract number of cycles elapsed till SysTick stop + error from previous round
+        // subtract number of cycles elapsed till SysTick stop + error from previous round
         uint32_t new_load = cpu_ticks_requested - elapsed_till_stop - m_sleep_error;
 
         // clamp: rearm overhead must never push new_load into underflow
@@ -2236,6 +2351,11 @@ Timeout Context::ReloadTickPeriod(Timeout ticks_requested)
 }
 #endif // STK_TICKLESS_IDLE
 
+/*! \brief   SysTick exception: the kernel tick.
+    \details Advances the kernel through Context::ProcessTick(), which may pend PendSV for a context switch. With
+             STM32 HAL (HAL_MODULE_ENABLED) the HAL time base is advanced here as well, because the HAL depends on
+             SysTick for its delays; in tickless mode by the whole slept period.
+*/
 extern "C" void STK_SYSTICK_HANDLER()
 {
     // start tracing
@@ -2620,6 +2740,19 @@ extern "C" __stk_attr_used __stk_attr_noinline uint64_t StkCortexmGetStacks()
 }
 #endif
 
+/*! \brief   PendSV exception: performs the context switch (lowest priority, runs when no other exception is active).
+    \details Sequence:
+              1. Mask interrupts, get the Idle (outgoing) and Active (incoming) stacks: r3 = Idle, r2 = Active.
+              2. Save the outgoing context on its PSP: FPU s16-s31 (if the FPU context is active), r4-r11 and LR,
+                 TrustZoneFrame, PrivilegeFrame (CONTROL). The hardware part of the frame was stacked on exception entry.
+              3. Store the new top of stack to Idle->SP.
+              4. Load the per-task MPU regions of the incoming task (STK_MPU_STACK_GUARD).
+              5. Restore the incoming context in the reverse order from Active->SP, then PSP, and return with BX LR
+                 (EXC_RETURN): the CPU unstacks the hardware frame and resumes the task.
+    \note    Keep in sync with OnTaskStart(), which restores a context without saving one.
+    \note    Stack layout: see the file overview, TaskFrame, TrustZoneFrame and PrivilegeFrame.
+    \note    MISRA deviation: [STK-DEV-003] Rule 7-5-1, 7-5-2, 6-6-4 (__attribute__((naked))).
+*/
 extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
 {
 #if STK_ASM_NAKED_NO_LOCALS
@@ -2873,6 +3006,12 @@ extern "C" __stk_attr_naked void STK_PENDSV_HANDLER()
 namespace { // file-local block (private)
 // ****************************************************************************
 
+/*! \brief   Load the context of the active task without saving the current one, and run it.
+    \details Used to start the first task (from the SVC handler) and to switch to the exit trap on stop: the
+             counterpart of STK_PENDSV_HANDLER without the save half. It never returns.
+    \note    HW_DisableInterrupts() must be called prior calling this function.
+    \note    Keep in sync with STK_PENDSV_HANDLER.
+*/
 __stk_attr_naked void OnTaskStart()
 {
     // note: HW_DisableInterrupts() must be called prior calling this function
@@ -2915,7 +3054,7 @@ __stk_attr_naked void OnTaskStart()
 #endif
 
     // load stack of the active task from GetContext().m_stack_active
-    // note: keep in sync with OnTaskStart
+    // note: keep in sync with STK_PENDSV_HANDLER
     "LDR        r0, [" STK_ASM_REG_ST_ACTIVE "]\n" /* load the first member of Stack (Stack::SP) into r0 */
 
     // restore this task's CONTROL register as initialized by InitStack (see
@@ -3038,6 +3177,10 @@ __stk_attr_naked void OnTaskStart()
 } // namespace {
 // ****************************************************************************
 
+/*! \brief   Start scheduling: runs in the caller's context (thread mode, MSP).
+    \details Saves the exit point (SaveJmp) and starts the scheduler through SVC. Returns here, through
+             RestoreJmp() from the exit trap, when scheduling ends, and notifies the kernel (OnStop).
+*/
 void Context::Start()
 {
     m_exiting = false;
@@ -3058,6 +3201,10 @@ void Context::Start()
     }
 }
 
+/*! \brief   Prepare scheduling: runs in the SVC handler (SVC_START_SCHEDULING) with interrupts disabled.
+    \details Gets the first active stack from the kernel, configures the MPU, sets the priorities of PendSV and
+             SVCall and starts the SysTick timer. The first task is started by the caller (OnTaskStart()).
+*/
 void Context::OnStart()
 {
     // interrupts must be disabled at this point
@@ -3076,7 +3223,8 @@ void Context::OnStart()
 
     // set lowest priority for PendSV (SysTick priority is set in StartTickTimer)
     NVIC_SetPriority(PendSV_IRQn, STK_CORTEX_M_ISR_PRIORITY_LOWEST);
-    // set highest priority for SVC interrupts to support critical section for unprivileged tasks
+    // set SVCall to STK_CORTEX_M_SVCALL_ISR_PRIORITY: it is the one level which STK_CORTEX_M_BASEPRI_CS leaves
+    // unmasked, therefore unprivileged critical sections (SVC_ENTER/EXIT_CRITICAL) can always be unwound
 #ifdef CONTROL_nPRIV_Msk
     NVIC_SetPriority(SVCall_IRQn, STK_CORTEX_M_SVCALL_ISR_PRIORITY);
 #endif
@@ -3094,6 +3242,12 @@ void Context::OnStart()
 }
 
 #if STK_TICKLESS_IDLE
+/*! \brief   Suspend the tick for tickless idle: stop SysTick and account for the elapsed time.
+    \details Puts the running task to sleep through OnTick() with zero ticks (a switch to the sleep trap follows
+             when interrupts are enabled) and returns how long the core can sleep.
+    \return  Ticks to sleep (the remainder of the current sleep period), NO_WAIT if the core clock is not configured.
+    \see     Resume()
+*/
 Timeout Context::Suspend()
 {
     Timeout sleep_ticks;
@@ -3142,6 +3296,10 @@ Timeout Context::Suspend()
 #endif // STK_TICKLESS_IDLE
 
 #if STK_TICKLESS_IDLE
+/*! \brief     Resume the tick after tickless idle: restart SysTick with the elapsed time accounted.
+    \param[in] elapsed_ticks: Ticks which passed while the tick was suspended.
+    \see       Suspend()
+*/
 void Context::Resume(Timeout elapsed_ticks)
 {
     HW_DisableInterrupts();
@@ -3156,7 +3314,13 @@ void Context::Resume(Timeout elapsed_ticks)
 }
 #endif // STK_TICKLESS_IDLE
 
-// __stk_attr_used required for Link-Time Optimization (-flto)
+/*! \brief     Serve a Supervisor Call (see STK_SVC_HANDLER, which passes the stacked exception frame).
+    \details   The command number is the immediate of the SVC instruction located before the stacked PC, see
+               ESvcCommandId. Arguments and results travel in the stacked r0.
+    \param[in] svc_args: Hardware exception frame of the caller (on its MSP or PSP), see hw::ExceptionFrame.
+    \note      __stk_attr_used is required for Link-Time Optimization (-flto): the function is referenced from asm only.
+    \note      SVC_ENTER_CRITICAL masks with BASEPRI (not PRIMASK), so SVCall stays reachable for SVC_EXIT_CRITICAL.
+*/
 extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
 {
     // start tracing
@@ -3169,8 +3333,9 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
     STK_STATIC_ASSERT_DESC_N(PTR, sizeof(Word) == sizeof(void *),
         "Word must be uintptr_t width for safe pointer round-trip via exc_frame->PC");
 
-    // priority 0 (NMI, HardFault) unaffected: SVC (priority 0 per OnStart()) remains
-    // reachable so SVC_EXIT_CRITICAL can always unwind
+    // NMI and HardFault (fixed negative priorities) are unaffected by BASEPRI: SVCall (priority
+    // STK_CORTEX_M_SVCALL_ISR_PRIORITY, set by OnStart()) stays above the BASEPRI threshold, remains
+    // reachable and SVC_EXIT_CRITICAL can always unwind
     STK_STATIC_ASSERT_DESC_N(NVIC, (__NVIC_PRIO_BITS >= 1U) && (__NVIC_PRIO_BITS <= 8U),
         "NVIC priority bit width out of range");
 #ifdef CONTROL_nPRIV_Msk
@@ -3269,7 +3434,11 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
 #endif
 }
 
-// details: "How to Write an SVC Function", https://developer.arm.com/documentation/ka004005/latest
+/*! \brief SVCall exception entry: loads the pointer to the stacked exception frame of the caller (MSP or PSP,
+           STK_ASM_EXTRACT_STACK_POINTER_TO_R0) into r0 and branches to StkSVCHandlerMain().
+    \note  details: "How to Write an SVC Function", https://developer.arm.com/documentation/ka004005/latest
+    \note  MISRA deviation: [STK-DEV-003] Rule 7-5-1, 7-5-2, 6-6-4 (__attribute__((naked))).
+*/
 extern "C" __stk_attr_naked void STK_SVC_HANDLER()
 {
     __asm volatile(
@@ -3291,6 +3460,12 @@ extern "C" __stk_attr_naked void STK_SVC_HANDLER()
 
 #if (STK_USE_MEMMANAGE_HANDLER && defined(STK_MEMMANAGE_HANDLER)) ||\
     (STK_USE_HARDFAULT_HANDLER && defined(STK_HARDFAULT_HANDLER))
+/*! \brief     Common body of the MemManage and HardFault handlers.
+    \details   Fills FaultContext and reports the fault through IEventOverrider::OnException(). If it is not
+               handled: break in the debugger, then reset the device (the Cortex-R driver panics instead).
+    \param[in] stacked_regs: Hardware exception frame of the faulting code.
+    \param[in] exc_id: EHwException identifier of the exception.
+*/
 extern "C" __stk_attr_used
 void StkExceptionHandlerMain(const Word *stacked_regs, Word exc_id)
 {
@@ -3368,6 +3543,9 @@ extern "C" __stk_attr_naked void STK_HARDFAULT_HANDLER()
 }
 #endif // STK_USE_HARDFAULT_HANDLER && defined(STK_HARDFAULT_HANDLER)
 
+/*! \brief     Entry point of a user task: runs the task body.
+    \param[in] runnable: The task, passed in r0 by the initial frame (see InitStack).
+*/
 STK_MPU_SHARED_CODE_SECTION
 void drv::OnTaskRun(ITask *runnable)
 {
@@ -3375,6 +3553,11 @@ void drv::OnTaskRun(ITask *runnable)
     runnable->Run();
 }
 
+/*! \brief   Exit trap of a user task: the return address of ITask::Run() (initial LR of the task).
+    \details Notifies the kernel that the task has finished, then idles until the task is removed from the
+             schedule. Privileged tasks mask interrupts directly, unprivileged tasks can not (PRIMASK writes are
+             ignored) and elevate themselves (STK_MPU) or use the critical section service instead.
+*/
 STK_MPU_SHARED_CODE_SECTION
 void drv::OnTaskExit()
 {
@@ -3420,6 +3603,7 @@ void drv::OnTaskExit()
     }
 }
 
+//! Sleep trap: the body of the idle task which the kernel runs when no task is ready, waits for interrupts.
 STK_MPU_KERNEL_CODE_SECTION
 void drv::OnSchedulerSleep()
 {
@@ -3437,6 +3621,7 @@ void drv::OnSchedulerSleep()
     }
 }
 
+//! Sleep trap which lets the application control sleeping through IEventOverrider::OnSleep().
 STK_MPU_KERNEL_CODE_SECTION
 void drv::OnSchedulerSleepOverride()
 {
@@ -3454,6 +3639,9 @@ void drv::OnSchedulerSleepOverride()
     }
 }
 
+/*! \brief Exit trap: the context which the kernel switches to when scheduling ends.
+    \note  Switches back to MSP and returns into Context::Start() through RestoreJmp() with m_exiting already set.
+*/
 STK_MPU_KERNEL_CODE_SECTION
 void drv::OnSchedulerExit()
 {
@@ -3464,12 +3652,14 @@ void drv::OnSchedulerExit()
     drv::RestoreJmp(GetContext().m_exit_buf, 0);
 }
 
+//! Initialize the driver, see IPlatform::Initialize() and Context::Initialize().
 void PlatformArmCortexM::Initialize(IEventHandler *event_handler, IKernelService *service, uint32_t resolution_us,
     Stack *exit_trap)
 {
     GetContext().Initialize(event_handler, service, exit_trap, resolution_us);
 }
 
+//! Start scheduling, returns when it ends, see IPlatform::Start() and Context::Start().
 void PlatformArmCortexM::Start()
 {
     GetContext().Start();
@@ -3748,7 +3938,7 @@ void PlatformArmCortexM::InitStack(EStackType stack_type, Stack *stack, IStackMe
 #ifdef _STK_CORTEX_M_TRUSTZONE
 // ############################################################################
 
-/*! \brief  Build cmse_check_pointed_object() flags for validating a Non-Secure caller's pointer.
+/*! \brief   Build cmse_check_pointed_object() flags for validating a Non-Secure caller's pointer.
     \details Requires the object to be in Non-Secure memory and writable by the caller. The access
              is validated with the caller's own privilege level, so that an unprivileged Non-Secure
              caller cannot use a gateway to reach memory it has no permission to access itself:
@@ -3886,6 +4076,10 @@ TId::ValueType NSC_stk_debug_GetCurrentTId()
 #endif // _STK_CORTEX_M_TRUSTZONE
 // ############################################################################
 
+/*! \brief Stop scheduling: stops SysTick, discards a pending PendSV and marks the context as exiting.
+    \note  After it the caller switches to the exit trap (see PlatformArmCortexM::Stop()), which returns into
+           Context::Start() with m_exiting set.
+*/
 void Context::OnStop()
 {
 #if STK_SEGGER_SYSVIEW
@@ -3906,6 +4100,7 @@ void Context::OnStop()
     __ISB();
 }
 
+//! Stop scheduling: switches to the exit trap which returns into Start(), see IPlatform::Stop().
 void PlatformArmCortexM::Stop()
 {
     GetContext().OnStop();
@@ -3915,16 +4110,19 @@ void PlatformArmCortexM::Stop()
     OnTaskStart();
 }
 
+//! Get tick resolution (microseconds), see IPlatform::GetTickResolution().
 uint32_t PlatformArmCortexM::GetTickResolution() const
 {
     return GetContext().m_tick_resolution;
 }
 
+//! Ask for a context switch on behalf of a task (through SVC, usable from unprivileged code), see IPlatform::ForceContextSwitch().
 void PlatformArmCortexM::ForceContextSwitch(TId id)
 {
     HW_ForceContextSwitch(id);
 }
 
+//! Get id of the running task, or a special id which denotes the ISR being served, see IPlatform::GetTid().
 TId PlatformArmCortexM::GetTid() const
 {
     TId result;
@@ -3954,6 +4152,7 @@ TId PlatformArmCortexM::GetTid() const
     return result;
 }
 
+//! Report a HardFault to the overrider (IEventOverrider::OnHardFault()), panic if it is not handled.
 void PlatformArmCortexM::ProcessHardFault()
 {
     bool is_handled = false;
@@ -3970,6 +4169,7 @@ void PlatformArmCortexM::ProcessHardFault()
     }
 }
 
+//! Set the platform events overrider (\a non_secure selects the Non-Secure side with TrustZone), only before Start().
 void PlatformArmCortexM::SetEventOverrider(IEventOverrider *overrider, bool non_secure)
 {
     Context &ctx = GetContext();
@@ -3990,11 +4190,13 @@ void PlatformArmCortexM::SetEventOverrider(IEventOverrider *overrider, bool non_
     }
 }
 
+//! Get SP of the caller, see IPlatform::GetCallerSP().
 Word PlatformArmCortexM::GetCallerSP() const
 {
     return HW_GetCallerSP();
 }
 
+//! Suspend the tick for tickless idle, see Context::Suspend(). Returns 0 if tickless idle is disabled.
 Timeout PlatformArmCortexM::Suspend()
 {
 #if STK_TICKLESS_IDLE
@@ -4004,6 +4206,7 @@ Timeout PlatformArmCortexM::Suspend()
 #endif
 }
 
+//! Resume the tick after tickless idle, see Context::Resume().
 void PlatformArmCortexM::Resume(Timeout elapsed_ticks)
 {
 #if STK_TICKLESS_IDLE
@@ -4013,6 +4216,9 @@ void PlatformArmCortexM::Resume(Timeout elapsed_ticks)
 #endif
 }
 
+/*! \brief   Set the CPU core clock frequency (Hz) of a core, or of all cores for core_id == 0xFF.
+    \details Needed when the clock is changed at run time: it defines the tick period and the spin-lock timeout.
+*/
 void PlatformArmCortexM::SetCpuFrequency(uint8_t core_id, uint32_t frequency)
 {
     const hw::CriticalSection::ScopedLock cs_;
@@ -4283,6 +4489,9 @@ stk::Timeout KernelServiceSvcProxy::SetTimeSlice(stk::TId tid, stk::Timeout tick
 #endif // STK_MPU
 // ############################################################################
 
+/*! \brief Get the kernel service: directly for privileged code and handlers, through the SVC proxy for
+           unprivileged tasks (STK_MPU).
+*/
 IKernelService *IKernelService::GetInstance()
 {
     IKernelService *service;
@@ -4303,6 +4512,12 @@ IKernelService *IKernelService::GetInstance()
     return service;
 }
 
+/*! \brief   Enter a critical section: auto-detects the context.
+    \details Privileged code and handlers mask PRIMASK directly (Context::EnterCriticalSection()); unprivileged
+             code (or a session which was marked unprivileged) enters through SVC_ENTER_CRITICAL, which masks
+             with BASEPRI.
+    \return  Session flag which Exit() uses to pick the matching path.
+*/
 STK_MPU_SHARED_CODE_SECTION
 stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(const CriticalSection::Session ses)
 {
@@ -4326,6 +4541,7 @@ stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(const Critical
     return ret;
 }
 
+//! Exit a critical section entered by Enter(), the session flag selects the privileged or the SVC path.
 STK_MPU_SHARED_CODE_SECTION
 void stk::hw::CriticalSection::Exit(const CriticalSection::Session ses)
 {
@@ -4369,6 +4585,9 @@ bool stk::hw::IsPrivilegedContext()
     return HW_IsPrivilegedContext();
 }
 
+/*! \brief High resolution clock: DWT cycle counter (CYCCNT) on Cortex-M3+, SysTick based on Cortex-M0/M0+/M23.
+    \note  The DWT counter is started in the constructor.
+*/
 STK_MPU_KERNEL_CODE_SECTION
 stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
 {
@@ -4378,6 +4597,12 @@ stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
 #endif
 }
 
+/*! \brief    Get the number of elapsed CPU cycles as a monotonic 64-bit value.
+    \details  DWT variant: accumulates the delta of the 32-bit counter. SysTick variant: elapsed ticks plus the
+              position in the current period; the pending-SysTick flag is sampled around the counter read to
+              detect a wrap between the reads.
+    \warning  The 32-bit DWT counter must be sampled at least once per wrap period (2^32 cycles).
+*/
 STK_MPU_KERNEL_CODE_SECTION
 Cycles stk::hw::HiResClock::GetCycles()
 {
@@ -4755,6 +4980,12 @@ void FaultContext_FillMpu(FaultContext::Mpu &mpu_ctx, MPU_Type *mpu_inst)
 #endif // STK_MPU
 // ############################################################################
 
+/*! \brief     Fill the fault snapshot which is passed to IEventOverrider::OnException().
+    \param[in] stacked_regs: Hardware exception frame of the faulting code.
+    \param[in] exc_return: EXC_RETURN value of the exception.
+    \details   Copies the stacked registers, CONTROL, the fault status registers (CFSR, HFSR, AFSR, MMFAR/BFAR with
+               their validity flags; none of them exist on ARMv6-M) and, with STK_MPU, a snapshot of the MPU.
+*/
 void FaultContext::Fill(const Word *stacked_regs, Word exc_return)
 {
     this->frame.R0    = stacked_regs[0];
