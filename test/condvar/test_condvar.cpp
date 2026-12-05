@@ -422,7 +422,7 @@ private:
         if (m_task_id == 0)
         {
             // Producer: let all consumers block first, then wake them one by one
-            stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+            stk::Sleep(_STK_CV_TEST_SHORT_SLEEP * 2);
 
             int32_t consumers = _STK_CV_TEST_TASKS_MAX - 1;
 
@@ -432,7 +432,7 @@ private:
                 g_TestCond.NotifyOne();
                 g_TestMutex.Unlock();
 
-                stk::Delay(1); // give the woken consumer time to record its order entry
+                stk::Sleep(_STK_CV_TEST_SHORT_SLEEP); // let the woken consumer record its order entry
             }
 
             stk::Sleep(_STK_CV_TEST_LONG_SLEEP);
@@ -458,7 +458,10 @@ private:
         }
         else
         {
-            // Consumers: block in order 1, 2, 3, 4; on wake, record arrival position
+            // Consumers: block in order 1, 2, 3, 4; on wake, record arrival position.
+            // The arrival order is not guaranteed by task creation order (a tick can preempt a task before
+            // it reaches Lock()), so enforce it by staggering the consumers.
+            stk::Sleep(m_task_id * 2);
             g_TestMutex.Lock();
 
             if (g_TestCond.Wait(g_TestMutex, _STK_CV_TEST_TIMEOUT))

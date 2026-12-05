@@ -220,18 +220,20 @@ using namespace stk;
     (STK_CORTEX_M_REGISTER_COUNT + STK_CORTEX_M_TZ_REGISTER_COUNT + STK_CORTEX_M_PRIV_REGISTER_COUNT)
 
 //! SysTick_Handler
-#ifndef STK_SYSTICK_HANDLER
-    #define STK_SYSTICK_HANDLER SysTick_Handler
+#if !defined(STK_SYSTICK_HANDLER) && !STK_EXTERNAL_TICK
+    #define STK_SYSTICK_HANDLER SysTick_Handler // default CMSIS handler
+#elif defined(STK_SYSTICK_HANDLER) && STK_EXTERNAL_TICK
+    #error "Bad configuration: both STK_TICK_HANDLER and STK_EXTERNAL_TICK=1 are defined"
 #endif
 
 //! PendSV_Handler
 #ifndef STK_PENDSV_HANDLER
-    #define STK_PENDSV_HANDLER PendSV_Handler
+    #define STK_PENDSV_HANDLER PendSV_Handler // default CMSIS handler
 #endif
 
 //! SVC_Handler
 #ifndef STK_SVC_HANDLER
-    #define STK_SVC_HANDLER SVC_Handler
+    #define STK_SVC_HANDLER SVC_Handler // default CMSIS handler
 #endif
 
 //! MemManage_Handler (not processed by default, define STK_USE_MEMMANAGE_HANDLER=1 to process it by STK).
@@ -2266,7 +2268,11 @@ void STK_PANIC_HANDLER_DEFAULT(EKernelPanicId id)
 
 void PlatformArmCortexM::ProcessTick()
 {
+#ifndef STK_SYSTICK_HANDLER
     GetContext().ProcessTick();
+#else
+    STK_ASSERT(false); // break in a debug build
+#endif
 }
 
 #if STK_TICKLESS_IDLE
@@ -2356,6 +2362,7 @@ Timeout Context::ReloadTickPeriod(Timeout ticks_requested)
              STM32 HAL (HAL_MODULE_ENABLED) the HAL time base is advanced here as well, because the HAL depends on
              SysTick for its delays; in tickless mode by the whole slept period.
 */
+#ifdef STK_SYSTICK_HANDLER
 extern "C" void STK_SYSTICK_HANDLER()
 {
     // start tracing
@@ -2393,6 +2400,7 @@ extern "C" void STK_SYSTICK_HANDLER()
     SEGGER_SYSVIEW_IsStarted();
 #endif
 }
+#endif // STK_SYSTICK_HANDLER
 
 /*! \def     STK_SYSVIEW_CALL
     \brief   Call a C function (SysView hook) from the middle of a naked handler.
