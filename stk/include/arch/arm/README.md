@@ -24,6 +24,7 @@ The Cortex-R and Cortex-A drivers share their structure and board support hooks:
   - [Time](#time)
   - [Memory Protection](#memory-protection)
   - [Faults](#faults)
+- [Tracing (SEGGER SystemView)](#tracing-segger-systemview)
   - [Synchronization and Multi-Core](#synchronization-and-multi-core)
 - [What the Application Provides](#what-the-application-provides)
 - [Behavioral Differences to Keep in Mind](#behavioral-differences-to-keep-in-mind)
@@ -38,7 +39,7 @@ The Cortex-R and Cortex-A drivers share their structure and board support hooks:
 |---|---|---|---|
 | Enable define | `_STK_ARCH_ARM_CORTEX_M` | `_STK_ARCH_ARM_CORTEX_R` | `_STK_ARCH_ARM_CORTEX_A` |
 | Architectures | ARMv6-M, ARMv7-M, ARMv8-M Baseline / Mainline, ARMv8.1-M | ARMv8-R AArch32 (Cortex-R52, primary target), ARMv7-R (Cortex-R5 and compatible) | ARMv7-A (Cortex-A5, A7, A8, A9, A15), ARMv8-A running in AArch32 (Cortex-A32, A53, A57) |
-| Not supported | — | AArch64 (Cortex-R82 and other 64-bit targets) | AArch64 (execution state), multi-core, SEGGER SystemView |
+| Not supported | — | AArch64 (Cortex-R82 and other 64-bit targets) | AArch64 (execution state), multi-core |
 | Core detection | `__CORTEX_M` from the CMSIS device header | `__ARM_ARCH_7R__` / `__ARM_ARCH_8R__` compiler macros (`STK_ARCH_ARMV7_R`, `STK_ARCH_ARMV8_R`) | `__ARM_ARCH_7A__` / `__ARM_ARCH_8A__` compiler macros (`STK_ARCH_ARMV7_A`, `STK_ARCH_ARMV8_A`) |
 | Compilers | GCC, Clang, IAR | GCC and Clang compatible only | GCC and Clang compatible only |
 | Cores per kernel | single or multi-core (`STK_ARCH_CPU_COUNT`, `STK_ARCH_GET_CPU_ID`) | single core in the current port (hooks already carry a `core_id`) | single core (`STK_ARCH_CPU_COUNT > 1` is rejected with `#error`; hooks already carry a `core_id`) |
@@ -120,6 +121,18 @@ Every mechanism of the Cortex-M driver has a counterpart in the Cortex-R and Cor
 | Report | `IEventOverrider::OnException()` with a `FaultContext` (stacked registers, `CFSR`, `HFSR`, `MMFAR`, `BFAR`, MPU snapshot) | `IEventOverrider::OnException()` with a `FaultContext` (registers of the faulting mode, `DFSR` / `DFAR` / `IFSR` / `IFAR`, MPU snapshot) | `IEventOverrider::OnException()` with a `FaultContext` (registers of the faulting mode, `DFSR` / `DFAR` / `IFSR` / `IFAR`); with `STK_MPU` also `SCTLR`, `TTBR0`, `DACR`, the table walk of `DFAR` and `IFAR` (L1 and L2 descriptors) and the active task regions |
 | Not handled | Break in the debugger, then `NVIC_SystemReset()` | `KERNEL_PANIC_CPU_EXCEPTION` | `KERNEL_PANIC_CPU_EXCEPTION` |
 | Handled | Handler returns | The faulting instruction is retried | The faulting instruction is retried |
+
+### Tracing (SEGGER SystemView)
+
+| Concept | Cortex-M | Cortex-R | Cortex-A |
+|---|---|---|---|
+| Support | `STK_SEGGER_SYSVIEW` | Not supported yet (`#error`) | `STK_SEGGER_SYSVIEW` |
+| ISR enter / exit | SysTick, PendSV, SVCall handlers (`SEGGER_SYSVIEW_RecordEnterISR()`, `RecordExitISR()`) | n/a | `StkCortexA_IrqHandlerMain()` and `StkCortexA_SvcHandlerMain()`: one enter / exit pair per IRQ and per SVC |
+| Task switch events | PendSV exit (`StkSystemView_OnContextSwitch()`): `OnTaskStopReady(TRACE_EVENT_SWITCH)`, `OnTaskStartExec()` | n/a | On the exit of the handler which performs the switch (`StkSystemView_OnHandlerExit()`): the same two events |
+| Interrupt ids | The exception number read from `ICSR` | n/a | Chosen by the driver: 11 = SVC, 14 = context switch interrupt, 15 = tick interrupt, other interrupt n as n + 16 (named in the system description) |
+| Timestamp | DWT `CYCCNT` (SysView built-in), the core clock | n/a | `SEGGER_SYSVIEW_X_GetTimestamp()` provided by the driver: PMU cycle counter, the board timer if the CPU has no PMU |
+| Idle | `SEGGER_SYSVIEW_OnIdle()` in the sleep trap | n/a | Same |
+| Test | none in the port | n/a | `test/sysview` (decodes the RTT up buffer) |
 
 ### Synchronization and Multi-Core
 

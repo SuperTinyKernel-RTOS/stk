@@ -626,7 +626,7 @@
     \brief Stack memory alignment.
 */
 #ifndef STK_STACK_MEMORY_ALIGN
-    #if defined(__riscv)
+    #if defined(__riscv) || defined(__aarch64__) // AArch64: SP must be 16 bytes aligned
         #define STK_STACK_MEMORY_ALIGN (16U)
     #elif defined(__i386__) || defined(__x86_64__) || defined(_M_IX86) || defined(_M_X64)
         #define STK_STACK_MEMORY_ALIGN (8U)

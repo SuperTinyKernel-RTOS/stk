@@ -31,6 +31,7 @@ option(TEST_TIMERHOST  "build test: time::TimerHost (platform-dependent)"       
 option(TEST_BLOCKPOOL  "build test: memory::BlockPool (platform-dependent)"       OFF)
 option(TEST_BYTEPOOL   "build test: memory::BytePool (platform-dependent)"        OFF)
 option(TEST_USERMODE_A "build test: unprivileged tasks (ARM Cortex-A package only)" OFF)
+option(TEST_SYSVIEW_A  "build test: SEGGER SystemView trace (ARM Cortex-A package only, needs ENABLE_SEGGER_SYSVIEW)" OFF)
 option(TEST_MPU_A      "build test: memory protection (ARM Cortex-A package only, needs ENABLE_MPU, ENABLE_MPU_STACK_GUARD and STK_USE_FAULT_HANDLERS)" OFF)
 
 if (TEST_GENERIC)
@@ -123,4 +124,8 @@ endif()
 
 if (TEST_MPU_A AND ARM_CORTEX_A)
     add_subdirectory(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/test/mpu ${CMAKE_CURRENT_BINARY_DIR}/mpu-a)
+endif()
+
+if (TEST_SYSVIEW_A AND ARM_CORTEX_A)
+    add_subdirectory(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/test/sysview ${CMAKE_CURRENT_BINARY_DIR}/sysview-a)
 endif()

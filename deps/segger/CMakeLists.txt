@@ -63,6 +63,12 @@ add_library(${TARGET_NAME} STATIC ${SEGGER_SRC})
 if (SEGGER_CONFIG_INCLUDE_DIR)
     target_include_directories(${TARGET_NAME} BEFORE PUBLIC ${SEGGER_CONFIG_INCLUDE_DIR})
 endif()
-target_include_directories(${TARGET_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(${TARGET_NAME} PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ext/segger/systemview/Config
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ext/segger/systemview/SEGGER
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ext/segger/systemview/SYSVIEW
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ext/segger/rtt/Config
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ext/segger/rtt/RTT)
 
 install(TARGETS ${TARGET_NAME} DESTINATION ${LIBRARY_OUTPUT_PATH})
