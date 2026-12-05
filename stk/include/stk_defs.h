@@ -59,6 +59,20 @@
 #ifndef STK_TICKLESS_IDLE
     #define STK_TICKLESS_IDLE (0U)
 #endif
+
+/*! \def   STK_EXTERNAL_TICK
+    \brief Disables the built-in tick ISR so ticks are driven externally.
+    \note  Set to 1 in stk_config.h to activate. Default: 0 (disabled).
+    \note  When enabled, the default tick interrupt handler is not generated or
+           registered, and application or external code must drive ticks directly
+           by calling IPlatform::ProcessTick() from a custom timer or test harness.
+    \note  Mutually exclusive with a custom tick handler macro; defining both
+           triggers a compile-time error.
+    \see   STK_SYSTICK_HANDLER, IPlatform::ProcessTick
+*/
+#ifndef STK_EXTERNAL_TICK
+    #define STK_EXTERNAL_TICK (0U)
+#endif
       
 /*! \def   STK_STRICT_COMPLIANCY
     \brief Allow the use of workarounds to make binary smaller and faster.

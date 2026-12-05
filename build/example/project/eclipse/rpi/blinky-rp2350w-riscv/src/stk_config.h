@@ -12,7 +12,7 @@
 
 #include <stdint.h>
 #include <risc-v/encoding.h>
-#include <pico.h>
+#include <pico2_w.h>
 
 // Risc-V
 #define _STK_ARCH_RISC_V
