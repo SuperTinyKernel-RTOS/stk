@@ -19,7 +19,7 @@ if (ENABLE_SEGGER_SYSVIEW)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/segger)
 endif()
 
-# Note: exclude cpputest from small builds as they are missing exceptions and RTTI
-if (BUILD_TESTS AND NOT ENABLE_SMALL)
+# CppUTest for generic test library and coverage only
+if (BUILD_TESTS AND TEST_GENERIC)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/cpputest)
 endif()

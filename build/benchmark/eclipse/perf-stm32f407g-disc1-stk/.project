@@ -46,6 +46,11 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
+			<name>src/perf-stk</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
 			<name>deps/stk/include</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
@@ -89,6 +94,11 @@
 			<name>src/perf/perf.h</name>
 			<type>1</type>
 			<locationURI>PARENT-2-PROJECT_LOC/perf/perf.h</locationURI>
+		</link>
+		<link>
+			<name>src/perf-stk/main.cpp</name>
+			<type>1</type>
+			<locationURI>PARENT-2-PROJECT_LOC/perf-stk/main.cpp</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/arch</name>

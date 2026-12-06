@@ -7,11 +7,4 @@ doxydoc
 *.launch
 .vs
 *.vcxproj.user
-deps/ext/infineon
-deps/ext/lwip
-deps/ext/mbedtls
-deps/ext/segger/rtt
-deps/ext/segger/systemview
-deps/ext/tinyusb
-deps/ext/stm32
-deps/ext/pico-sdk
+deps/ext

@@ -23,6 +23,7 @@ option(VENDOR_RPI                     "Target Raspberry Pi RP2040/RP2350 devices
 option(BUILD_LIB                      "Build Library"                         OFF)
 option(BUILD_C_IFACE                  "Build C interface"                     OFF)
 option(BUILD_EXAMPLES                 "Build Examples"                        OFF)
+option(BUILD_BENCHMARK                "Build Benchmarks"                      OFF)
 option(BUILD_TESTS                    "Build Tests"                           OFF)
 option(BUILD_DOC                      "Build Documentation"                   OFF)
 option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
@@ -64,6 +65,7 @@ set(STK_CS_NESTINGS_MAX               ""   CACHE STRING "Maximum critical sectio
 set(STK_TIMER_THREADS_COUNT           ""   CACHE STRING "Number of threads handling timers in TimerHost, empty = default (see stk_defs.h for details)")
 set(STK_TIMER_COMMAND_QUEUE_SIZE      ""   CACHE STRING "Capacity of TimerHost command queue, empty = default (see stk_defs.h for details)")
 set(STK_MEMORY_BLOCKPOOL_BITMAP       ""   CACHE STRING "BlockMemoryPool per-block allocated bitmap (0 or 1), empty = default (0, see stk_memory_blockpool.h for details)")
+set(STK_EXTERNAL_TICK                 ""   CACHE STRING "Disable port's tick timer and drive ticks manually (see stk_defs.h for details)")
 
 # ==============================================================================
 # C Interface (see stk_c.h, stk_c_time.h, stk_c_memory.h), empty = default
@@ -111,6 +113,12 @@ endif()
 # Examples are linked with the library
 if (BUILD_EXAMPLES AND NOT BUILD_LIB AND (WIN32 OR VENDOR_STM32 OR VENDOR_RPI OR RISCV))
     message(STATUS "BUILD_EXAMPLES requires BUILD_LIB, enabling BUILD_LIB")
+    set(BUILD_LIB ON CACHE BOOL "Build Library" FORCE)
+endif()
+
+# Benchmarks are linked with the library
+if (BUILD_BENCHMARK AND NOT BUILD_LIB AND VENDOR_STM32)
+    message(STATUS "BUILD_BENCHMARK requires BUILD_LIB, enabling BUILD_LIB")
     set(BUILD_LIB ON CACHE BOOL "Build Library" FORCE)
 endif()
 
@@ -174,6 +182,9 @@ if (BUILD_LIB)
 endif()
 if (BUILD_EXAMPLES)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/example)
+endif()
+if (BUILD_BENCHMARK)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/benchmark)
 endif()
 if (BUILD_TESTS)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test)

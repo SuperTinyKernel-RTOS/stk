@@ -179,8 +179,35 @@ if (VENDOR_STM32)
     endif()
 endif()
 
+# Define a custom build target for running a Cortex-R82 (Armv8-R AArch64) binary in the Arm FVP with semihosting
+# note: QEMU does not model Cortex-R82. FVP_BaseR_AEMv8R is a free "Arm Architecture Models" download (Arm Developer),
+#       set FVP_BASER_EXECUTABLE or FVP_PATH. Model parameters differ between FVP versions, add to
+#       STK_FVP_EXTRA_ARGS what your version needs (e.g. -C parameters which enable semihosting and quit on exit).
+if (ARM_CORTEX_R AND TARGET_CORTEX_R82)
+    find_program(FVP_BASER_EXECUTABLE
+        NAMES FVP_BaseR_AEMv8R FVP_BaseR_AEMv8R.exe
+        HINTS
+            "$ENV{FVP_PATH}"
+            "/opt/arm/fvp"
+    )
+    set(STK_FVP_EXTRA_ARGS "" CACHE STRING "Additional command line arguments of FVP_BaseR_AEMv8R")
+
+    if (FVP_BASER_EXECUTABLE)
+        separate_arguments(_fvp_extra_args UNIX_COMMAND "${STK_FVP_EXTRA_ARGS}")
+        add_custom_target(fvp-${TARGET_BINARY}
+            COMMAND ${FVP_BASER_EXECUTABLE} -C cluster0.NUM_CORES=1 ${_fvp_extra_args}
+                    --application $<TARGET_FILE:${TARGET_BINARY}>
+            DEPENDS ${TARGET_BINARY}
+            USES_TERMINAL
+            COMMENT "Running ${TARGET_BINARY} in the Arm FVP (${STK_ARM_R_BOARD})..."
+        )
+    else()
+        message(STATUS "FVP: skipping target 'fvp-${TARGET_BINARY}': FVP_BaseR_AEMv8R not found (set FVP_BASER_EXECUTABLE or FVP_PATH)")
+    endif()
+endif()
+
 # Define a custom build target for running a Cortex-R binary in QEMU with semihosting
-if (ARM_CORTEX_R)
+if (ARM_CORTEX_R AND NOT TARGET_CORTEX_R82)
     if (STK_ARM_R_BOARD STREQUAL "mps3-an536")
         set(_qemu_r_args -M mps3-an536)                  # QEMU 9.0 or newer
     else()

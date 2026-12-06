@@ -1,0 +1,95 @@
+/*
+ * SuperTinyKernel(TM) RTOS: Lightweight High-Performance Deterministic C++ RTOS for Embedded Systems.
+ *
+ * Source: https://github.com/SuperTinyKernel-RTOS
+ *
+ * Copyright (c) 2022-2026 Neutron Code Limited <stk@neutroncode.com>. All Rights Reserved.
+ * License: MIT License, see LICENSE for a full text.
+ */
+
+#ifndef SYNC_BENCH_H_
+#define SYNC_BENCH_H_
+
+/*! \file  sync.h
+    \brief Common part of the "sync" benchmark: STK vs FreeRTOS synchronization primitives.
+
+    The metric is the same as in the "perf" benchmark: number of CRC32 executions completed by all tasks within
+    a time window (_STK_BENCH_WINDOW ticks). The more CRC32 executions, the less time the kernel spent in the
+    synchronization primitive and in the associated context switching, i.e. the higher the performance.
+
+    Every test runs in its own time window (one after another) by the same set of _STK_BENCH_TASK_MAX worker tasks,
+    coordinated by one controller task. Each test has its own set of kernel objects.
+
+    Fast path tests (every worker owns a private object, nothing ever blocks): this is the cost of the API itself,
+    each loop iteration is "CRC32 -> operation pair":
+
+    - SYNC_BASELINE:   CRC32 only, no synchronization. Reference for the results of all other tests.
+    - SYNC_MUTEX:      Lock + Unlock.
+    - SYNC_EVENT:      Set + Wait (auto-reset event, Wait does not block because the event is signaled).
+    - SYNC_EVENTFLAGS: Set(bit) + Wait(bit) (Wait clears the bit on exit and does not block).
+    - SYNC_SEMAPHORE:  Signal + Wait (Wait does not block because the token is available).
+
+    Contention test:
+
+    - SYNC_MUTEX_SHARED: all workers share one mutex: "CRC32 -> Lock -> short critical section -> Unlock". The
+                       critical section increments a shared counter, which is verified at the end (mutual exclusion
+                       check). Contention happens whenever a worker is preempted while it holds the lock.
+
+    Hand-off tests (token ring, blocking): worker N waits on its own object, runs CRC32 and signals the object of
+    worker N+1. Exactly one task is runnable at any moment, so every CRC32 execution costs one wake-up and one
+    context switch: this measures the latency of the wake-up path and not the cost of the API. When the window is
+    over, the token holder passes the token on without doing any work, so that all workers get woken up once more,
+    see that the window is closed and leave the test.
+
+    - SYNC_EVENT_HANDOFF:      auto-reset events.
+    - SYNC_EVENTFLAGS_HANDOFF: one event flags object, worker N waits for bit N.
+    - SYNC_SEMAPHORE_HANDOFF:  one semaphore per worker.
+
+    Mapping of the primitives:
+
+    | Test      | STK                         | FreeRTOS                                              |
+    |-----------|-----------------------------|-------------------------------------------------------|
+    | mutex     | sync::Mutex (recursive)     | recursive mutex (xSemaphoreCreateRecursiveMutex)      |
+    | event     | sync::Event (auto-reset)    | none, NOT tested                                      |
+    | eventflags| sync::EventFlags            | event group (xEventGroupCreate)                       |
+    | semaphore | sync::Semaphore             | counting semaphore (xSemaphoreCreateCounting)         |
+*/
+
+#include "perf.h"
+
+enum ESyncTest
+{
+    SYNC_BASELINE = 0,
+    SYNC_MUTEX,
+    SYNC_EVENT,
+    SYNC_EVENTFLAGS,
+    SYNC_SEMAPHORE,
+    SYNC_MUTEX_SHARED,
+    SYNC_EVENT_HANDOFF,
+    SYNC_EVENTFLAGS_HANDOFF,
+    SYNC_SEMAPHORE_HANDOFF,
+    SYNC_COUNT
+};
+
+struct SyncBench
+{
+    //! Mutex-protected counter (mutual exclusion check of SYNC_MUTEX_SHARED).
+    static volatile uint32_t g_Shared;
+
+    //! Name of the test.
+    static const char *Name(int test);
+
+    //! Prepare the test: reset CRC32 counters.
+    static void Begin(int test);
+
+    //! Finish the test: snapshot results.
+    static void End(int test);
+
+    //! Mark test as not supported by the kernel under test.
+    static void Skip(int test);
+
+    //! Print results of all tests.
+    static void ShowResults();
+};
+
+#endif /* SYNC_BENCH_H_ */

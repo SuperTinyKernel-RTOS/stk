@@ -1,0 +1,326 @@
+/*
+ * SuperTinyKernel(TM) RTOS: Lightweight High-Performance Deterministic C++ RTOS for Embedded Systems.
+ *
+ * Source: https://github.com/SuperTinyKernel-RTOS
+ *
+ * Copyright (c) 2022-2026 Neutron Code Limited <stk@neutroncode.com>. All Rights Reserved.
+ * License: MIT License, see LICENSE for a full text.
+ */
+
+#include <stk_config.h>
+#include <stk.h>
+#include <sync/stk_sync.h>
+#include "sync.h"
+
+using namespace stk;
+
+#define SLEEP_GRANULARITY (_STK_BENCH_WINDOW + 2)
+
+const uint8_t KernelMode =
+    KERNEL_DYNAMIC |
+    KERNEL_SYNC
+#if STK_TICKLESS_IDLE
+    | KERNEL_TICKLESS
+#endif
+;
+
+static Kernel<KernelMode, _STK_BENCH_TASK_MAX + 1, sched::SwitchStrategyRR_NSY, PlatformDefault> g_Kernel;
+static volatile uint32_t g_Ticks  = 0;
+static volatile uint32_t g_Done   = 0;  // number of workers which have finished the current test
+static volatile int32_t  g_Phase  = -1; // current test (ESyncTest), set by the controller
+static volatile bool     g_Enable = false;
+
+extern "C" void SysTick_Handler()
+{
+    if (g_Enable)
+        ++g_Ticks;
+
+    if (g_Kernel.GetState() == stk::IKernel::KSTATE_RUNNING)
+        g_Kernel.GetPlatform()->ProcessTick();
+}
+
+// Synchronization objects, each test has its own set
+static sync::Mutex      g_MutexFast[_STK_BENCH_TASK_MAX];  // private, SYNC_MUTEX
+static sync::Event      g_EventFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVENT (auto-reset)
+static sync::EventFlags g_FlagsFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVENTFLAGS
+static sync::Semaphore  g_SemFast[_STK_BENCH_TASK_MAX];    // private, SYNC_SEMAPHORE
+
+static sync::Mutex      g_MutexShared;                     // SYNC_MUTEX_SHARED
+static sync::Event      g_EventRing[_STK_BENCH_TASK_MAX];  // SYNC_EVENT_HANDOFF (auto-reset)
+static sync::EventFlags g_FlagsRing;                       // SYNC_EVENTFLAGS_HANDOFF, bit N is for the worker N
+static sync::Semaphore  g_SemRing[_STK_BENCH_TASK_MAX];    // SYNC_SEMAPHORE_HANDOFF
+
+static inline uint32_t Next(uint32_t index)
+{
+    return (index + 1) % _STK_BENCH_TASK_MAX;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fast path: private objects, no blocking
+// ---------------------------------------------------------------------------------------------------------------------
+
+static void RunBaseline(uint32_t index)
+{
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        g_Bench[index].Process();
+    }
+}
+
+static void RunMutex(uint32_t index)
+{
+    sync::Mutex &m = g_MutexFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        g_Bench[index].Process();
+
+        m.Lock();
+        m.Unlock();
+    }
+}
+
+static void RunEvent(uint32_t index)
+{
+    sync::Event &e = g_EventFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        g_Bench[index].Process();
+
+        (void)e.Set();
+        (void)e.Wait();
+    }
+}
+
+static void RunEventFlags(uint32_t index)
+{
+    sync::EventFlags &f = g_FlagsFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        g_Bench[index].Process();
+
+        (void)f.Set(1U);
+        (void)f.Wait(1U); // default options: wait for any bit, clear it on exit
+    }
+}
+
+static void RunSemaphore(uint32_t index)
+{
+    sync::Semaphore &s = g_SemFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        g_Bench[index].Process();
+
+        s.Signal();
+        (void)s.Wait();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Contention: shared mutex
+// ---------------------------------------------------------------------------------------------------------------------
+
+static void RunMutexShared(uint32_t index)
+{
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        g_Bench[index].Process();
+
+        g_MutexShared.Lock();
+        {
+            const uint32_t v = SyncBench::g_Shared;
+            SyncBench::g_Shared = v + 1;
+        }
+        g_MutexShared.Unlock();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Hand-off: token ring, every step blocks and wakes up the next task
+// ---------------------------------------------------------------------------------------------------------------------
+
+static void RunEventHandoff(uint32_t index)
+{
+    sync::Event &mine = g_EventRing[index];
+    sync::Event &next = g_EventRing[Next(index)];
+
+    if (index == 0)
+        g_Enable = true;
+
+    for (;;)
+    {
+        (void)mine.Wait();
+
+        const bool open = (g_Ticks < _STK_BENCH_WINDOW);
+        if (open)
+            g_Bench[index].Process();
+
+        (void)next.Set();
+
+        if (!open)
+            break;
+    }
+}
+
+static void RunEventFlagsHandoff(uint32_t index)
+{
+    const uint32_t mine = (1U << index);
+    const uint32_t next = (1U << Next(index));
+
+    if (index == 0)
+        g_Enable = true;
+
+    for (;;)
+    {
+        (void)g_FlagsRing.Wait(mine); // default options: wait for any bit, clear it on exit
+
+        const bool open = (g_Ticks < _STK_BENCH_WINDOW);
+        if (open)
+            g_Bench[index].Process();
+
+        (void)g_FlagsRing.Set(next);
+
+        if (!open)
+            break;
+    }
+}
+
+static void RunSemaphoreHandoff(uint32_t index)
+{
+    sync::Semaphore &mine = g_SemRing[index];
+    sync::Semaphore &next = g_SemRing[Next(index)];
+
+    if (index == 0)
+        g_Enable = true;
+
+    for (;;)
+    {
+        (void)mine.Wait();
+
+        const bool open = (g_Ticks < _STK_BENCH_WINDOW);
+        if (open)
+            g_Bench[index].Process();
+
+        next.Signal();
+
+        if (!open)
+            break;
+    }
+}
+
+// Give the token to the worker 0 (the ring is started by it)
+static void Prime(int32_t test)
+{
+    switch (test)
+    {
+    case SYNC_EVENT_HANDOFF:      (void)g_EventRing[0].Set(); break;
+    case SYNC_EVENTFLAGS_HANDOFF: (void)g_FlagsRing.Set(1U);  break;
+    case SYNC_SEMAPHORE_HANDOFF:  g_SemRing[0].Signal();      break;
+    default: break;
+    }
+}
+
+class WorkerTask final : public Task<_STK_BENCH_STACK_SIZE, ACCESS_PRIVILEGED>
+{
+public:
+    WorkerTask() : m_id(~0U) {}
+
+    void Initialize(uint32_t id) { m_id = id; }
+
+private:
+    void Run() override
+    {
+        for (int32_t test = 0; test < SYNC_COUNT; ++test)
+        {
+            // wait until the controller starts this test
+            while (g_Phase != test)
+            {
+                stk::Sleep(1);
+            }
+
+            switch (test)
+            {
+            case SYNC_BASELINE:           RunBaseline(m_id);         break;
+            case SYNC_MUTEX:              RunMutex(m_id);            break;
+            case SYNC_EVENT:              RunEvent(m_id);            break;
+            case SYNC_EVENTFLAGS:         RunEventFlags(m_id);       break;
+            case SYNC_SEMAPHORE:          RunSemaphore(m_id);        break;
+            case SYNC_MUTEX_SHARED:       RunMutexShared(m_id);      break;
+            case SYNC_EVENT_HANDOFF:      RunEventHandoff(m_id);     break;
+            case SYNC_EVENTFLAGS_HANDOFF: RunEventFlagsHandoff(m_id);break;
+            case SYNC_SEMAPHORE_HANDOFF:  RunSemaphoreHandoff(m_id); break;
+            default: break;
+            }
+
+            __atomic_fetch_add(&g_Done, 1U, __ATOMIC_SEQ_CST);
+        }
+    }
+
+    uint32_t m_id;
+};
+static WorkerTask g_Workers[_STK_BENCH_TASK_MAX];
+
+class ControllerTask final : public Task<_STK_BENCH_STACK_SIZE, ACCESS_PRIVILEGED>
+{
+private:
+    void Run() override
+    {
+        for (int32_t test = 0; test < SYNC_COUNT; ++test)
+        {
+            SyncBench::Begin(test);
+            Prime(test);
+
+            g_Enable = false;
+            g_Ticks  = 0;
+            g_Done   = 0;
+            g_Phase  = test; // start the test
+
+            stk::Sleep(SLEEP_GRANULARITY);
+
+            while (g_Done != _STK_BENCH_TASK_MAX)
+            {
+                stk::Sleep(1);
+            }
+
+            SyncBench::End(test);
+        }
+
+        SyncBench::ShowResults();
+    }
+};
+static ControllerTask g_Controller;
+
+int main(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+
+    g_Kernel.Initialize();
+
+    for (int32_t i = 0; i < _STK_BENCH_TASK_MAX; ++i)
+    {
+        g_Workers[i].Initialize(i);
+        g_Kernel.AddTask(&g_Workers[i]);
+    }
+
+    g_Kernel.AddTask(&g_Controller);
+
+    g_Kernel.Start();
+    for (;;);
+    return 0;
+}

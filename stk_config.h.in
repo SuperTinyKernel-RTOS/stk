@@ -197,6 +197,9 @@
 // Per-block "allocated" bitmap in BlockMemoryPool: O(1) double-free detection in release builds (0 or 1)
 #cmakedefine STK_MEMORY_BLOCKPOOL_BITMAP @STK_MEMORY_BLOCKPOOL_BITMAP@
 
+// Disable port's tick timer and drive ticks manually
+#cmakedefine STK_EXTERNAL_TICK @STK_EXTERNAL_TICK@
+
 
 // =============================================================================
 // C INTERFACE (stk_c.h, stk_c_time.h, stk_c_memory.h, see BUILD_C_IFACE)

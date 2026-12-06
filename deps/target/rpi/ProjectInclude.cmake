@@ -44,7 +44,9 @@ if (ARM)
     set(STK_HARDFAULT_HANDLER isr_hardfault  CACHE STRING "STK_HARDFAULT_HANDLER" FORCE)
 else(RISCV)
     # Device header
-    set(_STK_DEVICE_INC "risc-v/encoding.h" CACHE STRING "_STK_DEVICE_INC" FORCE)
+    #set(_STK_DEVICE_INC "risc-v/encoding.h" CACHE STRING "_STK_DEVICE_INC" FORCE)
+    set(_STK_DEVICE_INC "pico.h" CACHE STRING "_STK_DEVICE_INC" FORCE)
+    include_directories(${PICO_SDK_PATH}/src/common/pico_base_headers/include)
 
     # RP2350 ISR handlers, see crt0_riscv.S of pico-sdk
     set(STK_SYSTICK_HANDLER isr_riscv_machine_timer     CACHE STRING "STK_SYSTICK_HANDLER" FORCE)
