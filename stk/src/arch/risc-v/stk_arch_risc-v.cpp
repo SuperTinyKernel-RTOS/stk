@@ -3506,7 +3506,6 @@ public:
     stk::Timeout Suspend() override;
     void Resume(stk::Timeout elapsed_ticks) override;
     stk::Weight GetWeight(stk::TId tid) const override;
-    stk::EWaitOrder GetDefaultWaitOrder() const override;
     stk::IWaitObject *SelectWaiter(stk::IWaitObject::ListHeadType &wlist, stk::EWaitOrder order) override;
     void InheritWeight(stk::TId tid, stk::TId donor_tid) override;
     void InheritWeight(stk::TId tid, const stk::ISyncObject *sobj) override;
@@ -3652,13 +3651,6 @@ stk::Weight KernelServiceSvcProxy::GetWeight(stk::TId tid) const
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_service->GetWeight(tid);
-}
-
-STK_MPU_SHARED_CODE_SECTION
-stk::EWaitOrder KernelServiceSvcProxy::GetDefaultWaitOrder() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetDefaultWaitOrder();
 }
 
 STK_MPU_SHARED_CODE_SECTION

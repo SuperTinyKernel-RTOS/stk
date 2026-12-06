@@ -88,10 +88,6 @@ namespace stk
             STK_UNUSED(locked);
             return LOCK_FAIL;
         }
-        EWaitOrder GetDefaultWaitOrder() const override
-        {
-            return WAIT_ORDER_FIFO;
-        }
         IWaitObject *SelectWaiter(IWaitObject::ListHeadType &wlist, EWaitOrder order) override
         {
             return nullptr;
@@ -1720,25 +1716,23 @@ TEST(TimerHost, TaskMode_StopSync_WaitsForRunningCallback)
         {
             // the caller waits for the completion of its command: the tick task executes it (the shutdown
             // behind it ends the tick task, there is nothing else to do for it)
-            phase = 1;
             CHECK_RES(TH::RES_OK, f.host.Shutdown());
             f.tick->Run();
-        }
-        else if (phase == 1)
-        {
+
             // the command is completed, the caller is sleeping between the polls of the running slot
             saw_running = (TimerRunning(f.host)[0] == &t);
 
             // the callback returns
             TimerRunning(f.host)[0] = nullptr;
-            phase = 2;
         }
+
+        ++phase;
     };
 
     // the timer is not active: stopped already (RES_INACTIVE), the result is reported after the callback is done
     CHECK_RES(TH::RES_INACTIVE, f.host.StopSync(t));
 
-    CHECK_EQUAL(2, phase);
+    CHECK_EQUAL(1, phase);
     CHECK_TRUE(saw_running);
     CHECK_TRUE(TimerRunning(f.host)[0] == nullptr);
 }

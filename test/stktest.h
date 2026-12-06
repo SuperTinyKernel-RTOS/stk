@@ -415,11 +415,6 @@ public:
         return LOCK_FAIL;
     }
 
-    EWaitOrder GetDefaultWaitOrder() const override
-    {
-        return WAIT_ORDER_FIFO;
-    }
-
     IWaitObject *SelectWaiter(IWaitObject::ListHeadType &wlist, EWaitOrder order) override
     {
         return nullptr;

@@ -623,20 +623,20 @@ enum EWaitOrder : uint8_t
                                 //!< periods. Static: the Rate-Monotonic rank. KERNEL_HRT mode only (asserts otherwise).
     WAIT_ORDER_DEADLINE_FIXED,  //!< Shortest configured IKernelTask::GetHrtDeadline() is served first, arrival order among
                                 //!< equal deadlines. Static: the Deadline-Monotonic rank. KERNEL_HRT mode only (asserts otherwise).
-    WAIT_ORDER_AUTO             //!< Resolved when a waiter is selected to IKernelService::GetDefaultWaitOrder(): the order
+    WAIT_ORDER_AUTO             //!< Resolved by the kernel when a waiter is selected: the order
                                 //!< natural for the kernel mode and the scheduling strategy in use. Lazy on purpose: a sync
                                 //!< object may be constructed (statically) before the kernel exists.
 };
 
 /*! \def   STK_SYNC_WAIT_ORDER_DEFAULT
     \brief Default EWaitOrder of the synchronization objects (see SyncObjectBase): WAIT_ORDER_AUTO, i.e. the order
-           which the kernel recommends for its mode and scheduling strategy (see IKernelService::GetDefaultWaitOrder).
+           which the kernel recommends for its mode and scheduling strategy.
            Can be overridden per object via the constructor or SyncObjectBase::SetWaitOrder(), or globally by
            defining this macro (e.g. as stk::WAIT_ORDER_FIFO to keep arrival order everywhere).
     \note  Priority ordering is meaningful only for scheduling strategies with WEIGHT_API, for others all
            tasks have DEFAULT_WEIGHT and WAIT_ORDER_PRIORITY degenerates to WAIT_ORDER_FIFO.
            WAIT_ORDER_DEADLINE requires KERNEL_HRT (weighted strategies are not supported there).
-           WAIT_ORDER_AUTO picks the suitable one, see IKernelService::GetDefaultWaitOrder.
+           WAIT_ORDER_AUTO picks the suitable one (see WAIT_ORDER_HINT of the strategy EConfig).
 */
 #ifndef STK_SYNC_WAIT_ORDER_DEFAULT
     #define STK_SYNC_WAIT_ORDER_DEFAULT stk::WAIT_ORDER_AUTO
@@ -877,8 +877,8 @@ public:
 
     /*! \brief     Select the waiter which is served next.
         \param[in] wlist: Wait list (kept in arrival order).
-        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved via IKernelService::GetDefaultWaitOrder()
-                   (only when there is more than one waiter to choose from).
+        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved by the kernel to the order
+                   recommended for its mode and strategy (only when there is more than one waiter to choose from).
         \return    WAIT_ORDER_FIFO: the first waiter in the list. WAIT_ORDER_PRIORITY: the waiter with
                    the highest current IKernelTask::GetWeight(), the earliest arrival among equal weights.
                    WAIT_ORDER_DEADLINE: the waiter with the least IKernelTask::GetHrtRelativeDeadline(), the
@@ -1584,7 +1584,7 @@ protected:
         PRIORITY_INHERITANCE_API = 0, // (1) if strategy expects OnTaskWeightChange() events to support priority inheritance requests
         NOSLEEP_YIELD_API        = 0, // (1) if strategy implements OnTaskYield() and handles Yield() without putting the task to sleep, (0) otherwise (see \a ITaskSwitchStrategy::OnTaskYield)
         TIMESLICE_API            = 0, // (1) if GetNext() is sticky (does not rotate same-priority peers by itself) and OnTaskTimeSlice() rotates them, (0) otherwise (see \a ITaskSwitchStrategy::OnTaskTimeSlice)
-        WAIT_ORDER_HINT          = WAIT_ORDER_FIFO // (optional) wait order of the synchronization objects which use WAIT_ORDER_AUTO: what "most urgent" means for this strategy (see \a EWaitOrder, \a IKernelService::GetDefaultWaitOrder)
+        WAIT_ORDER_HINT          = WAIT_ORDER_FIFO // (optional) wait order of the synchronization objects which use WAIT_ORDER_AUTO: what "most urgent" means for this strategy (see \a EWaitOrder)
     };
     \endcode
 
@@ -2176,27 +2176,9 @@ public:
     */
     virtual Weight GetWeight(TId tid) const = 0;
 
-    /*! \brief     Get the wait order which suits the kernel mode and the scheduling strategy in use.
-        \return    Never WAIT_ORDER_AUTO. The order declared by the strategy itself is used (the optional
-                   \c WAIT_ORDER_HINT constant of its EConfig enum, see ITaskSwitchStrategy), because only the
-                   strategy knows what "urgent" means for it: e.g. WAIT_ORDER_PRIORITY for fixed priority,
-                   WAIT_ORDER_DEADLINE for EDF, WAIT_ORDER_PERIOD / WAIT_ORDER_DEADLINE_FIXED for rate- /
-                   deadline-monotonic, WAIT_ORDER_FIFO for round-robin strategies.
-                   A strategy without the hint (e.g. user-defined) is classified by the kernel mode and the
-                   strategy capabilities:
-                   - WAIT_ORDER_DEADLINE in KERNEL_HRT mode (urgency is the remaining deadline),
-                   - WAIT_ORDER_PRIORITY for strategies with WEIGHT_API and PRIORITY_INHERITANCE_API
-                     (weights are priorities there),
-                   - WAIT_ORDER_FIFO otherwise (e.g. weights are CPU shares in weighted round-robin).
-        \note      Resolved at compile time from the kernel's TMode and TStrategy::EConfig.
-        \note      ISR-safe.
-        \see       EWaitOrder, STK_SYNC_WAIT_ORDER_DEFAULT
-    */
-    virtual EWaitOrder GetDefaultWaitOrder() const = 0;
-
     /*! \brief     Select the waiter which is served next (see ISyncObject::FindNextWaiter).
         \param[in] wlist: Wait list (kept in arrival order).
-        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved to GetDefaultWaitOrder().
+        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved by the kernel to the order recommended for its mode and strategy.
         \return    Waiter to serve, \c NULL if nobody is waiting.
         \note      Implemented by the kernel, which compiles in only the orders that can differ from
                    WAIT_ORDER_FIFO for its scheduling strategy and mode (e.g. none for round-robin).

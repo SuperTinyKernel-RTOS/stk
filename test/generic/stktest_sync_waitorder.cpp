@@ -51,6 +51,8 @@ public:
 
     IKernelService *Service() { return IKernelService::GetInstance(); }
 
+    TKernel *Kernel() { return &m_kernel; }
+
 private:
     TKernel m_kernel;
 };
@@ -459,7 +461,7 @@ static void CheckAutoIsResolvedToStrategyHint(EWaitOrder hint, size_t winner)
 {
     SelKernelScope<TKernel> kernel;
 
-    CHECK_EQUAL(hint, kernel.Service()->GetDefaultWaitOrder());
+    CHECK_EQUAL(hint, kernel.Kernel()->GetDefaultWaitOrder());
 
     SelWaiters w;
     AddDistinctWinners(w);

@@ -264,7 +264,7 @@ If a strategy declines a yield (for example the task is not in its runnable set)
 
 ## Wait Order Hint
 
-`stk::sync` objects choose which blocked task to serve next by an `EWaitOrder` policy. With the default `WAIT_ORDER_AUTO` the choice is delegated to the strategy through the optional `WAIT_ORDER_HINT` constant of its `EConfig` (see `IKernelService::GetDefaultWaitOrder()` and [`include/sync/README.md`](../sync/README.md#wait-order)). Only the strategy knows what "urgent" means for it, e.g. a weight is a priority in Fixed-Priority but a CPU share in SWRR, where serving the largest weight first would starve the small shares.
+`stk::sync` objects choose which blocked task to serve next by an `EWaitOrder` policy. With the default `WAIT_ORDER_AUTO` the choice is delegated to the strategy through the optional `WAIT_ORDER_HINT` constant of its `EConfig` (see [`include/sync/README.md`](../sync/README.md#wait-order)). Only the strategy knows what "urgent" means for it, e.g. a weight is a priority in Fixed-Priority but a CPU share in SWRR, where serving the largest weight first would starve the small shares.
 
 | Strategy                                                           | `WAIT_ORDER_HINT`            | Waiter served first                              |
 |--------------------------------------------------------------------|------------------------------|--------------------------------------------------|

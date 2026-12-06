@@ -148,7 +148,7 @@ When a primitive wakes a single blocked task (mutex hand-over, `Signal()`, auto-
 | `WAIT_ORDER_DEADLINE`        | Least remaining HRT deadline (EDF)                                          | `KERNEL_HRT` only                                       |
 | `WAIT_ORDER_PERIOD`          | Shortest period (Rate-Monotonic)                                            | `KERNEL_HRT` only                                       |
 | `WAIT_ORDER_DEADLINE_FIXED`  | Shortest configured deadline (Deadline-Monotonic)                           | `KERNEL_HRT` only                                       |
-| `WAIT_ORDER_AUTO` (default)  | Resolved to `IKernelService::GetDefaultWaitOrder()` at wake time            | Lazy, safe for statically constructed objects           |
+| `WAIT_ORDER_AUTO` (default)  | Resolved by the kernel at wake time, see Strategy defaults below            | Lazy, safe for statically constructed objects           |
 
 Ties are broken by arrival order. Selection costs O(n) in the number of waiters, except FIFO (O(1)).
 

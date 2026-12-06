@@ -780,19 +780,6 @@ static __stk_forceinline ELockResult RestoreSchedulerLock(bool locked)
 */
 typedef IKernelService::ScopedSchedulerLock ScopedSchedulerLock;
 
-/*! \brief     Get the wait order which suits the kernel mode and the scheduling strategy in use.
-    \return    WAIT_ORDER_DEADLINE (KERNEL_HRT), WAIT_ORDER_PRIORITY (strategies with WEIGHT_API and
-               PRIORITY_INHERITANCE_API) or WAIT_ORDER_FIFO. Never WAIT_ORDER_AUTO.
-    \warning   Requires a running kernel (see IKernelService::GetInstance()). Do not call it from a constructor of
-               a statically allocated object: pass WAIT_ORDER_AUTO instead (the default), which defers the decision
-               until a waiter is selected.
-    \see       IKernelService::GetDefaultWaitOrder, EWaitOrder
-*/
-static __stk_forceinline EWaitOrder GetDefaultWaitOrder()
-{
-    return IKernelService::GetInstance()->GetDefaultWaitOrder();
-}
-
 /*! \brief     Get the effective scheduling weight of a task at run-time.
     \param[in] tid: Id of the task.
     \return    Inherited weight while the task is boosted by priority inheritance, otherwise its base weight.

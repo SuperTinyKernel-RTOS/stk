@@ -77,9 +77,10 @@ static void RunMutex(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        m.Lock();
+
         g_Bench[index].Process();
 
-        m.Lock();
         m.Unlock();
     }
 }
@@ -92,9 +93,10 @@ static void RunEvent(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)e.Set();
+
         g_Bench[index].Process();
 
-        (void)e.Set();
         (void)e.Wait();
     }
 }
@@ -107,9 +109,10 @@ static void RunEventFlags(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)f.Set(1U);
+
         g_Bench[index].Process();
 
-        (void)f.Set(1U);
         (void)f.Wait(1U); // default options: wait for any bit, clear it on exit
     }
 }
@@ -122,9 +125,10 @@ static void RunSemaphore(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        s.Signal();
+
         g_Bench[index].Process();
 
-        s.Signal();
         (void)s.Wait();
     }
 }

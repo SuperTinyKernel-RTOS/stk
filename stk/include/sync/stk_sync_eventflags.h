@@ -557,26 +557,28 @@ inline EWaitResult EventFlagsT<T>::WaitCore(T flags, uint32_t options,
         // spurious/partial match under OPT_WAIT_ALL); loop back and re-check IsSatisfied()
     }
 
+    if (result == WAIT_RESULT_SIGNAL)
+    {
+        actual_flags = m_flags;
+
+        // atomically clear the matched flags unless the caller opted out
+        if ((options & OPT_NO_CLEAR) == 0U)
+        {
+            const T matched = (((options & OPT_WAIT_ALL) == OPT_WAIT_ALL) ?
+                flags : static_cast<T>(m_flags & flags));
+
+            m_flags = static_cast<T>(m_flags & static_cast<T>(~matched));
+        }
+    }
     // full group snapshot, taken before any auto-clear; not available if the object was destroyed
     // while waiting ('this' is gone and must not be read)
-    if (result == WAIT_RESULT_DELETED)
+    else if (result == WAIT_RESULT_DELETED)
     {
         actual_flags = 0U;
     }
     else
     {
         actual_flags = m_flags;
-    }
-
-    if (result == WAIT_RESULT_SIGNAL)
-    {
-        // atomically clear the matched flags unless the caller opted out
-        if ((options & OPT_NO_CLEAR) == 0U)
-        {
-            const T matched = (((options & OPT_WAIT_ALL) == OPT_WAIT_ALL) ?
-                flags : static_cast<T>(m_flags & flags));
-            m_flags = static_cast<T>(m_flags & static_cast<T>(~matched));
-        }
     }
 
     return result;

@@ -111,9 +111,10 @@ static void RunMutex(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        xSemaphoreTakeRecursive(m, portMAX_DELAY);
+
         g_Bench[index].Process();
 
-        xSemaphoreTakeRecursive(m, portMAX_DELAY);
         xSemaphoreGiveRecursive(m);
     }
 }
@@ -126,9 +127,10 @@ static void RunEventFlags(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)xEventGroupSetBits(f, 1U);
+
         g_Bench[index].Process();
 
-        (void)xEventGroupSetBits(f, 1U);
         (void)xEventGroupWaitBits(f, 1U, pdTRUE, pdFALSE, portMAX_DELAY); // wait for any bit, clear it on exit
     }
 }
@@ -141,9 +143,10 @@ static void RunSemaphore(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)xSemaphoreGive(s);
+
         g_Bench[index].Process();
 
-        (void)xSemaphoreGive(s);
         (void)xSemaphoreTake(s, portMAX_DELAY);
     }
 }
