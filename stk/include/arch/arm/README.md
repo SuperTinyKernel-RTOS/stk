@@ -130,9 +130,9 @@ Every mechanism of the Cortex-M driver has a counterpart in the Cortex-R and Cor
 | ISR enter / exit | SysTick, PendSV, SVCall handlers (`SEGGER_SYSVIEW_RecordEnterISR()`, `RecordExitISR()`) | n/a | `StkCortexA_IrqHandlerMain()` and `StkCortexA_SvcHandlerMain()`: one enter / exit pair per IRQ and per SVC |
 | Task switch events | PendSV exit (`StkSystemView_OnContextSwitch()`): `OnTaskStopReady(TRACE_EVENT_SWITCH)`, `OnTaskStartExec()` | n/a | On the exit of the handler which performs the switch (`StkSystemView_OnHandlerExit()`): the same two events |
 | Interrupt ids | The exception number read from `ICSR` | n/a | Chosen by the driver: 11 = SVC, 14 = context switch interrupt, 15 = tick interrupt, other interrupt n as n + 16 (named in the system description) |
-| Timestamp | DWT `CYCCNT` (SysView built-in), the core clock | n/a | `SEGGER_SYSVIEW_X_GetTimestamp()` provided by the driver: PMU cycle counter, the board timer if the CPU has no PMU |
+| Timestamp | DWT `CYCCNT` (SysView built-in, started by the driver), the core clock; Cortex-M0/M0+/M1/M23 (no DWT): `SEGGER_SYSVIEW_X_GetTimestamp()` from SysTick (weak, `STK_SYSVIEW_TIMESTAMP_SYSTICK`) | n/a | `SEGGER_SYSVIEW_X_GetTimestamp()` provided by the driver: PMU cycle counter, the board timer if the CPU has no PMU |
 | Idle | `SEGGER_SYSVIEW_OnIdle()` in the sleep trap | n/a | Same |
-| Test | none in the port | n/a | `test/sysview` (decodes the RTT up buffer) |
+| Test | `test/sysview` (`TEST_SYSVIEW=ON`, decodes the RTT up buffer): STM32F4 on QEMU `netduinoplus2` with `STK_TEST_QEMU_NO_RCC=ON` | n/a | `test/sysview`, QEMU `virt` |
 
 ### Synchronization and Multi-Core
 

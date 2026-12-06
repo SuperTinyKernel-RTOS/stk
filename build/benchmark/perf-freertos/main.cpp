@@ -107,10 +107,13 @@ int main(int argc, char **argv)
     for (int32_t i = 0; i < _STK_BENCH_TASK_MAX; ++i)
     {
         g_Bench[i].Initialize();
-        g_TaskHandle[i] = xTaskCreateStatic(&BenchTask, "", _STK_BENCH_STACK_SIZE, (void *)i, 0, g_TaskStack[i], &g_Task[i]);
+
+        g_TaskHandle[i] = xTaskCreateStatic(&BenchTask, "", _STK_BENCH_STACK_SIZE, (void *)i, 2,
+            g_TaskStack[i], &g_Task[i]);
     }
 
-    g_TaskHandle[_STK_BENCH_TASK_MAX] = xTaskCreateStatic(&BenchEnd, "", _STK_BENCH_STACK_SIZE, (void *)-1, 0, g_TaskStack[_STK_BENCH_TASK_MAX], &g_Task[_STK_BENCH_TASK_MAX]);
+    g_TaskHandle[_STK_BENCH_TASK_MAX] = xTaskCreateStatic(&BenchEnd, "", _STK_BENCH_STACK_SIZE, (void *)-1, 2,
+        g_TaskStack[_STK_BENCH_TASK_MAX], &g_Task[_STK_BENCH_TASK_MAX]);
 
     vTaskStartScheduler();
     return 0;

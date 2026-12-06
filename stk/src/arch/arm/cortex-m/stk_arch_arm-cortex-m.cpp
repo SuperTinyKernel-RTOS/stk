@@ -92,6 +92,21 @@ using namespace stk;
     #error "DWT peripheral definition is missing!"
 #endif
 
+/*! \def   STK_SYSVIEW_TIMESTAMP_SYSTICK
+    \brief  1: the driver provides SEGGER_SYSVIEW_X_GetTimestamp() based on SysTick (a weak definition, the application
+            can replace it). Default 1 on cores without the DWT cycle counter (Cortex-M0, M0+, M1, M23): SystemView reads
+            CYCCNT directly only on the other cores and needs this function on these.
+    \note   Set it to 0 to provide the function in the application.
+*/
+#if STK_SEGGER_SYSVIEW
+    #ifndef STK_SYSVIEW_TIMESTAMP_SYSTICK
+        #define STK_SYSVIEW_TIMESTAMP_SYSTICK (!((__CORTEX_M >= 3U) && (__CORTEX_M != 23U)))
+    #endif
+#else
+    #undef  STK_SYSVIEW_TIMESTAMP_SYSTICK
+    #define STK_SYSVIEW_TIMESTAMP_SYSTICK (0)
+#endif
+
 //! If (1) then code assumes FPU presence on CPU.
 #define STK_CORTEX_M_FPU ((__FPU_PRESENT == 1U) && (__FPU_USED == 1U))
 
@@ -680,6 +695,14 @@ uint32_t s_StkSystemCoreClock[STK_ARCH_CPU_COUNT] = {};
 STK_MPU_KERNEL_DATA_SECTION
 uint32_t s_StkSpinlockTimeoutIters = 0xFFFFFFFU;
 
+#if STK_SYSVIEW_TIMESTAMP_SYSTICK
+/*! \brief SysTick cycles of the elapsed ticks (the timestamp base of SystemView), advanced by the SysTick handler.
+    \see   SEGGER_SYSVIEW_X_GetTimestamp
+*/
+STK_MPU_KERNEL_BSS_SECTION
+volatile uint32_t s_StkSysViewCycles = 0U;
+#endif
+
 #if (STK_ARCH_CPU_COUNT > 1U)
 //! Global lock to synchronize critical sections of multiple cores.
 STK_MPU_KERNEL_BSS_SECTION
@@ -1227,6 +1250,14 @@ __stk_forceinline void HW_ClearPendingSwitch()
 __stk_forceinline void HW_SysTickStart(uint32_t period_ticks)
 {
     const Ticks period_ticks_64 = static_cast<Ticks>(period_ticks);
+
+#if STK_SYSVIEW_TIMESTAMP_SYSTICK
+    // SysTick may already run (STM32 HAL): keep the timeline of SystemView continuous, the restart cuts the period
+    if ((SysTick->CTRL & SysTick_CTRL_ENABLE_Msk) != 0U)
+    {
+        s_StkSysViewCycles = s_StkSysViewCycles + (SysTick->LOAD - SysTick->VAL);
+    }
+#endif
 
     const uint32_t result = SysTick_Config(static_cast<uint32_t>(ConvertTimeUsToClockCycles(HW_CoreClockFrequency(), period_ticks_64)));
     STK_ASSERT(result == 0U);
@@ -1917,7 +1948,8 @@ struct Context final : public PlatformContext
 
         HW_InitSpinlockTimeout();
 
-    #if (__CORTEX_M > 1) && STK_TICKLESS_USE_ARM_DWT
+        // SystemView reads CYCCNT directly for its timestamps
+    #if (__CORTEX_M > 1) && (STK_TICKLESS_USE_ARM_DWT || (STK_SEGGER_SYSVIEW && !STK_SYSVIEW_TIMESTAMP_SYSTICK))
         HW_DWTEnableCounter();
     #endif
 
@@ -2365,6 +2397,11 @@ Timeout Context::ReloadTickPeriod(Timeout ticks_requested)
 #ifdef STK_SYSTICK_HANDLER
 extern "C" void STK_SYSTICK_HANDLER()
 {
+    // the elapsed period must be accounted before the first timestamp of the handler is taken
+#if STK_SYSVIEW_TIMESTAMP_SYSTICK
+    s_StkSysViewCycles = s_StkSysViewCycles + (SysTick->LOAD + 1U);
+#endif
+
     // start tracing
 #if STK_SEGGER_SYSVIEW
     SEGGER_SYSVIEW_RecordEnterISR();
@@ -2397,7 +2434,6 @@ extern "C" void STK_SYSTICK_HANDLER()
     // stop tracing & send packets to host
 #if STK_SEGGER_SYSVIEW
     SEGGER_SYSVIEW_RecordExitISR();
-    SEGGER_SYSVIEW_IsStarted();
 #endif
 }
 #endif // STK_SYSTICK_HANDLER
@@ -4655,6 +4691,43 @@ Cycles stk::hw::HiResClock::GetCycles()
     return cycles + delta_cycles;
 #endif
 }
+
+#if STK_SYSVIEW_TIMESTAMP_SYSTICK
+#if defined(__ICCARM__)
+    #define STK_SYSVIEW_WEAK __weak
+#else
+    #define STK_SYSVIEW_WEAK __attribute__((weak))
+#endif
+
+/*! \brief   Timestamp of SystemView events on cores without DWT CYCCNT: SysTick cycles (the rate of the core clock).
+    \details Elapsed ticks (advanced by the SysTick handler, before its first event is recorded) plus the cycles of
+             the current period. A tick which has wrapped but whose handler has not run yet is added from PENDSTSET.
+    \note    Weak, the application may define its own. The period is not corrected for tickless idle (STK_TICKLESS_IDLE),
+             where the timestamps are approximate while the core sleeps.
+*/
+extern "C" STK_SYSVIEW_WEAK __stk_attr_used uint32_t SEGGER_SYSVIEW_X_GetTimestamp(void)
+{
+    uint32_t cycles  = s_StkSysViewCycles;
+    bool     wrapped = ((SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) != 0U); // before VAL: the flag must not be newer than it
+    uint32_t val     = SysTick->VAL;
+
+    if (!wrapped && ((SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) != 0U))
+    {
+        // counter wrapped between the reads: sample again after the wrap
+        wrapped = true;
+        val     = SysTick->VAL;
+    }
+
+    const uint32_t load = SysTick->LOAD;
+
+    if (wrapped)
+    {
+        cycles += (load + 1U);
+    }
+
+    return cycles + (load - val);
+}
+#endif // STK_SYSVIEW_TIMESTAMP_SYSTICK
 
 STK_MPU_KERNEL_CODE_SECTION
 uint32_t stk::hw::HiResClock::GetFrequency() const

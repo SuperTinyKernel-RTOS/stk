@@ -23,6 +23,7 @@ option(VENDOR_RPI                     "Target Raspberry Pi RP2040/RP2350 devices
 option(BUILD_LIB                      "Build Library"                         OFF)
 option(BUILD_C_IFACE                  "Build C interface"                     OFF)
 option(BUILD_EXAMPLES                 "Build Examples"                        OFF)
+option(BUILD_BENCHMARK                "Build Benchmarks"                      OFF)
 option(BUILD_TESTS                    "Build Tests"                           OFF)
 option(BUILD_DOC                      "Build Documentation"                   OFF)
 option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
@@ -115,6 +116,12 @@ if (BUILD_EXAMPLES AND NOT BUILD_LIB AND (WIN32 OR VENDOR_STM32 OR VENDOR_RPI OR
     set(BUILD_LIB ON CACHE BOOL "Build Library" FORCE)
 endif()
 
+# Benchmarks are linked with the library
+if (BUILD_BENCHMARK AND NOT BUILD_LIB AND VENDOR_STM32)
+    message(STATUS "BUILD_BENCHMARK requires BUILD_LIB, enabling BUILD_LIB")
+    set(BUILD_LIB ON CACHE BOOL "Build Library" FORCE)
+endif()
+
 # Include CTest for running tests
 if (BUILD_TESTS)
     include(CTest)
@@ -175,6 +182,9 @@ if (BUILD_LIB)
 endif()
 if (BUILD_EXAMPLES)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/example)
+endif()
+if (BUILD_BENCHMARK)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/benchmark)
 endif()
 if (BUILD_TESTS)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test)

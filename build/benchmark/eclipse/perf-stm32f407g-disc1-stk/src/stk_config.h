@@ -12,7 +12,7 @@
 
 #include "cmsis_device.h"
 
-#define _STK_SYSTICK_HANDLER_DISABLE
+#define STK_EXTERNAL_TICK 1
 #define _STK_ARCH_ARM_CORTEX_M
 #define STK_TICKLESS_IDLE 0
 

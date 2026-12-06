@@ -10,6 +10,8 @@
 #ifndef SEGGER_SYSVIEW_STK_CONF_H
 #define SEGGER_SYSVIEW_STK_CONF_H
 
-#define SEGGER_SYSVIEW_RTT_BUFFER_SIZE (4096U * 2U)
+#ifndef SEGGER_SYSVIEW_RTT_BUFFER_SIZE
+    #define SEGGER_SYSVIEW_RTT_BUFFER_SIZE (4096U * 2U) // bytes, override with a compiler define on devices with a small RAM
+#endif
 
 #endif  // SEGGER_SYSVIEW_STK_CONF_H
