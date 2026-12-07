@@ -34,14 +34,16 @@ namespace test {
 namespace mutexprio {
 
 static const Weight W_LOW  = 1;  // task 0: owner of the mutex
-static const Weight W_HIGH = 10; // task 1: first waiter
-static const Weight W_MID  = 8;  // task 2: second waiter
+static const Weight W_HIGH = 10; // task 1: first waiter (second in SC_LOW_FIRST)
+static const Weight W_MID  = 8;  // task 2: second waiter (first in SC_LOW_FIRST)
 
 enum EScenario
 {
     SC_BOOST          = 0, // a waiter boosts the owner, the boost is dropped by Unlock() (both policies)
     SC_RELEASE_RETAKE = 1, // release: the unlocker takes the lock again ahead of the woken waiter, the waiter re-waits and boosts it
-    SC_RELEASE_FAST   = 2  // release: the unlocker takes the lock again while another waiter is still waiting, boost from it at once
+    SC_RELEASE_FAST   = 2, // release: the unlocker takes the lock again while another waiter is still waiting, boost from it at once
+    SC_LOW_FIRST      = 3  // the lower priority waiter queues first: the boost must follow the highest waiter, not the list
+                           // head, and the higher priority waiter must be served first although it arrived later
 };
 
 static Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, 3, sched::SwitchStrategyFP32, PlatformDefault> g_Kernel;
@@ -70,6 +72,15 @@ static volatile int32_t g_Retaken    = -1; // unlocker took the lock again befor
 static volatile int32_t g_RetakeW    = -1; // owner weight right after it took the lock again
 static volatile int32_t g_Waiter1Own = 0;  // task 1 owned the mutex at depth 1 after Lock()
 static volatile int32_t g_Waiter2Own = 0;  // task 2 owned the mutex at depth 1 after Lock()
+
+// SC_LOW_FIRST observations, -1 = not set
+static volatile TId::ValueType g_OwnerTid = 0; // id of task 0, so that a waiter can sample its weight
+static volatile int32_t g_BoostEarly = -1; // owner weight with only the lower priority waiter (task 2) blocked
+static volatile int32_t g_AcqSeq     = 0;  // acquisition counter
+static volatile int32_t g_Acq1       = -1; // order in which task 1 acquired the mutex (1 = first)
+static volatile int32_t g_Acq2       = -1; // order in which task 2 acquired the mutex
+static volatile int32_t g_Waiter1W   = -1; // task 1 weight while it owns the mutex (task 2 still waiting)
+static volatile int32_t g_Waiter2W   = -1; // task 2 weight while it owns the mutex (nobody waiting)
 
 static inline Weight WeightOfCurrent()
 {
@@ -109,15 +120,18 @@ private:
     // task 0: lowest priority, holds the mutex while the others block on it
     void RunOwner()
     {
+        g_OwnerTid = IKernelService::GetInstance()->GetTid().Value;
+
         g_Mutex->Lock();
 
-        stk::Sleep(50); // task 1 (at 10 ms) and task 2 (at 20 ms) block
+        stk::Sleep(50); // the waiters block at 10 ms and 20 ms (order depends on the scenario)
 
-        if (m_scenario == SC_BOOST)
+        if ((m_scenario == SC_BOOST) || (m_scenario == SC_LOW_FIRST))
         {
+            // SC_LOW_FIRST: task 2 (W_MID) queued first, task 1 (W_HIGH) later: the boost must be W_HIGH
             g_Boosted = WeightOfCurrent();
 
-            g_Mutex->Unlock();
+            g_Mutex->Unlock(); // must serve task 1 although task 2 is at the head of the wait list
             g_Restored = WeightOfCurrent();
             return;
         }
@@ -147,14 +161,34 @@ private:
     // tasks 1, 2: higher priority, block on the mutex
     void RunWaiter()
     {
-        stk::Sleep(m_id == 1 ? 10 : 20);
+        // normally task 1 (W_HIGH) queues first; SC_LOW_FIRST reverses the arrival order
+        const bool high_first = (m_scenario != SC_LOW_FIRST);
+        const bool queue_first = ((m_id == 1) == high_first);
+
+        stk::Sleep(queue_first ? 10 : 20);
+
+        if ((m_scenario == SC_LOW_FIRST) && (m_id == 1))
+        {
+            // only task 2 (W_MID) is blocked so far: the owner must already carry its boost
+            g_BoostEarly = IKernelService::GetInstance()->GetWeight(TId(g_OwnerTid));
+        }
 
         g_Mutex->Lock();
 
+        const int32_t seq = ++g_AcqSeq;
+
         if (m_id == 1)
+        {
             g_Waiter1Own = OwnedByCurrent() ? 1 : 0;
+            g_Acq1       = seq;
+            g_Waiter1W   = WeightOfCurrent();
+        }
         else
+        {
             g_Waiter2Own = OwnedByCurrent() ? 1 : 0;
+            g_Acq2       = seq;
+            g_Waiter2W   = WeightOfCurrent();
+        }
 
         g_Mutex->Unlock();
     }
@@ -170,6 +204,13 @@ static void Reset(stk::IMutex *mutex, bool release)
     g_RetakeW    = -1;
     g_Waiter1Own = 0;
     g_Waiter2Own = 0;
+    g_OwnerTid   = 0;
+    g_BoostEarly = -1;
+    g_AcqSeq     = 0;
+    g_Acq1       = -1;
+    g_Acq2       = -1;
+    g_Waiter1W   = -1;
+    g_Waiter2W   = -1;
 }
 
 static bool Verify(int32_t scenario, bool release)
@@ -183,6 +224,22 @@ static bool Verify(int32_t scenario, bool release)
     {
         // task 1 blocks on the mutex: the owner is boosted to its priority, then it gets the lock
         ok = ok && (g_Boosted == W_HIGH) && (g_Waiter1Own == 1);
+    }
+    else
+    if (scenario == SC_LOW_FIRST)
+    {
+        (void)release;
+
+        printf("  boost_early=%d acq1=%d acq2=%d w1_w=%d w2_w=%d\n", (int)g_BoostEarly, (int)g_Acq1, (int)g_Acq2,
+            (int)g_Waiter1W, (int)g_Waiter2W);
+
+        ok = ok &&
+            (g_BoostEarly == W_MID) &&                   // first (lower) waiter boosts the owner
+            (g_Boosted == W_HIGH) &&                     // later, higher waiter raises the boost further
+            (g_Waiter1Own == 1) && (g_Waiter2Own == 1) &&
+            (g_Acq1 == 1) && (g_Acq2 == 2) &&            // served by priority, not by arrival
+            (g_Waiter1W == W_HIGH) &&                    // new owner is not lowered by the remaining W_MID waiter
+            (g_Waiter2W == W_MID);                       // last owner: no waiters left, no boost
     }
     else
     {
@@ -217,7 +274,7 @@ static bool RunCase(const char *name, stk::IMutex *mutex, int32_t scenario, bool
     g_Kernel.AddTask(&owner);
     g_Kernel.AddTask(&waiter1);
 
-    if (scenario == SC_RELEASE_FAST)
+    if ((scenario == SC_RELEASE_FAST) || (scenario == SC_LOW_FIRST))
         g_Kernel.AddTask(&waiter2);
 
     g_Kernel.Start();
@@ -254,7 +311,9 @@ int main(int argc, char **argv)
         { "Handoff_Boost",       &g_MutexHandoff, SC_BOOST,          false },
         { "Release_Boost",       &g_MutexRelease, SC_BOOST,          true  },
         { "Release_Retake",      &g_MutexRelease, SC_RELEASE_RETAKE, true  },
-        { "Release_RetakeFast",  &g_MutexRelease, SC_RELEASE_FAST,   true  }
+        { "Release_RetakeFast",  &g_MutexRelease, SC_RELEASE_FAST,   true  },
+        { "Handoff_LowFirst",    &g_MutexHandoff, SC_LOW_FIRST,      false },
+        { "Release_LowFirst",    &g_MutexRelease, SC_LOW_FIRST,      true  }
     };
 
     for (size_t i = 0; i < (sizeof(cases) / sizeof(cases[0])); ++i)

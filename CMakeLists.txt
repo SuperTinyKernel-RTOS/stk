@@ -16,6 +16,7 @@ project(global)
 # ==============================================================================
 option(VENDOR_STM32                   "Target ST STM32 devices"               OFF)
 option(VENDOR_RPI                     "Target Raspberry Pi RP2040/RP2350 devices (Pico SDK)" OFF)
+option(VENDOR_FVP                     "ARM FVP emulator"                      OFF)
 
 # ==============================================================================
 # Core Build Options

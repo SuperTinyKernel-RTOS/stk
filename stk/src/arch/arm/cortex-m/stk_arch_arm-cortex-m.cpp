@@ -819,10 +819,6 @@ __stk_forceinline uint32_t HW_CriticalSectionStart()
     const uint32_t ses = __get_PRIMASK();
     HW_DisableInterrupts();
 
-    // ensure the disable is recognized before subsequent code
-    //__DSB();
-    //__ISB();
-
     return ses;
 }
 

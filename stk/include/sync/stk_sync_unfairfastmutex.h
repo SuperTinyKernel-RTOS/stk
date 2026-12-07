@@ -165,14 +165,14 @@ inline EWaitResult UnfairFastMutex::TimedLockEx(Timeout timeout_ticks)
     IKernelService *const svc = IKernelService::GetInstance();
     const TId current_tid = svc->GetTid();
 
-    ScopedCriticalSection cs_;
-
-    const TId owner_tid = m_owner_tid;
-
     // NO_WAIT on a busy mutex is reported as an immediately-expired timeout
     EWaitResult result = WAIT_RESULT_TIMEOUT;
 
     STK_ASSERT(current_tid != TID_NONE); // API contract: must be called inside STK task
+
+    ScopedCriticalSection cs_;
+
+    const TId owner_tid = m_owner_tid;
 
     // fast path: mutex is free
     if (owner_tid == TID_NONE)

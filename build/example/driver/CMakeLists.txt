@@ -12,7 +12,7 @@
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/Example.cmake)
 
-if (NOT VENDOR_STM32 AND NOT VENDOR_RPI AND NOT RISCV AND NOT WIN32)
+if (NOT VENDOR_STM32 AND NOT VENDOR_RPI AND NOT VENDOR_FVP AND NOT RISCV AND NOT WIN32)
     message(WARNING "example 'driver' skipped: no supported target (see build/cmake/Example.cmake)")
 else()
     set(TARGET_NAME example_driver)
