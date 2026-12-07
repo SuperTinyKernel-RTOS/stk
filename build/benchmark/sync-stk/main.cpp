@@ -7,10 +7,19 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
+#include <stdio.h>
+
 #include <stk_config.h>
 #include <stk.h>
 #include <sync/stk_sync.h>
 #include "sync.h"
+
+// Convoy diagnostics of SYNC_MUTEX_SHARED and SYNC_UNFAIRMUTEX_SHARED (build with -D_STK_BENCH_MUTEX_STATS=1): counts
+// Lock() calls which had to block (found the mutex taken), in 10 equal slices of the window. A lock convoy shows up
+// as ~100% of locks blocking from some slice onwards, the slice where it starts is where the result is lost.
+#ifndef _STK_BENCH_MUTEX_STATS
+    #define _STK_BENCH_MUTEX_STATS (1)
+#endif
 
 using namespace stk;
 
@@ -45,10 +54,12 @@ static sync::Event      g_EventFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVEN
 static sync::EventFlags g_FlagsFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVENTFLAGS
 static sync::Semaphore  g_SemFast[_STK_BENCH_TASK_MAX];    // private, SYNC_SEMAPHORE
 
-static sync::Mutex      g_MutexShared;                     // SYNC_MUTEX_SHARED
-static sync::Event      g_EventRing[_STK_BENCH_TASK_MAX];  // SYNC_EVENT_HANDOFF (auto-reset)
-static sync::EventFlags g_FlagsRing;                       // SYNC_EVENTFLAGS_HANDOFF, bit N is for the worker N
-static sync::Semaphore  g_SemRing[_STK_BENCH_TASK_MAX];    // SYNC_SEMAPHORE_HANDOFF
+static sync::UnfairMutex g_UnfairMutexFast[_STK_BENCH_TASK_MAX]; // private, SYNC_UNFAIRMUTEX
+static sync::Mutex       g_MutexShared;                          // SYNC_MUTEX_SHARED (fair: direct hand-off on Unlock())
+static sync::UnfairMutex g_UnfairMutexShared;                    // SYNC_UNFAIRMUTEX_SHARED (Unlock() only frees the lock)
+static sync::Event       g_EventRing[_STK_BENCH_TASK_MAX];       // SYNC_EVENT_HANDOFF (auto-reset)
+static sync::EventFlags  g_FlagsRing;                            // SYNC_EVENTFLAGS_HANDOFF, bit N is for the worker N
+static sync::Semaphore   g_SemRing[_STK_BENCH_TASK_MAX];         // SYNC_SEMAPHORE_HANDOFF
 
 static inline uint32_t Next(uint32_t index)
 {
@@ -72,6 +83,22 @@ static void RunBaseline(uint32_t index)
 static void RunMutex(uint32_t index)
 {
     sync::Mutex &m = g_MutexFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        m.Lock();
+
+        g_Bench[index].Process();
+
+        m.Unlock();
+    }
+}
+
+static void RunUnfairMutex(uint32_t index)
+{
+    sync::UnfairMutex &m = g_UnfairMutexFast[index];
 
     g_Enable = true;
 
@@ -134,10 +161,65 @@ static void RunSemaphore(uint32_t index)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Contention: shared mutex
+// Contention: shared mutexes (fair and unfair)
 // ---------------------------------------------------------------------------------------------------------------------
 
-static void RunMutexShared(uint32_t index)
+#if _STK_BENCH_MUTEX_STATS
+#define MS_SLICES 10U
+static volatile uint32_t g_MsBlocked[MS_SLICES]; // blocked Lock() calls per slice of the window
+static volatile uint32_t g_MsLocks[MS_SLICES];   // all Lock() calls per slice of the window
+
+static void MutexSharedStatsReset()
+{
+    for (uint32_t i = 0; i < MS_SLICES; ++i)
+    {
+        g_MsBlocked[i] = 0U;
+        g_MsLocks[i]   = 0U;
+    }
+}
+
+static void MutexSharedStatsShow(const char *name)
+{
+    uint32_t blocked = 0U, locks = 0U;
+    for (uint32_t i = 0; i < MS_SLICES; ++i)
+    {
+        blocked += g_MsBlocked[i];
+        locks   += g_MsLocks[i];
+    }
+
+    printf("%-19s stats | locks=%u blocked=%u (%u%%) | blocked%% per 1/%u of window:", name, (unsigned)locks,
+        (unsigned)blocked, (unsigned)(locks ? (blocked * 100U / locks) : 0U), (unsigned)MS_SLICES);
+    for (uint32_t i = 0; i < MS_SLICES; ++i)
+    {
+        printf(" %u", (unsigned)(g_MsLocks[i] ? (g_MsBlocked[i] * 100U / g_MsLocks[i]) : 0U));
+    }
+    printf("\n");
+}
+
+template <class TMutex>
+static inline void MutexSharedLock(TMutex &mutex)
+{
+    uint32_t slice = (g_Ticks * MS_SLICES) / _STK_BENCH_WINDOW;
+    if (slice >= MS_SLICES)
+        slice = MS_SLICES - 1U;
+
+    __atomic_fetch_add(&g_MsLocks[slice], 1U, __ATOMIC_RELAXED);
+
+    if (!mutex.TryLock())
+    {
+        __atomic_fetch_add(&g_MsBlocked[slice], 1U, __ATOMIC_RELAXED);
+        mutex.Lock();
+    }
+}
+#else
+template <class TMutex>
+static inline void MutexSharedLock(TMutex &mutex) { mutex.Lock(); }
+static inline void MutexSharedStatsReset() {}
+static inline void MutexSharedStatsShow(const char *) {}
+#endif
+
+template <class TMutex>
+static void RunMutexShared(uint32_t index, TMutex &mutex)
 {
     g_Enable = true;
 
@@ -145,12 +227,12 @@ static void RunMutexShared(uint32_t index)
     {
         g_Bench[index].Process();
 
-        g_MutexShared.Lock();
+        MutexSharedLock(mutex);
         {
             const uint32_t v = SyncBench::g_Shared;
             SyncBench::g_Shared = v + 1;
         }
-        g_MutexShared.Unlock();
+        mutex.Unlock();
     }
 }
 
@@ -261,10 +343,12 @@ private:
             {
             case SYNC_BASELINE:           RunBaseline(m_id);         break;
             case SYNC_MUTEX:              RunMutex(m_id);            break;
+            case SYNC_UNFAIRMUTEX:        RunUnfairMutex(m_id);      break;
             case SYNC_EVENT:              RunEvent(m_id);            break;
             case SYNC_EVENTFLAGS:         RunEventFlags(m_id);       break;
             case SYNC_SEMAPHORE:          RunSemaphore(m_id);        break;
-            case SYNC_MUTEX_SHARED:       RunMutexShared(m_id);      break;
+            case SYNC_MUTEX_SHARED:       RunMutexShared(m_id, g_MutexShared);       break;
+            case SYNC_UNFAIRMUTEX_SHARED: RunMutexShared(m_id, g_UnfairMutexShared); break;
             case SYNC_EVENT_HANDOFF:      RunEventHandoff(m_id);     break;
             case SYNC_EVENTFLAGS_HANDOFF: RunEventFlagsHandoff(m_id);break;
             case SYNC_SEMAPHORE_HANDOFF:  RunSemaphoreHandoff(m_id); break;
@@ -287,6 +371,8 @@ private:
         for (int32_t test = 0; test < SYNC_COUNT; ++test)
         {
             SyncBench::Begin(test);
+            if ((test == SYNC_MUTEX_SHARED) || (test == SYNC_UNFAIRMUTEX_SHARED))
+                MutexSharedStatsReset();
             Prime(test);
 
             g_Enable = false;
@@ -302,6 +388,8 @@ private:
             }
 
             SyncBench::End(test);
+            if ((test == SYNC_MUTEX_SHARED) || (test == SYNC_UNFAIRMUTEX_SHARED))
+                MutexSharedStatsShow(SyncBench::Name(test));
         }
 
         SyncBench::ShowResults();

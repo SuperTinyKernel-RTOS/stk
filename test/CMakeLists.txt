@@ -18,7 +18,10 @@ option(TEST_YIELD      "build test: Yield (platform-dependent)"                 
 option(TEST_HRT        "build test: HRT (platform-dependent)"                     OFF)
 option(TEST_KERNEL     "build test: Kernel (platform-dependent)"                  OFF)
 option(TEST_MUTEX      "build test: sync::Mutex (platform-dependent)"             OFF)
+option(TEST_MUTEXPRIO  "build test: sync::Mutex/sync::UnfairMutex priority inheritance (platform-dependent)" OFF)
 option(TEST_FASTMUTEX  "build test: sync::FastMutex (platform-dependent)"         OFF)
+option(TEST_UNFAIRMUTEX     "build test: sync::UnfairMutex (platform-dependent)"     OFF)
+option(TEST_UNFAIRFASTMUTEX "build test: sync::UnfairFastMutex (platform-dependent)" OFF)
 option(TEST_SEMAPHORE  "build test: sync::Semaphore (platform-dependent)"         OFF)
 option(TEST_EVENT      "build test: sync::Event (platform-dependent)"             OFF)
 option(TEST_EVENTFLAGS "build test: sync::EventFlags (platform-dependent)"        OFF)
@@ -70,8 +73,20 @@ if (TEST_MUTEX)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/mutex)
 endif()
 
+if (TEST_MUTEXPRIO)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/mutexprio)
+endif()
+
 if (TEST_FASTMUTEX)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/fastmutex)
+endif()
+
+if (TEST_UNFAIRMUTEX)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/unfairmutex)
+endif()
+
+if (TEST_UNFAIRFASTMUTEX)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/unfairfastmutex)
 endif()
 
 if (TEST_SEMAPHORE)

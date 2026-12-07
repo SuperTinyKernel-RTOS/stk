@@ -1302,11 +1302,11 @@ protected:
             {
                 IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
 
-                typename KernelTask::WaitObject *obj = static_cast<typename KernelTask::WaitObject *>(
-                    detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst()));
-
                 if (all)
                 {
+                    typename KernelTask::WaitObject *obj = static_cast<typename KernelTask::WaitObject *>(
+                        detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst()));
+
                     while (obj != nullptr)
                     {
                         WakeTaskOfWaitObject(obj);
@@ -1317,6 +1317,10 @@ protected:
                 }
                 else
                 {
+                    // direct (non-virtual) call: the selection is compiled for this kernel's strategy and mode
+                    typename KernelTask::WaitObject *obj = static_cast<typename KernelTask::WaitObject *>(
+                        SelectWaiter(GetMutableWaitList(sobj), sobj->GetWaitOrder()));
+
                     if (obj != nullptr)
                     {
                         // read before waking: the wait object is released by the woken task

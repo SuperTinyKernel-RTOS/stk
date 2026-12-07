@@ -9,7 +9,7 @@
 
 #include <stk_config.h>
 #include <stk.h>
-#include <sync/stk_sync_mutex.h>
+#include <sync/stk_sync.h>
 #include <assert.h>
 #include <string.h>
 #include <new> // placement new
@@ -20,6 +20,14 @@ using namespace stk;
 using namespace stk::test;
 
 STK_TEST_DECL_ASSERT;
+
+#ifdef _STK_TEST_UNFAIR
+    // the same test suite is built for sync::UnfairMutex (see test/unfairmutex): Unlock() does not hand the
+    // ownership over to the first waiter, it frees the lock and wakes a waiter to compete for it
+    #define STK_TEST_MUTEX_NAME       "sync::UnfairMutex"
+#else
+    #define STK_TEST_MUTEX_NAME       "TestMutex"
+#endif
 
 #define _STK_MUTEX_TEST_TASKS_MAX     5
 #define _STK_MUTEX_TEST_TIMEOUT       1000
@@ -46,6 +54,12 @@ namespace test {
  */
 namespace mutex {
 
+#ifdef _STK_TEST_UNFAIR
+typedef sync::UnfairMutex TestMutex; // release on Unlock(), no direct hand-off
+#else
+typedef sync::Mutex       TestMutex; // direct hand-off of the ownership to the first waiter on Unlock()
+#endif
+
 // Test results storage
 static volatile int32_t g_TestResult = 0;
 static volatile int32_t g_SharedCounter = 0;
@@ -60,15 +74,15 @@ static ITask *volatile  g_WaiterTask = nullptr;
 
 // Delete-with-waiter test state (see DeleteWithWaiterTask): a dedicated mutex which is destroyed while a task waits
 // for it, g_TestMutex must stay untouched
-alignas(sync::Mutex) static uint8_t  g_DeleteMutexStorage[sizeof(sync::Mutex)];
-static sync::Mutex *volatile         g_DeleteMutex = nullptr;
+alignas(TestMutex) static uint8_t  g_DeleteMutexStorage[sizeof(TestMutex)];
+static TestMutex *volatile         g_DeleteMutex = nullptr;
 
 // Kernel
 static Kernel<KERNEL_DYNAMIC | KERNEL_SYNC | (STK_TICKLESS_IDLE ? KERNEL_TICKLESS : 0),
     _STK_MUTEX_TEST_TASKS_MAX, sched::SwitchStrategyRR, PlatformDefault> g_Kernel;
 
 // Test mutex
-static sync::Mutex g_TestMutex;
+static TestMutex g_TestMutex;
 
 // Cancellation test state (see CancelWaitTask)
 static ITask * volatile g_Victim                 = nullptr;      // task whose wait gets cancelled (task 1)
@@ -111,6 +125,20 @@ static inline void MarkDone()
 static inline bool IsMutexFree()
 {
     return (g_TestMutex.GetOwner() == TID_NONE) && (g_TestMutex.GetRecursionCount() == 0U);
+}
+
+/*! \fn    HandoffTo
+    \brief Mutex is owned by the given task at depth 1 after Unlock() of the previous owner.
+    \note  sync::Mutex hands the ownership over inside Unlock(), the new owner is visible immediately.
+           sync::UnfairMutex only frees the lock and wakes a waiter, which takes it when it runs: the caller
+           sleeps for a moment first to let it run (the waiter holds the lock for longer than that).
+*/
+static bool HandoffTo(TId tid, uint32_t depth)
+{
+#ifdef _STK_TEST_UNFAIR
+    stk::Sleep(2);
+#endif
+    return (g_TestMutex.GetOwner() == tid) && (g_TestMutex.GetRecursionCount() == depth);
 }
 
 /*! \class BasicLockUnlockTask
@@ -354,7 +382,8 @@ private:
 
 /*! \class FIFOOrderTask
     \brief Tests FIFO ordering of waiting threads.
-    \note  Verifies that threads are woken in the order they blocked.
+    \note  Verifies that threads are woken in the order they blocked. The woken waiter of UnfairMutex only
+           competes for the lock, but the other waiters are blocked and nobody else runs, so it takes it in turn.
 */
 template <EAccessMode _AccessMode>
 class FIFOOrderTask : public Task<_STK_MUTEX_STACK_SIZE, _AccessMode>
@@ -657,6 +686,7 @@ private:
     }
 };
 
+#ifndef _STK_TEST_UNFAIR
 /*! \class OwnershipHandoffTask
     \brief Tests direct ownership transfer to the first waiter on Unlock().
     \note  After task 0 unlocks, the mutex must already belong to the blocked task 1 with a recursion depth of 1,
@@ -717,6 +747,93 @@ private:
         MarkDone();
     }
 };
+
+#endif // !_STK_TEST_UNFAIR
+
+#ifdef _STK_TEST_UNFAIR
+/*! \class ReleasePolicyTask
+    \brief Tests the release semantic of UnfairMutex: Unlock() does not hand the ownership over, the unlocker can
+           take it again.
+    \note  Task 0 holds the lock, task 1 blocks. After Unlock() the mutex must be free (no hand-off) and the unlocker
+           must be able to lock it again before the woken waiter runs. The waiter then has to block again and get the
+           lock when it is released for good. With a finite timeout (param > 0) the second wait must continue with
+           the remaining time, so a lock held longer than the timeout makes the waiter fail at the original deadline.
+*/
+template <EAccessMode _AccessMode>
+class ReleasePolicyTask : public Task<_STK_MUTEX_STACK_SIZE, _AccessMode>
+{
+    uint8_t m_task_id;
+    int32_t m_timeout;
+
+public:
+    ReleasePolicyTask(uint8_t task_id, int32_t timeout) : m_task_id(task_id), m_timeout(timeout)
+    {}
+
+private:
+    void Run()
+    {
+        if (m_task_id == 0)
+        {
+            g_TestMutex.Lock();
+            stk::Sleep(50); // task 1 blocks in the meantime
+            g_TestMutex.Unlock();
+
+            // no hand-off: the lock is free and the unlocker takes it again ahead of the woken waiter
+            const bool free_after_unlock = !g_TestMutex.IsLocked();
+            const bool retaken           = g_TestMutex.TryLock();
+
+            if (retaken)
+            {
+                // the waiter runs now, finds the lock taken and must block again
+                stk::Sleep(m_timeout > 0 ? (m_timeout + 40) : 50);
+                g_TestMutex.Unlock();
+            }
+
+            if (free_after_unlock && retaken)
+                g_SharedCounter = 1;
+        }
+        else
+        if (m_task_id == 1)
+        {
+            stk::Sleep(_STK_MUTEX_TEST_SHORT_SLEEP);
+
+            if (m_timeout > 0)
+            {
+                // deadline is (start + m_timeout): shorter than the time the unlocker keeps the lock, so the
+                // second wait has to expire on time instead of waiting for the lock
+                const Ticks t0 = IKernelService::GetInstance()->GetTicks();
+
+                const EWaitResult r = g_TestMutex.TimedLockEx(m_timeout);
+
+                const Ticks elapsed = (IKernelService::GetInstance()->GetTicks() - t0);
+
+                if (r == WAIT_RESULT_SIGNAL)
+                    g_TestMutex.Unlock();
+
+                if ((r == WAIT_RESULT_TIMEOUT) && (elapsed >= (m_timeout - 1)) && (elapsed < (m_timeout + 20)))
+                {
+                    g_TestResult = 1;
+                }
+            }
+            else
+            {
+                g_TestMutex.Lock(); // lost to task 0 once, must succeed after the final Unlock()
+
+                const bool owner_ok = (g_TestMutex.GetOwner() == CurrentTid()) &&
+                                      (g_TestMutex.GetRecursionCount() == 1U);
+
+                g_TestMutex.Unlock();
+
+                if (owner_ok && !g_TestMutex.IsLocked())
+                    g_TestResult = 1;
+            }
+        }
+
+        MarkDone();
+    }
+};
+
+#endif // _STK_TEST_UNFAIR
 
 /*! \class CancelledWaitTask
     \brief Tests that a wait cancelled via IKernel::CancelTaskWait() fails cleanly.
@@ -919,7 +1036,7 @@ private:
             // final unlock: ownership passes to task 1 with depth 1
             g_TestMutex.Unlock();
 
-            bool handoff_ok = (g_TestMutex.GetOwner() == TId(g_Task1Tid)) && (g_TestMutex.GetRecursionCount() == 1U);
+            bool handoff_ok = HandoffTo(TId(g_Task1Tid), 1);
 
             if (partial_ok && handoff_ok)
                 g_SharedCounter = 1;
@@ -949,7 +1066,7 @@ private:
 };
 
 /*! \class RecursionMaxTask
-    \brief Tests the maximum recursion depth (sync::Mutex::RECURSION_MAX).
+    \brief Tests the maximum recursion depth (TestMutex::RECURSION_MAX).
     \note  Locks exactly RECURSION_MAX times (one more would be a contract violation) and unlocks back to free.
 */
 template <EAccessMode _AccessMode>
@@ -966,13 +1083,13 @@ private:
     {
         if (m_task_id == 0)
         {
-            for (uint32_t i = 0; i < sync::Mutex::RECURSION_MAX; ++i)
+            for (uint32_t i = 0; i < TestMutex::RECURSION_MAX; ++i)
                 g_TestMutex.Lock();
 
             bool ok = (g_TestMutex.GetOwner() == CurrentTid()) &&
-                      (g_TestMutex.GetRecursionCount() == sync::Mutex::RECURSION_MAX);
+                      (g_TestMutex.GetRecursionCount() == TestMutex::RECURSION_MAX);
 
-            for (uint32_t i = 0; i < sync::Mutex::RECURSION_MAX; ++i)
+            for (uint32_t i = 0; i < TestMutex::RECURSION_MAX; ++i)
                 g_TestMutex.Unlock();
 
             ok = ok && IsMutexFree();
@@ -1007,14 +1124,14 @@ private:
     {
         if (m_task_id == 0)
         {
-            sync::Mutex *const mtx = ::new (g_DeleteMutexStorage) sync::Mutex();
+            TestMutex *const mtx = ::new (g_DeleteMutexStorage) TestMutex();
             g_DeleteMutex = mtx;
 
             mtx->Lock();
             stk::Sleep(60); // task 1 blocks on it (at ~10 ms) in the meantime
 
             // destroy the mutex which is still owned and waited for: the waiter is released by the destructor
-            mtx->~Mutex();
+            mtx->~TestMutex();
             memset(g_DeleteMutexStorage, 0xDD, sizeof(g_DeleteMutexStorage));
             g_DeleteMutex = nullptr;
 
@@ -1051,7 +1168,7 @@ private:
 
             g_Victim = static_cast<ITask *>(this);
 
-            sync::Mutex *const mtx = g_DeleteMutex; // created by task 0 before it went to sleep
+            TestMutex *const mtx = g_DeleteMutex; // created by task 0 before it went to sleep
 
             const int64_t start = GetTimeNowMs();
 
@@ -1291,7 +1408,7 @@ private:
 
             g_TestMutex.Unlock();                            // must hand the mutex over to the second waiter
 
-            const bool handoff = OwnedBy(TId(g_SecondTid), 1U);
+            const bool handoff = HandoffTo(TId(g_SecondTid), 1U);
 
             stk::Sleep(_STK_MUTEX_TEST_SHORT_SLEEP * 5);     // second waiter holds for a while, then releases
 
@@ -1312,7 +1429,7 @@ private:
             g_TestMutex.Unlock();
             CancelVictim(m_use_sleep_cancel);
 
-            const bool handoff = OwnedBy(TId(g_VictimTid), 1U);
+            const bool handoff = HandoffTo(TId(g_VictimTid), 1U);
 
             stk::Sleep(_STK_MUTEX_TEST_SHORT_SLEEP * 3); // victim holds briefly, then releases
 
@@ -1333,7 +1450,7 @@ private:
 
             g_TestMutex.Unlock();                            // now the retried Lock() receives the mutex
 
-            const bool handoff = OwnedBy(TId(g_VictimTid), 1U);
+            const bool handoff = HandoffTo(TId(g_VictimTid), 1U);
 
             stk::Sleep(_STK_MUTEX_TEST_SHORT_SLEEP * 3);
 
@@ -1359,7 +1476,7 @@ private:
 
             g_TestMutex.Unlock();
 
-            const bool handoff = OwnedBy(TId(g_VictimTid), 1U);
+            const bool handoff = HandoffTo(TId(g_VictimTid), 1U);
 
             stk::Sleep(_STK_MUTEX_TEST_SHORT_SLEEP * 3);
 
@@ -1389,7 +1506,7 @@ private:
 
             g_TestMutex.Unlock();                            // final unlock: hand over to task 2
 
-            const bool handoff = OwnedBy(TId(g_SecondTid), 1U);   // fresh depth of 1
+            const bool handoff = HandoffTo(TId(g_SecondTid), 1U);   // fresh depth of 1
 
             stk::Sleep(_STK_MUTEX_TEST_SHORT_SLEEP * 5);
 
@@ -1463,6 +1580,7 @@ static bool IsTwoTaskTest(const char *test_name)
     return  (strcmp(test_name, "TryLock")            == 0) ||
             (strcmp(test_name, "OwnerState")         == 0) ||
             (strcmp(test_name, "OwnershipHandoff")   == 0) ||
+            (strncmp(test_name, "ReleasePolicy", 13) == 0) ||
             (strcmp(test_name, "CancelledWait")      == 0) ||
             (strcmp(test_name, "RecursiveContended") == 0) ||
             (strcmp(test_name, "RecursionMax")       == 0) ||
@@ -1559,6 +1677,8 @@ int main(int argc, char **argv)
 
     TestContext::ShowTestSuitePrologue();
 
+    printf("Mutex under test: %s\n", STK_TEST_MUTEX_NAME);
+
     int total_failures = 0, total_success = 0;
 
     printf("--------------\n");
@@ -1615,11 +1735,25 @@ int main(int argc, char **argv)
     else
         total_success++;
 
+#ifndef _STK_TEST_UNFAIR
     // Test 9: Direct ownership handoff to the first waiter
     if (RunTest<OwnershipHandoffTask<ACCESS_PRIVILEGED>>("OwnershipHandoff") != TestContext::SUCCESS_EXIT_CODE)
         total_failures++;
     else
         total_success++;
+#else
+    // Test 9a: Release semantic: Unlock() frees the lock, the unlocker may take it again; a waiter which lost the race blocks again
+    if (RunTest<ReleasePolicyTask<ACCESS_PRIVILEGED>>("ReleasePolicy", 0) != TestContext::SUCCESS_EXIT_CODE)
+        total_failures++;
+    else
+        total_success++;
+
+    // Test 9b: Release semantic with a timeout: the second wait continues with the remaining time
+    if (RunTest<ReleasePolicyTask<ACCESS_PRIVILEGED>>("ReleasePolicyTimed", 60) != TestContext::SUCCESS_EXIT_CODE)
+        total_failures++;
+    else
+        total_success++;
+#endif // !_STK_TEST_UNFAIR
 
     // Test 10: Cancelled wait (IKernel::CancelTaskWait)
     if (RunTest<CancelledWaitTask<ACCESS_PRIVILEGED>>("CancelledWait") != TestContext::SUCCESS_EXIT_CODE)

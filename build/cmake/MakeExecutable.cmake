@@ -195,7 +195,16 @@ if (ARM_CORTEX_R AND TARGET_CORTEX_R82)
     if (FVP_BASER_EXECUTABLE)
         separate_arguments(_fvp_extra_args UNIX_COMMAND "${STK_FVP_EXTRA_ARGS}")
         add_custom_target(fvp-${TARGET_BINARY}
-            COMMAND ${FVP_BASER_EXECUTABLE} -C cluster0.NUM_CORES=1 ${_fvp_extra_args}
+            COMMAND ${FVP_BASER_EXECUTABLE}
+                    -C cluster0.NUM_CORES=1
+                    -C cluster0.has_aarch64=1
+                    -C bp.refcounter.non_arch_start_at_default=1
+                    #-C bp.vis.disable_visualisation=1
+                    -C bp.terminal_0.mode=raw 
+                    -C bp.terminal_0.start_telnet=0 
+                    -C semihosting-enable=1 
+                    -C bp.pl011_uart0.out_file=-
+                    ${_fvp_extra_args}
                     --application $<TARGET_FILE:${TARGET_BINARY}>
             DEPENDS ${TARGET_BINARY}
             USES_TERMINAL

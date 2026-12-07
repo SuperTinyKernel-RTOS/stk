@@ -1,7 +1,8 @@
 # FastMutex Test Suite
 
 Test suite for `stk::sync::FastMutex`.  
-Source: `test/fastmutex/test_fastmutex.cpp`
+Source: `test/fastmutex/test_fastmutex.cpp`  
+The same source is also built for `stk::sync::UnorderedFastMutex` (`-D_STK_TEST_UNFAIR`), see [`test/unorderedfastmutex`](../unorderedfastmutex/README.md).
 
 ---
 

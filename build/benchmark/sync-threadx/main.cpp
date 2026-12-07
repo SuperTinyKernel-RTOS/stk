@@ -37,10 +37,12 @@ extern "C" void SysTick_Handler()
         _tx_timer_interrupt();
 }
 
-// ThreadX has no standalone event object (only event flags, which are tested as EventFlags)
+// ThreadX has no standalone event object (only event flags, which are tested as EventFlags), and no unfair mutex:
+// tx_mutex_put() gives the ownership directly to the first suspended thread, i.e. ThreadX mutex is a fair mutex
+// (SYNC_MUTEX and SYNC_MUTEX_SHARED, not SYNC_UNFAIRMUTEX and SYNC_UNFAIRMUTEX_SHARED)
 static bool IsSupported(int32_t test)
 {
-    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF);
+    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF) && (test != SYNC_UNFAIRMUTEX) && (test != SYNC_UNFAIRMUTEX_SHARED);
 }
 
 // Synchronization objects, each test has its own set

@@ -11,7 +11,7 @@
 #define SYNC_BENCH_H_
 
 /*! \file  sync.h
-    \brief Common part of the "sync" benchmark: STK vs FreeRTOS synchronization primitives.
+    \brief Common part of the "sync" benchmark: STK vs FreeRTOS vs ThreadX synchronization primitives.
 
     The metric is the same as in the "perf" benchmark: number of CRC32 executions completed by all tasks within
     a time window (_STK_BENCH_WINDOW ticks). The more CRC32 executions, the less time the kernel spent in the
@@ -24,16 +24,21 @@
     each loop iteration is "CRC32 -> operation pair":
 
     - SYNC_BASELINE:   CRC32 only, no synchronization. Reference for the results of all other tests.
-    - SYNC_MUTEX:      Lock + Unlock.
+    - SYNC_MUTEX:      Lock + Unlock (fair mutex).
+    - SYNC_UNFAIRMUTEX: Lock + Unlock (unfair mutex).
     - SYNC_EVENT:      Set + Wait (auto-reset event, Wait does not block because the event is signaled).
     - SYNC_EVENTFLAGS: Set(bit) + Wait(bit) (Wait clears the bit on exit and does not block).
     - SYNC_SEMAPHORE:  Signal + Wait (Wait does not block because the token is available).
 
     Contention test:
 
-    - SYNC_MUTEX_SHARED: all workers share one mutex: "CRC32 -> Lock -> short critical section -> Unlock". The
-                       critical section increments a shared counter, which is verified at the end (mutual exclusion
-                       check). Contention happens whenever a worker is preempted while it holds the lock.
+    - SYNC_MUTEX_SHARED: all workers share one fair mutex (Unlock() hands the ownership directly to the first
+                       waiter): "CRC32 -> Lock -> short critical section -> Unlock". The critical section increments
+                       a shared counter, which is verified at the end (mutual exclusion check). Contention happens
+                       whenever a worker is preempted while it holds the lock. Fair mutexes may form a lock convoy.
+    - SYNC_UNFAIRMUTEX_SHARED: same as SYNC_MUTEX_SHARED but with an unfair mutex (Unlock() only frees the lock and
+                       wakes a waiter to compete for it, the unlocker may take it again, no lock convoy).
+                       A kernel which has only one kind of the shared mutex marks the other test as skipped.
 
     Hand-off tests (token ring, blocking): worker N waits on its own object, runs CRC32 and signals the object of
     worker N+1. Exactly one task is runnable at any moment, so every CRC32 execution costs one wake-up and one
@@ -47,12 +52,15 @@
 
     Mapping of the primitives:
 
-    | Test      | STK                         | FreeRTOS                                              |
-    |-----------|-----------------------------|-------------------------------------------------------|
-    | mutex     | sync::Mutex (recursive)     | recursive mutex (xSemaphoreCreateRecursiveMutex)      |
-    | event     | sync::Event (auto-reset)    | none, NOT tested                                      |
-    | eventflags| sync::EventFlags            | event group (xEventGroupCreate)                       |
-    | semaphore | sync::Semaphore             | counting semaphore (xSemaphoreCreateCounting)         |
+    | Test         | STK                         | FreeRTOS                          | ThreadX                 |
+    |--------------|-----------------------------|-----------------------------------|-------------------------|
+    | mutex        | sync::Mutex (recursive)     | none (no hand-off), NOT tested    | tx_mutex                |
+    | unfairmutex  | sync::UnfairMutex           | recursive mutex                   | none, NOT tested        |
+    | mutex-shared | sync::Mutex (fair)          | none (no hand-off), NOT tested    | tx_mutex (hands off)    |
+    | unfairmutex-shared | sync::UnfairMutex     | recursive mutex (competes)        | none, NOT tested        |
+    | event        | sync::Event (auto-reset)    | none, NOT tested                  | none, NOT tested        |
+    | eventflags   | sync::EventFlags            | event group                       | tx_event_flags          |
+    | semaphore    | sync::Semaphore             | counting semaphore                | tx_semaphore            |
 */
 
 #include "perf.h"
@@ -61,10 +69,12 @@ enum ESyncTest
 {
     SYNC_BASELINE = 0,
     SYNC_MUTEX,
+    SYNC_UNFAIRMUTEX,
     SYNC_EVENT,
     SYNC_EVENTFLAGS,
     SYNC_SEMAPHORE,
     SYNC_MUTEX_SHARED,
+    SYNC_UNFAIRMUTEX_SHARED,
     SYNC_EVENT_HANDOFF,
     SYNC_EVENTFLAGS_HANDOFF,
     SYNC_SEMAPHORE_HANDOFF,

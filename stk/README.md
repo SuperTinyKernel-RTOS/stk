@@ -62,34 +62,36 @@ stk/
 │   │   ├── risc-v/               ← RISC-V port header
 │   │   └── x86/win32/            ← Windows simulation port header
 │   ├── memory/
-│   │   ├── stk_memory.h           ← Umbrella: includes all memory headers
-│   │   ├── stk_memory_blockpool.h ← Fixed-size block pool allocator
-│   │   ├── stk_memory_bytepool.h  ← Variable-size byte pool allocator
+│   │   ├── stk_memory.h                   ← Umbrella: includes all memory headers
+│   │   ├── stk_memory_blockpool.h         ← Fixed-size block pool allocator
+│   │   ├── stk_memory_bytepool.h          ← Variable-size byte pool allocator
 │   │   ├── stk_memory_allocator.h         ← MemoryAllocator hooks (Allocate/Free/GetStats), PoolPtr
 │   │   ├── stk_memory_allocator_default.h ← Optional ready-made allocator backed by a BytePool
 │   │   └── stk_memory_allocator_malloc.h  ← Optional allocator backed by malloc/free
 │   ├── strategy/
-│   │   ├── stk_strategy_rrobin.h    ← Round-Robin
-│   │   ├── stk_strategy_swrrobin.h  ← Smooth Weighted Round-Robin
-│   │   ├── stk_priority_bitmap.h    ← Priority bitmaps (up to 1024 levels) for FP / PT
-│   │   ├── stk_strategy_fpriority.h ← Fixed Priority (up to 1024 levels)
+│   │   ├── stk_strategy_rrobin.h     ← Round-Robin
+│   │   ├── stk_strategy_swrrobin.h   ← Smooth Weighted Round-Robin
+│   │   ├── stk_priority_bitmap.h     ← Priority bitmaps (up to 1024 levels) for FP / PT
+│   │   ├── stk_strategy_fpriority.h  ← Fixed Priority (up to 1024 levels)
 │   │   ├── stk_strategy_pthreshold.h ← Preemption-Threshold (+ time-slicing variant, up to 1024 levels)
-│   │   ├── stk_strategy_edf.h       ← Earliest Deadline First
-│   │   └── stk_strategy_monotonic.h ← Rate/Deadline Monotonic
+│   │   ├── stk_strategy_edf.h        ← Earliest Deadline First
+│   │   └── stk_strategy_monotonic.h  ← Rate/Deadline Monotonic
 │   ├── sync/
-│   │   ├── stk_sync.h            ← Umbrella: includes all sync headers
-│   │   ├── stk_sync_cs.h         ← ScopedCriticalSection
-│   │   ├── stk_sync_cv.h         ← ConditionVariable
-│   │   ├── stk_sync_mutex.h      ← Mutex (recursive)
-│   │   ├── stk_sync_fastmutex.h  ← FastMutex (non-recursive)
-│   │   ├── stk_sync_spinlock.h   ← SpinLock (recursive)
-│   │   ├── stk_sync_rwmutex.h    ← RWMutex (reader-writer)
-│   │   ├── stk_sync_semaphore.h  ← SemaphoreT<T> / Semaphore (counting)
-│   │   ├── stk_sync_event.h      ← Event (binary, auto/manual reset)
-│   │   ├── stk_sync_eventflags.h ← EventFlagsT<T> / EventFlags (multi-flag, 8/16/32/64-bit)
-│   │   ├── stk_sync_pipe.h       ← Pipe (runtime-sized FIFO) / PipeT<T, N> (typed FIFO)
-│   │   ├── stk_sync_msgqueue.h   ← MessageQueue / MessageQueueT<N,MSG>
-│   │   └── stk_sync_barrier.h    ← Barrier (cyclic rendezvous)
+│   │   ├── stk_sync.h                  ← Umbrella: includes all sync headers
+│   │   ├── stk_sync_cs.h               ← ScopedCriticalSection
+│   │   ├── stk_sync_cv.h               ← ConditionVariable
+│   │   ├── stk_sync_mutex.h            ← Mutex (recursive)
+│   │   ├── stk_sync_fastmutex.h        ← FastMutex (non-recursive)
+│   │   ├── stk_sync_unfairmutex.h      ← UnfairMutex (recursive, release on unlock)
+│   │   ├── stk_sync_unfairfastmutex.h  ← UnfairFastMutex (non-recursive, release on unlock)
+│   │   ├── stk_sync_spinlock.h         ← SpinLock (recursive)
+│   │   ├── stk_sync_rwmutex.h          ← RWMutex (reader-writer)
+│   │   ├── stk_sync_semaphore.h        ← SemaphoreT<T> / Semaphore (counting)
+│   │   ├── stk_sync_event.h            ← Event (binary, auto/manual reset)
+│   │   ├── stk_sync_eventflags.h       ← EventFlagsT<T> / EventFlags (multi-flag, 8/16/32/64-bit)
+│   │   ├── stk_sync_pipe.h             ← Pipe (runtime-sized FIFO) / PipeT<T, N> (typed FIFO)
+│   │   ├── stk_sync_msgqueue.h         ← MessageQueue / MessageQueueT<N,MSG>
+│   │   └── stk_sync_barrier.h          ← Barrier (cyclic rendezvous)
 │   └── time/
 │       ├── stk_time.h            ← Umbrella: includes all time headers
 │       ├── stk_time_util.h       ← PeriodicTrigger + Stopwatch
@@ -177,15 +179,15 @@ Defines every kernel interface, type alias, and enumeration. Key contents:
 
 **Type aliases:**
 
-| Type      | Underlying  | Purpose                                              |
-|-----------|-------------|------------------------------------------------------|
-| `Word`    | `uintptr_t` | Native CPU word; used for stack, registers, pointers |
+| Type      | Underlying               | Purpose                                              |
+|-----------|--------------------------|------------------------------------------------------|
+| `Word`    | `uintptr_t`              | Native CPU word; used for stack, registers, pointers |
 | `TId`     | `struct { Word Value; }` | Task/thread identifier (strong type, see note below) |
-| `Timeout` | `int32_t`   | Tick-based timeout (`WAIT_INFINITE`, `NO_WAIT`)      |
-| `Ticks`   | `int64_t`   | Elapsed tick counter                                 |
-| `Time`    | `int64_t`   | Wall-clock-style time value (milliseconds)           |
-| `Cycles`  | `uint64_t`  | High-resolution cycle counter                        |
-| `Weight`  | `int32_t`   | Scheduling weight/priority value                     |
+| `Timeout` | `int32_t`                | Tick-based timeout (`WAIT_INFINITE`, `NO_WAIT`)      |
+| `Ticks`   | `int64_t`                | Elapsed tick counter                                 |
+| `Time`    | `int64_t`                | Wall-clock-style time value (milliseconds)           |
+| `Cycles`  | `uint64_t`               | High-resolution cycle counter                        |
+| `Weight`  | `int32_t`                | Scheduling weight/priority value                     |
 
 **`TId` note:** `TId` is a strongly typed, trivially copyable, standard-layout wrapper of a single `Word` (`TId::Value`, raw type `TId::ValueType`), so it is passed and returned in a register exactly like a plain integer but cannot be mixed up with other integers (weights, timeouts, ticks). Construct it explicitly with `TId(raw)`, compare with `==` / `!=`, use `MakeIsrTid()` / `IsIsrTid()` for ISR ids. To share an id between contexts keep a `volatile TId::ValueType` and wrap it on read. Use `TId::ValueType` where a plain integer is required: the C API (`stk_tid_t`) and the Arm TrustZone gateway (`NSC_*`) functions, which must not take or return class types.
 
@@ -284,38 +286,38 @@ class MyTask : public stk::Task<256, Mode>
 
 **`StackMemoryWrapper<StackSize>`** — Adapter that wraps an externally-owned stack array (e.g. placed in a specific linker section) as an `IStackMemory` for passing to the kernel.
 
-**`SyncObjectBase`** — Default, storage-owning base implementation of `ISyncObject` used by all built-in `stk::sync` primitives (`Mutex`, `FastMutex`, `Event`, `Semaphore`, `ConditionVariable`, ...). Owns the intrusive wait list and provides the standard add/remove/wake bookkeeping; a synchronization object with a different storage strategy (e.g. a cross-domain TrustZone wrapper) may implement `ISyncObject` directly instead. The constructor takes an `EWaitOrder` (default `STK_SYNC_WAIT_ORDER_DEFAULT`) and `SetWaitOrder(order)` changes it at any time (the wait list is never pre-sorted, so this is always safe); `GetWaitOrder()` returns the configured value, which may still be `WAIT_ORDER_AUTO`. The destructor releases every task still blocked on the object with `WAIT_RESULT_DELETED` (inside a critical section), so destroying a primitive that has waiters is defined behaviour; see [Deleting a primitive that has waiters](#deleting-a-primitive-that-has-waiters).
+**`SyncObjectBase`** — Default, storage-owning base implementation of `ISyncObject` used by all built-in `stk::sync` primitives (`Mutex`, `FastMutex`, `UnfairMutex`, `UnfairFastMutex`, `Event`, `Semaphore`, `ConditionVariable`, ...). Owns the intrusive wait list and provides the standard add/remove/wake bookkeeping; a synchronization object with a different storage strategy (e.g. a cross-domain TrustZone wrapper) may implement `ISyncObject` directly instead. The constructor takes an `EWaitOrder` (default `STK_SYNC_WAIT_ORDER_DEFAULT`) and `SetWaitOrder(order)` changes it at any time (the wait list is never pre-sorted, so this is always safe); `GetWaitOrder()` returns the configured value, which may still be `WAIT_ORDER_AUTO`. The destructor releases every task still blocked on the object with `WAIT_RESULT_DELETED` (inside a critical section), so destroying a primitive that has waiters is defined behaviour; see [Deleting a primitive that has waiters](#deleting-a-primitive-that-has-waiters).
 
 **Free functions** (all delegate to `IKernelService::GetInstance()`):
 
-| Function                       | ISR-safe | Description                                                                                               |
-|--------------------------------|----------|-----------------------------------------------------------------------------------------------------------|
-| `GetTid()`                     | Yes      | Task identifier of the calling task                                                                       |
-| `GetTicks()`                   | Yes      | Ticks elapsed since kernel start                                                                          |
-| `GetTickResolution()`          | Yes      | Microseconds per tick                                                                                     |
-| `GetTicksFromMs(ms)`           | Yes      | Convert ms → ticks (queries resolution)                                                                   |
-| `GetTicksFromMs(ms, res)`      | Yes      | Convert ms → ticks (explicit resolution)                                                                  |
-| `GetMsFromTicks(ticks, res)`   | Yes      | Convert ticks → ms                                                                                        |
-| `GetTimeNowMs()`               | Yes      | Milliseconds since kernel start                                                                           |
-| `Sleep(ticks)`                 | No       | Suspend calling task for N ticks                                                                          |
-| `SleepMs(ms)`                  | No       | Suspend calling task for N milliseconds                                                                   |
-| `SleepUntil(timestamp)`        | No       | Suspend until absolute tick timestamp                                                                     |
-| `SleepCancel(task_id)`         | Yes      | Cancel a task's pending sleep                                                                             |
-| `Yield()`                      | No       | Cooperatively yield to the next task                                                                      |
-| `ExitTask()`                   | No       | Terminate the calling task (`KERNEL_DYNAMIC` only), does not return                                       |
-| `SetTimeSlice(tid, ticks)`     | No       | Change a task's time-slice quantum (`KERNEL_TIMESLICE` only); returns the previous quantum                |
-| `SetTimeSlice(ticks)`          | No       | Same for the calling task                                                                                 |
-| `GetTicksFromMsClampedToTimeout(ms)` | Yes | Convert ms → ticks (queries resolution), clamped to `Timeout` (`WAIT_INFINITE`)                          |
-| `GetWeight(tid)`               | Yes      | Effective weight of a task: inherited while boosted by priority inheritance, otherwise the base weight (`DEFAULT_WEIGHT` without `WEIGHT_API`). Snapshot |
-| `GetWeight()`                  | No       | Same for the calling task (ISR-unsafe)                                                                    |
-| `GetDefaultWaitOrder()`        | Yes      | Concrete `EWaitOrder` recommended for the kernel mode and strategy, never `WAIT_ORDER_AUTO`. Needs a running kernel: do not call from a constructor of a static object, pass `WAIT_ORDER_AUTO` instead, see [Wait order](#wait-order) |
-| `SetWeight(tid, weight)`       | No       | Change a task's base weight (needs `WEIGHT_API` + `PRIORITY_INHERITANCE_API`); returns the previous weight |
-| `SetWeight(weight)`            | No       | Same for the calling task (ISR-unsafe)                                                                    |
-| `LockScheduler()`              | No       | Disable task switching, returns the previous state (`ELockResult`), see [Scheduler lock](#scheduler-lock) |
-| `UnlockScheduler()`            | No       | Re-enable task switching, returns the previous state (`ELockResult`)                                      |
-| `RestoreSchedulerLock(locked)` | No       | Set the lock to a state saved earlier (nesting), returns the new state (`ELockResult`)                    |
-| `Delay(ticks)`                 | No       | Busy-wait for N ticks (spins, no sleep)                                                                   |
-| `DelayMs(ms)`                  | No       | Busy-wait for N milliseconds                                                                              |
+| Function                             | ISR-safe | Description                                                                                               |
+|--------------------------------------|:--------:|-----------------------------------------------------------------------------------------------------------|
+| `GetTid()`                           |   Yes    | Task identifier of the calling task                                                                       |
+| `GetTicks()`                         |   Yes    | Ticks elapsed since kernel start                                                                          |
+| `GetTickResolution()`                |   Yes    | Microseconds per tick                                                                                     |
+| `GetTicksFromMs(ms)`                 |   Yes    | Convert ms → ticks (queries resolution)                                                                   |
+| `GetTicksFromMs(ms, res)`            |   Yes    | Convert ms → ticks (explicit resolution)                                                                  |
+| `GetMsFromTicks(ticks, res)`         |   Yes    | Convert ticks → ms                                                                                        |
+| `GetTimeNowMs()`                     |   Yes    | Milliseconds since kernel start                                                                           |
+| `Sleep(ticks)`                       |    No    | Suspend calling task for N ticks                                                                          |
+| `SleepMs(ms)`                        |    No    | Suspend calling task for N milliseconds                                                                   |
+| `SleepUntil(timestamp)`              |    No    | Suspend until absolute tick timestamp                                                                     |
+| `SleepCancel(task_id)`               |   Yes    | Cancel a task's pending sleep                                                                             |
+| `Yield()`                            |    No    | Cooperatively yield to the next task                                                                      |
+| `ExitTask()`                         |    No    | Terminate the calling task (`KERNEL_DYNAMIC` only), does not return                                       |
+| `SetTimeSlice(tid, ticks)`           |    No    | Change a task's time-slice quantum (`KERNEL_TIMESLICE` only); returns the previous quantum                |
+| `SetTimeSlice(ticks)`                |    No    | Same for the calling task                                                                                 |
+| `GetTicksFromMsClampedToTimeout(ms)` |   Yes    | Convert ms → ticks (queries resolution), clamped to `Timeout` (`WAIT_INFINITE`)                          |
+| `GetWeight(tid)`                     |   Yes    | Effective weight of a task: inherited while boosted by priority inheritance, otherwise the base weight (`DEFAULT_WEIGHT` without `WEIGHT_API`). Snapshot |
+| `GetWeight()`                        |    No    | Same for the calling task (ISR-unsafe)                                                                    |
+| `GetDefaultWaitOrder()`              |   Yes    | Concrete `EWaitOrder` recommended for the kernel mode and strategy, never `WAIT_ORDER_AUTO`. Needs a running kernel: do not call from a constructor of a static object, pass `WAIT_ORDER_AUTO` instead, see [Wait order](#wait-order) |
+| `SetWeight(tid, weight)`             |    No    | Change a task's base weight (needs `WEIGHT_API` + `PRIORITY_INHERITANCE_API`); returns the previous weight |
+| `SetWeight(weight)`                  |    No    | Same for the calling task (ISR-unsafe)                                                                    |
+| `LockScheduler()`                    |    No    | Disable task switching, returns the previous state (`ELockResult`), see [Scheduler lock](#scheduler-lock) |
+| `UnlockScheduler()`                  |    No    | Re-enable task switching, returns the previous state (`ELockResult`)                                      |
+| `RestoreSchedulerLock(locked)`       |    No    | Set the lock to a state saved earlier (nesting), returns the new state (`ELockResult`)                    |
+| `Delay(ticks)`                       |    No    | Busy-wait for N ticks (spins, no sleep)                                                                   |
+| `DelayMs(ms)`                        |    No    | Busy-wait for N milliseconds                                                                              |
 
 ---
 
@@ -327,23 +329,23 @@ It pulls in `stk_helper.h` and all the built-in strategy headers, then defines t
 
 **`Kernel<TMode, TSize, TStrategy, TPlatform>`:**
 
-| Parameter   | Description                                         |
-|-------------|-----------------------------------------------------|
-| `TMode`     | Bitmask of `EKernelMode` flags (see table below)    |
-| `TSize`     | Maximum concurrent tasks (must be > 0)              |
+| Parameter   | Description                                                |
+|-------------|------------------------------------------------------------|
+| `TMode`     | Bitmask of `EKernelMode` flags (see table below)           |
+| `TSize`     | Maximum concurrent tasks (must be > 0)                     |
 | `TStrategy` | Scheduling strategy class (e.g. `sched::SwitchStrategyRR`) |
-| `TPlatform` | Platform driver class (e.g. `PlatformDefault`)      |
+| `TPlatform` | Platform driver class (e.g. `PlatformDefault`)             |
 
 **`TMode` flag combinations:**
 
-| Flag              | Meaning                                                                                                                                                                                                               |
-|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `KERNEL_STATIC`   | Task list fixed before `Start()`; tasks cannot exit                                                                                                                                                                   |
-| `KERNEL_DYNAMIC`  | Tasks may be added (also from an ISR) or removed at runtime; exit is allowed                                                                                                                                                                |
-| `KERNEL_HRT`      | Hard Real-Time mode — tasks have deadlines and periods. Must combine with `KERNEL_STATIC` or `KERNEL_DYNAMIC`. Incompatible with `KERNEL_TICKLESS` and weighted strategies                                            |
-| `KERNEL_SYNC`     | Enables `sync::` primitives (Mutex, Event, Semaphore, etc.)                                                                                                                                                           |
-| `KERNEL_TICKLESS` | Low-power tickless idle. Requires `STK_TICKLESS_IDLE=1` in `stk_config.h`. Incompatible with `KERNEL_HRT`                                                                                                             |
-| `KERNEL_TELEMETRY`| Introspection for diagnostics: enables `IKernel::GetTaskState()` (compiled out and reports failure without it). Combines with any other mode |
+| Flag              | Meaning                                                                                                                                                                                                                      |
+|-------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `KERNEL_STATIC`   | Task list fixed before `Start()`; tasks cannot exit                                                                                                                                                                          |
+| `KERNEL_DYNAMIC`  | Tasks may be added (also from an ISR) or removed at runtime; exit is allowed                                                                                                                                                 |
+| `KERNEL_HRT`      | Hard Real-Time mode — tasks have deadlines and periods. Must combine with `KERNEL_STATIC` or `KERNEL_DYNAMIC`. Incompatible with `KERNEL_TICKLESS` and weighted strategies                                                   |
+| `KERNEL_SYNC`     | Enables `sync::` primitives (Mutex, Event, Semaphore, etc.)                                                                                                                                                                  |
+| `KERNEL_TICKLESS` | Low-power tickless idle. Requires `STK_TICKLESS_IDLE=1` in `stk_config.h`. Incompatible with `KERNEL_HRT`                                                                                                                    |
+| `KERNEL_TELEMETRY`| Introspection for diagnostics: enables `IKernel::GetTaskState()` (compiled out and reports failure without it). Combines with any other mode                                                                                 |
 | `KERNEL_TIMESLICE`| Per-task time-slicing: a running task is rotated behind its same-priority peers when its quantum expires. Requires a strategy with `TIMESLICE_API = 1` (e.g. `sched::SwitchStrategyPT32_TS`). Incompatible with `KERNEL_HRT` |
 
 `KERNEL_STATIC` and `KERNEL_DYNAMIC` are mutually exclusive. All illegal combinations are caught at compile time by `STK_STATIC_ASSERT`.
@@ -383,11 +385,11 @@ int main()
 
 `IKernel::AddTask(ITask *)` (and the HRT overload `AddTask(task, periodicity, deadline, start_delay)`, see below) returns an `EAddResult`. The task is added **immediately**, inside a critical section: no request is deferred to the tick, the caller does not yield or wait, and the task is scheduled from the next tick. It can be called before `Start()`, from a task, and from an ISR.
 
-| `EAddResult`         | Meaning                                                                                              |
-|----------------------|------------------------------------------------------------------------------------------------------|
-| `ADD_OK`             | The task was added                                                                                   |
-| `ADD_FAIL_POOL_FULL` | No free kernel slot (`TSize` reached). Retry once a task has exited                                  |
-| `ADD_FAIL_DUPLICATE` | The task or its stack is already added, or the task is still being removed. Application design error |
+| `EAddResult`         | Meaning                                                                                                                                                                            |
+|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ADD_OK`             | The task was added                                                                                                                                                                 |
+| `ADD_FAIL_POOL_FULL` | No free kernel slot (`TSize` reached). Retry once a task has exited                                                                                                                |
+| `ADD_FAIL_DUPLICATE` | The task or its stack is already added, or the task is still being removed. Application design error                                                                               |
 | `ADD_FAIL_INVALID`   | `nullptr` task, kernel not initialized, `KERNEL_HRT` (plain overload), `KERNEL_STATIC` after `Start()`, or (HRT overload) invalid timing parameters or a call outside `KERNEL_HRT` |
 
 - **Error handling depends on the mode** (same for both overloads). `KERNEL_DYNAMIC` only *returns* a failure and never asserts: the caller must check the result, otherwise the task is silently not added. `KERNEL_STATIC` asserts on a failure (a design error), in a release build the failure is only returned and the task is not added. The kernel is not changed by a failed call, and the task and stack collision check always runs, also in a release build.
@@ -463,7 +465,7 @@ Disables task switching while ticks, sleep timers, timeouts and ISRs keep runnin
 - **Failure results.** `LOCK_FAIL_ISR` when called from an ISR; `LOCK_FAIL` in `KERNEL_HRT` mode and when the kernel is not running (not started, or suspended).
 - **The holder must keep the CPU.** While locked, `Sleep()`, `SleepUntil()`, `Yield()`, `Wait()` and suspending the calling task must not be called: they `STK_ASSERT` in debug builds and are no-ops in release builds (`SleepUntil()` returns `false`, `Wait()` returns `WAIT_RESULT_FAIL`, `SuspendTask()` returns `SUSPEND_FAIL`). `Delay()` and suspending *another* task are allowed.
 - **Exit.** A task exit (`ExitTask()` or returning from `Run()`) cannot be refused: it asserts in debug builds; in release builds the task exits and the lock is released when it leaves the CPU, so it never passes on to another task.
-- **`stk::sync` primitives.** Only non-blocking use is valid: `NO_WAIT` / `Try*()` variants and acquisitions that succeed immediately. A call that would have to block asserts in debug builds; in release builds the timed / `bool` / `EWaitResult` variants return `WAIT_RESULT_FAIL`, while the void `Lock()` / `ReadLock()` of `Mutex`, `FastMutex` and `RWMutex` panic with `KERNEL_PANIC_ASSERT` (a contended lock under a scheduler lock is a deadlock). `sync::Barrier::WaitEx()` returns `BARRIER_FAILED`.
+- **`stk::sync` primitives.** Only non-blocking use is valid: `NO_WAIT` / `Try*()` variants and acquisitions that succeed immediately. A call that would have to block asserts in debug builds; in release builds the timed / `bool` / `EWaitResult` variants return `WAIT_RESULT_FAIL`, while the void `Lock()` / `ReadLock()` of `Mutex`, `FastMutex`, `UnfairMutex`, `UnfairFastMutex` and `RWMutex` panic with `KERNEL_PANIC_ASSERT` (a contended lock under a scheduler lock is a deadlock). `sync::Barrier::WaitEx()` returns `BARRIER_FAILED`.
 - **Time-slicing continues.** With `KERNEL_TIMESLICE` the running task is still charged while locked; rotation of an expired slice is deferred until unlock.
 - **Unlock latency.** A switch that became due while locked happens on the next tick after unlock.
 - **Tickless.** `IKernelService::Suspend()` (tickless idle) drops the lock; the state becomes `KSTATE_SUSPENDED`.
@@ -579,20 +581,20 @@ Context switching uses **SysTick** (tick source) → **PendSV** (lowest-priority
 
 **Key configuration macros** (set in `stk_config.h` before including STK):
 
-| Macro                      | Default           | Description                                     |
-|----------------------------|-------------------|-------------------------------------------------|
-| `STK_SYSTICK_HANDLER`      | `SysTick_Handler` | SysTick ISR name                                |
-| `STK_PENDSV_HANDLER`       | `PendSV_Handler`  | PendSV ISR name                                 |
-| `STK_SVC_HANDLER`          | `SVC_Handler`     | SVC ISR name                                    |
-| `STK_TICKLESS_IDLE`        | `0`               | Enable tickless low-power idle                  |
-| `STK_TICKLESS_USE_ARM_DWT` | `1`               | Use DWT for tickless drift correction (M3+)     |
-| `STK_ARCH_CPU_COUNT`       | `1`               | Number of cores (2 for RP2040/RP2350 dual-core) |
-| `STK_ARCH_GET_CPU_ID()`    | `0`               | Expression returning current core index         |
-| `STK_MPU`                  | `0`               | Enable MPU support (Cortex-M3+ with MPU present)|
-| `STK_MPU_STACK_GUARD`      | `0`               | Enable dynamic per-task MPU regions (requires `STK_MPU=1`) |
-| `STK_MPU_TASK_REGIONS`     | `2`               | Hardware regions per task: `2`, `4`, `6`, `8`, `12` or `16` (TrustZone Non-Secure side: `STK_MPU_TASK_REGIONS_NS`, same default) (see [MPU Configuration API](#mpu-configuration-api)) |
-| `STK_CORTEX_M_MPU_REGIONS_MAX` | `8`           | Total hardware MPU regions available on the core; override only if your part implements fewer/more than 8 |
-| `STK_CORE_FREQ_UNIFIED`    | `1`               | `1` if all cores share the same clock frequency; set `0` on SMP targets with per-core frequencies and update each core via `SetCpuFrequency(core_id, frequency)` |
+| Macro                          |      Default      | Description                                     |
+|--------------------------------|:-----------------:|-------------------------------------------------|
+| `STK_SYSTICK_HANDLER`          | `SysTick_Handler` | SysTick ISR name                                |
+| `STK_PENDSV_HANDLER`           | `PendSV_Handler`  | PendSV ISR name                                 |
+| `STK_SVC_HANDLER`              |   `SVC_Handler`   | SVC ISR name                                    |
+| `STK_TICKLESS_IDLE`            |        `0`        | Enable tickless low-power idle                  |
+| `STK_TICKLESS_USE_ARM_DWT`     |        `1`        | Use DWT for tickless drift correction (M3+)     |
+| `STK_ARCH_CPU_COUNT`           |        `1`        | Number of cores (2 for RP2040/RP2350 dual-core) |
+| `STK_ARCH_GET_CPU_ID()`        |        `0`        | Expression returning current core index         |
+| `STK_MPU`                      |        `0`        | Enable MPU support (Cortex-M3+ with MPU present)|
+| `STK_MPU_STACK_GUARD`          |        `0`        | Enable dynamic per-task MPU regions (requires `STK_MPU=1`) |
+| `STK_MPU_TASK_REGIONS`         |        `2`        | Hardware regions per task: `2`, `4`, `6`, `8`, `12` or `16` (TrustZone Non-Secure side: `STK_MPU_TASK_REGIONS_NS`, same default) (see [MPU Configuration API](#mpu-configuration-api)) |
+| `STK_CORTEX_M_MPU_REGIONS_MAX` |        `8`        | Total hardware MPU regions available on the core; override only if your part implements fewer/more than 8 |
+| `STK_CORE_FREQ_UNIFIED`        |        `1`        | `1` if all cores share the same clock frequency; set `0` on SMP targets with per-core frequencies and update each core via `SetCpuFrequency(core_id, frequency)` |
 
 `SystemCoreClock` must be set to the correct CPU frequency before `Initialize()` is called.
 
@@ -735,37 +737,39 @@ Requires `KERNEL_SYNC` in the kernel mode bitmask for most primitives. `ScopedCr
 
 **Primitives at a glance:**
 
-| Class                         | Header                  | Description                                                                                                                                                                                                                                                                                      |
-|-------------------------------|-------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `sync::ScopedCriticalSection` | `stk_sync_cs.h`         | RAII interrupt-disable critical section. Always available, ISR-safe. For data shared with ISRs or other cores, see [Critical section vs. scheduler lock](#critical-section-vs-scheduler-lock)                                                                                                    |
-| `sync::ConditionVariable`     | `stk_sync_cv.h`         | Monitor-style wait/notify. Foundation for Pipe, MessageQueue, EventFlags, BlockMemoryPool, BytePool                                                                                                                                                                                              |
-| `sync::Mutex`                 | `stk_sync_mutex.h`      | Recursive mutex. `Lock`, `TryLock`, `TimedLock`, `Unlock`. Direct handover on unlock to the next waiter per [wait order](#wait-order)                                                                                                                                                            |
-| `sync::FastMutex`             | `stk_sync_fastmutex.h`  | Non-recursive (binary) mutex, smaller and faster than `Mutex`. Self-lock fails/asserts. Handover per [wait order](#wait-order)                                                                                                                                                                   |
-| `sync::SpinLock`              | `stk_sync_spinlock.h`   | Recursive spinlock for ultra-short sections. ISR-unsafe                                                                                                                                                                                                                                          |
-| `sync::RWMutex`               | `stk_sync_rwmutex.h`    | Non-recursive reader-writer lock with writer-preference policy. Wait order is configurable for waiting writers only (`RWMutex(writer_order)`). RAII guards included                                                                                                                              |
-| `sync::SemaphoreT<T>`         | `stk_sync_semaphore.h`  | Counting semaphore with a selectable unsigned counter type (`uint8_t`/`uint16_t`/`uint32_t`/`uint64_t`). Direct handover on `Signal()`, `TrySignal()` (optionally with a per-call ceiling)                                                                                                       |
-| `sync::Semaphore`             | `stk_sync_semaphore.h`  | `typedef SemaphoreT<uint16_t> Semaphore`: default counting semaphore with a 16-bit counter (max count 0xFFFF)                                                                                                                                                                                    |
-| `sync::Event`                 | `stk_sync_event.h`      | Binary signal. Auto-reset or manual-reset. `Set`, `Reset`, `Wait`, `TryWait`, `Pulse`                                                                                                                                                                                                            |
-| `sync::EventFlagsT<T>`        | `stk_sync_eventflags.h` | Multi-flag group with a selectable unsigned flags word (`uint8_t`/`uint16_t`/`uint32_t`/`uint64_t`; MSB reserved for errors, so 7/15/31/63 usable flags). `OPT_WAIT_ANY` / `OPT_WAIT_ALL` / `OPT_NO_CLEAR`. Error sentinels. `Set`, `Clear`, `And`, `Get`, `Wait`, `WaitEx`, `Sync` (rendezvous) |
-| `sync::EventFlags`            | `stk_sync_eventflags.h` | `typedef EventFlagsT<uint32_t> EventFlags`: default 32-bit group (31 usable flags), source-compatible with earlier releases                                                                                                                                                                      |
-| `sync::Pipe`                  | `stk_sync_pipe.h`       | Runtime-sized FIFO ring-buffer over an external buffer, element size in bytes (`Pipe(buf, count, element_size)`), payloads copied with `memcpy`. Single-element and bulk read/write; `*Ex()` variants tell a timeout from a cancellation                                                         |
-| `sync::PipeT<T, N>`           | `stk_sync_pipe.h`       | Compile-time-sized, type-safe `Pipe` with internal storage and direct typed assignment                                                                                                                                                                                                           |
-| `sync::MessageQueue`          | `stk_sync_msgqueue.h`   | Opaque-message FIFO over external buffer. `Put/Get`, `TryPut/TryGet`, `Reset`                                                                                                                                                                                                                    |
-| `sync::Barrier`               | `stk_sync_barrier.h`    | Cyclic rendezvous point for a fixed-size group of tasks. `Wait` returns `true` for the last arriver; `WaitEx` reports cancellation (`BARRIER_CANCELED`) or a kernel failure (`BARRIER_FAILED`); `BARRIER_DELETED` if the barrier was destroyed meanwhile |
-| `sync::MessageQueueT<N, MSG>` | `stk_sync_msgqueue.h`   | `MessageQueue` with compile-time capacity and internal storage                                                                                                                                                                                                                                   |
+| Class                         | Header                       | Description                                                                                                                                                                                                                                                                                                                                                                                     |
+|-------------------------------|------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `sync::ScopedCriticalSection` | `stk_sync_cs.h`              | RAII interrupt-disable critical section. Always available, ISR-safe. For data shared with ISRs or other cores, see [Critical section vs. scheduler lock](#critical-section-vs-scheduler-lock)                                                                                                                                                                                                   |
+| `sync::ConditionVariable`     | `stk_sync_cv.h`              | Monitor-style wait/notify. Foundation for Pipe, MessageQueue, EventFlags, BlockMemoryPool, BytePool                                                                                                                                                                                                                                                                                             |
+| `sync::Mutex`                 | `stk_sync_mutex.h`           | Recursive mutex. `Lock`, `TryLock`, `TimedLock`, `Unlock`. Direct handover on unlock to the next waiter per [wait order](#wait-order)                                                                                                                                                                                                                                                           |
+| `sync::FastMutex`             | `stk_sync_fastmutex.h`       | Non-recursive (binary) mutex, smaller and faster than `Mutex`. Self-lock fails/asserts. Handover per [wait order](#wait-order)                                                                                                                                                                                                                                                                  |
+| `sync::UnfairMutex`           | `stk_sync_unfairmutex.h`     | Recursive mutex with "release" unlock semantic (counterpart of `Mutex` without direct hand-off): `Unlock()` frees the lock and wakes one waiter to compete for it, so the unlocker may take it again and no lock convoy forms under contention. No FIFO guarantee and no bound on the waiting time; the [wait order](#wait-order) only selects which waiter is woken first. Same API as `Mutex` |
+| `sync::UnfairFastMutex`       | `stk_sync_unfairfastmutex.h` | Non-recursive (binary) mutex with the same "release" unlock semantic as `UnfairMutex` (counterpart of `FastMutex`). Self-lock panics with `KERNEL_PANIC_SYNC_DEADLOCK`. Same API as `FastMutex`                                                                                                                                                                                                 |
+| `sync::SpinLock`              | `stk_sync_spinlock.h`        | Recursive spinlock for ultra-short sections. ISR-unsafe                                                                                                                                                                                                                                                                                                                                         |
+| `sync::RWMutex`               | `stk_sync_rwmutex.h`         | Non-recursive reader-writer lock with writer-preference policy. Wait order is configurable for waiting writers only (`RWMutex(writer_order)`). RAII guards included                                                                                                                                                                                                                             |
+| `sync::SemaphoreT<T>`         | `stk_sync_semaphore.h`       | Counting semaphore with a selectable unsigned counter type (`uint8_t`/`uint16_t`/`uint32_t`/`uint64_t`). Direct handover on `Signal()`, `TrySignal()` (optionally with a per-call ceiling)                                                                                                                                                                                                      |
+| `sync::Semaphore`             | `stk_sync_semaphore.h`       | `typedef SemaphoreT<uint16_t> Semaphore`: default counting semaphore with a 16-bit counter (max count 0xFFFF)                                                                                                                                                                                                                                                                                   |
+| `sync::Event`                 | `stk_sync_event.h`           | Binary signal. Auto-reset or manual-reset. `Set`, `Reset`, `Wait`, `TryWait`, `Pulse`                                                                                                                                                                                                                                                                                                           |
+| `sync::EventFlagsT<T>`        | `stk_sync_eventflags.h`      | Multi-flag group with a selectable unsigned flags word (`uint8_t`/`uint16_t`/`uint32_t`/`uint64_t`; MSB reserved for errors, so 7/15/31/63 usable flags). `OPT_WAIT_ANY` / `OPT_WAIT_ALL` / `OPT_NO_CLEAR`. Error sentinels. `Set`, `Clear`, `And`, `Get`, `Wait`, `WaitEx`, `Sync` (rendezvous)                                                                                                |
+| `sync::EventFlags`            | `stk_sync_eventflags.h`      | `typedef EventFlagsT<uint32_t> EventFlags`: default 32-bit group (31 usable flags), source-compatible with earlier releases                                                                                                                                                                                                                                                                     |
+| `sync::Pipe`                  | `stk_sync_pipe.h`            | Runtime-sized FIFO ring-buffer over an external buffer, element size in bytes (`Pipe(buf, count, element_size)`), payloads copied with `memcpy`. Single-element and bulk read/write; `*Ex()` variants tell a timeout from a cancellation                                                                                                                                                        |
+| `sync::PipeT<T, N>`           | `stk_sync_pipe.h`            | Compile-time-sized, type-safe `Pipe` with internal storage and direct typed assignment                                                                                                                                                                                                                                                                                                          |
+| `sync::MessageQueue`          | `stk_sync_msgqueue.h`        | Opaque-message FIFO over external buffer. `Put/Get`, `TryPut/TryGet`, `Reset`                                                                                                                                                                                                                                                                                                                   |
+| `sync::Barrier`               | `stk_sync_barrier.h`         | Cyclic rendezvous point for a fixed-size group of tasks. `Wait` returns `true` for the last arriver; `WaitEx` reports cancellation (`BARRIER_CANCELED`) or a kernel failure (`BARRIER_FAILED`); `BARRIER_DELETED` if the barrier was destroyed meanwhile                                                                                                                                        |
+| `sync::MessageQueueT<N, MSG>` | `stk_sync_msgqueue.h`        | `MessageQueue` with compile-time capacity and internal storage                                                                                                                                                                                                                                                                                                                                  |
 
 **ISR safety at a glance:**
 
-| Primitive                                                  | ISR-safe operations                                                               |
-|------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| `ScopedCriticalSection`                                    | All                                                                               |
-| `Event`                                                    | `Set()`, `Pulse()`, `Reset()`, `TryWait()`                                        |
-| `EventFlagsT<T>` / `EventFlags`                            | `Set()`, `Clear()`, `And()`, `Get()`, `TryWait()`, `TryWaitEx()`, `Wait(NO_WAIT)` |
-| `SemaphoreT<T>` / `Semaphore`                              | `Signal()`, `TrySignal()`, `TryWait()`, `GetCount()`                              |
-| `ConditionVariable`                                        | `NotifyOne()`, `NotifyAll()`, `Wait(NO_WAIT)`                                     |
-| `Pipe`                                                     | All `Try*` and `NO_WAIT` variants                                                 |
-| `MessageQueue`                                             | `Put(NO_WAIT)`, `TryPut()`, `Get(NO_WAIT)`, `TryGet()`, `Reset()`                 |
-| `SpinLock` / `Mutex` / `FastMutex` / `RWMutex` / `Barrier` | None                                                                              |
+| Primitive                                                                                      | ISR-safe operations                                                               |
+|------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| `ScopedCriticalSection`                                                                        | All                                                                               |
+| `Event`                                                                                        | `Set()`, `Pulse()`, `Reset()`, `TryWait()`                                        |
+| `EventFlagsT<T>` / `EventFlags`                                                                | `Set()`, `Clear()`, `And()`, `Get()`, `TryWait()`, `TryWaitEx()`, `Wait(NO_WAIT)` |
+| `SemaphoreT<T>` / `Semaphore`                                                                  | `Signal()`, `TrySignal()`, `TryWait()`, `GetCount()`                              |
+| `ConditionVariable`                                                                            | `NotifyOne()`, `NotifyAll()`, `Wait(NO_WAIT)`                                     |
+| `Pipe`                                                                                         | All `Try*` and `NO_WAIT` variants                                                 |
+| `MessageQueue`                                                                                 | `Put(NO_WAIT)`, `TryPut()`, `Get(NO_WAIT)`, `TryGet()`, `Reset()`                 |
+| `SpinLock` / `Mutex` / `FastMutex` / `UnfairMutex` / `UnfairFastMutex` / `RWMutex` / `Barrier` | None                                                                              |
 
 > While the [scheduler is locked](#scheduler-lock), only the non-blocking forms (`NO_WAIT`, `Try*()`, immediately successful acquisitions) may be used from the lock holder.
 
@@ -801,7 +805,7 @@ Ties are always broken by arrival order. The wait list is kept in arrival order 
 | `SwitchStrategyRM`                                         | `WAIT_ORDER_PERIOD`          |
 | `SwitchStrategyDM`                                         | `WAIT_ORDER_DEADLINE_FIXED`  |
 
-**Configuring it.** Every primitive accepts an `EWaitOrder` as its last constructor argument (default `STK_SYNC_WAIT_ORDER_DEFAULT`): `Mutex`, `FastMutex`, `ConditionVariable`, `Event(manual_reset, initial_state, order)`, `SemaphoreT(initial, max, order)`, `Pipe`, `PipeT`, `MessageQueue`, `MessageQueueT`. `RWMutex(writer_order)` applies it to waiting writers only (readers are released together with `NotifyAll`, writer preference is unchanged). `EventFlagsT` and `Barrier` wake all waiters at once, so the order does not apply. Any object derived from `SyncObjectBase` can be changed later with `SetWaitOrder()`.
+**Configuring it.** Every primitive accepts an `EWaitOrder` as its last constructor argument (default `STK_SYNC_WAIT_ORDER_DEFAULT`): `Mutex`, `FastMutex`, `UnfairMutex`, `UnfairFastMutex`, `ConditionVariable`, `Event(manual_reset, initial_state, order)`, `SemaphoreT(initial, max, order)`, `Pipe`, `PipeT`, `MessageQueue`, `MessageQueueT`. `RWMutex(writer_order)` applies it to waiting writers only (readers are released together with `NotifyAll`, writer preference is unchanged). `EventFlagsT` and `Barrier` wake all waiters at once, so the order does not apply. Any object derived from `SyncObjectBase` can be changed later with `SetWaitOrder()`.
 
 ```cpp
 stk::sync::Mutex      g_Bus;                                   // WAIT_ORDER_AUTO: follows the kernel strategy
@@ -854,7 +858,7 @@ Destroying a primitive while tasks are blocked on it is supported. Every built-i
 
 | Primitive                                       | How a waiter learns the object was deleted                                                                  |
 |-------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
-| `Mutex` / `FastMutex` `TimedLockEx()`           | Returns `WAIT_RESULT_DELETED`                                                                               |
+| `Mutex` / `FastMutex` / `UnfairMutex` / `UnfairFastMutex` `TimedLockEx()` | Returns `WAIT_RESULT_DELETED`                                                                               |
 | `RWMutex` `TimedLockEx()`, `TimedReadLockEx()`  | Returns `WAIT_RESULT_DELETED`; the writer queue is not touched                                              |
 | `Event`, `SemaphoreT`, `ConditionVariable`      | `WaitEx()` returns `WAIT_RESULT_DELETED`                                                                |
 | `EventFlagsT` `*Ex()` waits                     | Error flag `ERROR_DELETED` (`ERROR_MASK \| 0x20`) in the returned word; the actual-flags output is `0`      |
@@ -863,7 +867,7 @@ Destroying a primitive while tasks are blocked on it is supported. Every built-i
 
 Notes:
 
-- **Void lock calls still panic.** `Mutex::Lock()`, `FastMutex::Lock()`, `RWMutex::ReadLock()` / `WriteLock()` have no way to report a result, so a `WAIT_RESULT_DELETED` there ends in `KERNEL_PANIC_ASSERT`, the same as for any other failed wait. Use `TimedLockEx()` where the lock may be destroyed under the waiter. `bool`-returning waits (`Event::Wait()`, `Semaphore::Wait()`, `ConditionVariable::Wait()`) return `false`.
+- **Void lock calls still panic.** `Mutex::Lock()`, `FastMutex::Lock()`, `UnfairMutex::Lock()`, `UnfairFastMutex::Lock()`, `RWMutex::ReadLock()` / `WriteLock()` have no way to report a result, so a `WAIT_RESULT_DELETED` there ends in `KERNEL_PANIC_ASSERT`, the same as for any other failed wait. Use `TimedLockEx()` where the lock may be destroyed under the waiter. `bool`-returning waits (`Event::Wait()`, `Semaphore::Wait()`, `ConditionVariable::Wait()`) return `false`.
 - **Destroying a still-owned mutex.** Waiters are released with `WAIT_RESULT_DELETED`, but a task that owned the mutex keeps the priority it inherited from those waiters; nothing restores it. Unlock before destroying when priority inheritance matters.
 - **Destructor assertions.** The destructors of the primitives no longer assert that the object is idle when tasks are waiting, since a task can only wait on a held lock or an exhausted pool. `RWMutex` still asserts that it is unlocked unless writers or readers are waiting; `BlockMemoryPool` and `BytePool` assert that all blocks were returned unless tasks are waiting for one.
 - **Ordering.** Waiters are made ready in wait-list (arrival) order, not in [wait order](#wait-order) order; the scheduler then runs them according to the active strategy. All of them become ready within the one critical section, so none can observe a half-destroyed object.
@@ -1162,36 +1166,36 @@ int main()
 
 All macros below can be defined in `stk_config.h`. Macros marked **required** must be set; all others have the shown defaults.
 
-| Macro                          | Default              | Description                                                                                                                                                                                                                                                            |
-|--------------------------------|:--------------------:|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `_STK_ARCH_ARM_CORTEX_M`       | —                    | **Required (one arch)** — select ARM Cortex-M port                                                                                                                                                                                                                     |
-| `_STK_ARCH_RISC_V`             | —                    | **Required (one arch)** — select RISC-V port                                                                                                                                                                                                                           |
-| `_STK_ARCH_X86_WIN32`          | —                    | **Required (one arch)** — select x86 Win32 simulation port                                                                                                                                                                                                             |
-| `STK_TICKLESS_IDLE`            | `0`                  | `1` = enable tickless low-power idle                                                                                                                                                                                                                                   |
-| `STK_TICKLESS_USE_ARM_DWT`     | `1`                  | `1` = use DWT for tickless drift correction (Cortex-M3+)                                                                                                                                                                                                               |
-| `STK_TICKLESS_TICKS_MAX`       | `1000`               | Maximum ticks the timer may be suppressed per idle interval                                                                                                                                                                                                            |
-| `STK_ARCH_CPU_COUNT`           | `1`                  | Number of CPU cores (SMP)                                                                                                                                                                                                                                              |
-| `STK_ARCH_GET_CPU_ID()`        | `0`                  | Expression returning the calling core's index                                                                                                                                                                                                                          |
-| `STK_CORE_FREQ_UNIFIED`        | `1`                  | `1` = all CPU cores share the same clock frequency. Set `0` on SMP targets with independent per-core clocks and call `IPlatform::SetCpuFrequency(core_id, frequency)` to report each core's frequency at runtime                                                       |
-| `STK_STACK_SIZE_MIN`           | arch-dependent       | Minimum stack size in `Word` elements                                                                                                                                                                                                                                  |
-| `STK_SLEEP_TRAP_STACK_SIZE`    | `STK_STACK_SIZE_MIN` | Sleep trap stack size                                                                                                                                                                                                                                                  |
-| `STK_STACK_MEMORY_ALIGN`       | arch-dependent       | Required stack buffer alignment (bytes)                                                                                                                                                                                                                                |
-| `STK_STACK_GUARD`              | `1`                  | `1` = kernel checks stack health on every context switch                                                                                                                                                                                                               |
-| `STK_CS_NESTINGS_MAX`          | `16`                 | Maximum critical section nesting depth                                                                                                                                                                                                                                 |
-| `STK_STRICT_COMPLIANCY`        | `0`                  | `1` = disable workarounds that break MISRA/safety-critical rules                                                                                                                                                                                                       |
-| `STK_TLS`                      | `0`                  | `1` = enable per-task thread-local storage                                                                                                                                                                                                                             |
-| `STK_TLS_PREFER_REGISTER`      | `0` (`1` on RISC-V)  | `1` = keep the TLS pointer in a CPU register (`r9`/`tp`) instead of `Stack::tls`                                                                                                                                                                                       |
-| `STK_MPU`                      | `0`                  | `1` = enable MPU (Cortex-M) / PMP (RISC-V) support                                                                                                                                                                                                                     |
-| `STK_MPU_STACK_GUARD`          | `0`                  | `1` = give each task `STK_MPU_TASK_REGIONS` dynamic MPU/PMP regions (auto stack guard + app-defined), reprogrammed every context switch. Requires `STK_MPU=1`                                                                                                          |
-| `STK_MPU_TASK_REGIONS`         | `2`                  | Dynamic MPU regions per task when `STK_MPU_STACK_GUARD=1`: `2`, `4`, `6`, `8`, `12` or `16`. One region is always the automatic stack guard (region 0 on Cortex-M, the last used slot on RISC-V); the rest are supplied via `ITask::GetMpuRegions()`                   |
-| `STK_RISCV_USER_MODE`          | follows `STK_MPU`    | RISC-V: `1` = `ACCESS_USER` tasks run in U-mode (can be used without `STK_MPU`, see [PMP Configuration API](#pmp-configuration-api))                                                                                                                                   |
-| `STK_SEGGER_SYSVIEW`           | `0`                  | `1` = enable SEGGER SystemView tracing                                                                                                                                                                                                                                 |
-| `STK_SYNC_DEBUG_NAMES`         | `0`                  | `1` = enable debug names for sync objects                                                                                                                                                                                                                              |
+| Macro                          |        Default         | Description                                                                                                                                                                                                                                                          |
+|--------------------------------|:----------------------:|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `_STK_ARCH_ARM_CORTEX_M`       |           —            | **Required (one arch)** — select ARM Cortex-M port                                                                                                                                                                                                                   |
+| `_STK_ARCH_RISC_V`             |           —            | **Required (one arch)** — select RISC-V port                                                                                                                                                                                                                         |
+| `_STK_ARCH_X86_WIN32`          |           —            | **Required (one arch)** — select x86 Win32 simulation port                                                                                                                                                                                                           |
+| `STK_TICKLESS_IDLE`            |          `0`           | `1` = enable tickless low-power idle                                                                                                                                                                                                                                 |
+| `STK_TICKLESS_USE_ARM_DWT`     |          `1`           | `1` = use DWT for tickless drift correction (Cortex-M3+)                                                                                                                                                                                                             |
+| `STK_TICKLESS_TICKS_MAX`       |         `1000`         | Maximum ticks the timer may be suppressed per idle interval                                                                                                                                                                                                          |
+| `STK_ARCH_CPU_COUNT`           |          `1`           | Number of CPU cores (SMP)                                                                                                                                                                                                                                            |
+| `STK_ARCH_GET_CPU_ID()`        |          `0`           | Expression returning the calling core's index                                                                                                                                                                                                                        |
+| `STK_CORE_FREQ_UNIFIED`        |          `1`           | `1` = all CPU cores share the same clock frequency. Set `0` on SMP targets with independent per-core clocks and call `IPlatform::SetCpuFrequency(core_id, frequency)` to report each core's frequency at runtime                                                     |
+| `STK_STACK_SIZE_MIN`           |     arch-dependent     | Minimum stack size in `Word` elements                                                                                                                                                                                                                                |
+| `STK_SLEEP_TRAP_STACK_SIZE`    |  `STK_STACK_SIZE_MIN`  | Sleep trap stack size                                                                                                                                                                                                                                                |
+| `STK_STACK_MEMORY_ALIGN`       |     arch-dependent     | Required stack buffer alignment (bytes)                                                                                                                                                                                                                              |
+| `STK_STACK_GUARD`              |          `1`           | `1` = kernel checks stack health on every context switch                                                                                                                                                                                                             |
+| `STK_CS_NESTINGS_MAX`          |          `16`          | Maximum critical section nesting depth                                                                                                                                                                                                                               |
+| `STK_STRICT_COMPLIANCY`        |          `0`           | `1` = disable workarounds that break MISRA/safety-critical rules                                                                                                                                                                                                     |
+| `STK_TLS`                      |          `0`           | `1` = enable per-task thread-local storage                                                                                                                                                                                                                           |
+| `STK_TLS_PREFER_REGISTER`      |  `0` (`1` on RISC-V)   | `1` = keep the TLS pointer in a CPU register (`r9`/`tp`) instead of `Stack::tls`                                                                                                                                                                                     |
+| `STK_MPU`                      |          `0`           | `1` = enable MPU (Cortex-M) / PMP (RISC-V) support                                                                                                                                                                                                                   |
+| `STK_MPU_STACK_GUARD`          |          `0`           | `1` = give each task `STK_MPU_TASK_REGIONS` dynamic MPU/PMP regions (auto stack guard + app-defined), reprogrammed every context switch. Requires `STK_MPU=1`                                                                                                        |
+| `STK_MPU_TASK_REGIONS`         |          `2`           | Dynamic MPU regions per task when `STK_MPU_STACK_GUARD=1`: `2`, `4`, `6`, `8`, `12` or `16`. One region is always the automatic stack guard (region 0 on Cortex-M, the last used slot on RISC-V); the rest are supplied via `ITask::GetMpuRegions()`                 |
+| `STK_RISCV_USER_MODE`          |   follows `STK_MPU`    | RISC-V: `1` = `ACCESS_USER` tasks run in U-mode (can be used without `STK_MPU`, see [PMP Configuration API](#pmp-configuration-api))                                                                                                                                 |
+| `STK_SEGGER_SYSVIEW`           |          `0`           | `1` = enable SEGGER SystemView tracing                                                                                                                                                                                                                               |
+| `STK_SYNC_DEBUG_NAMES`         |          `0`           | `1` = enable debug names for sync objects                                                                                                                                                                                                                            |
 | `STK_SYNC_WAIT_ORDER_DEFAULT`  | `stk::WAIT_ORDER_AUTO` | Default `EWaitOrder` of all sync objects (`SyncObjectBase`). `WAIT_ORDER_AUTO` defers to the order the kernel recommends for its mode and strategy; define as `stk::WAIT_ORDER_FIFO` to keep arrival order everywhere. Overridable per object, see [Wait order](#wait-order) |
-| `STK_SYSTICK_HANDLER`          | `SysTick_Handler`    | ARM: SysTick ISR symbol name                                                                                                                                                                                                                                           |
-| `STK_PENDSV_HANDLER`           | `PendSV_Handler`     | ARM: PendSV ISR symbol name                                                                                                                                                                                                                                            |
-| `STK_SVC_HANDLER`              | `SVC_Handler`        | ARM/RISC-V: SVC/exception handler symbol name                                                                                                                                                                                                                          |
-| `STK_TIMER_THREADS_COUNT`      | `1`                  | TimerHost: number of callback handler tasks                                                                                                                                                                                                                            |
-| `STK_TIMER_HANDLER_STACK_SIZE` | `256`                | TimerHost: handler task stack size (words)                                                                                                                                                                                                                             |
-| `STK_TIMER_COUNT_MAX`          | `32`                 | TimerHost: max concurrently active timers                                                                                                                                                                                                                              |
-| `STK_PANIC_HANDLER(id)`        | spin loop            | Override with a platform-specific fault handler                                                                                                                                                                                                                        |
+| `STK_SYSTICK_HANDLER`          |   `SysTick_Handler`    | ARM: SysTick ISR symbol name                                                                                                                                                                                                                                         |
+| `STK_PENDSV_HANDLER`           |    `PendSV_Handler`    | ARM: PendSV ISR symbol name                                                                                                                                                                                                                                          |
+| `STK_SVC_HANDLER`              |     `SVC_Handler`      | ARM/RISC-V: SVC/exception handler symbol name                                                                                                                                                                                                                        |
+| `STK_TIMER_THREADS_COUNT`      |          `1`           | TimerHost: number of callback handler tasks                                                                                                                                                                                                                          |
+| `STK_TIMER_HANDLER_STACK_SIZE` |         `256`          | TimerHost: handler task stack size (words)                                                                                                                                                                                                                           |
+| `STK_TIMER_COUNT_MAX`          |          `32`          | TimerHost: max concurrently active timers                                                                                                                                                                                                                            |
+| `STK_PANIC_HANDLER(id)`        |       spin loop        | Override with a platform-specific fault handler                                                                                                                                                                                                                      |

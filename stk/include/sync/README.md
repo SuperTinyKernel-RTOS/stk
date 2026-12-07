@@ -5,11 +5,11 @@
 ## Features
 
 - **Zero Dynamic Allocation**: Objects are allocated statically or on stack. The C API uses opaque memory containers (`stk_xxx_mem_t`) to guarantee alignment and size without heap usage.
-- **Direct Resource Handover**: Resources are immediately assigned to the next waiter (selected by the [wait order](#wait-order)) upon release. If the newly readied task is the highest-priority, an immediate context switch occurs.
+- **Direct Resource Handover**: Resources are immediately assigned to the next waiter (selected by the [wait order](#wait-order)) upon release. If the newly readied task is the highest-priority, an immediate context switch occurs. The exceptions are `sync::UnorderedMutex` and `sync::UnorderedFastMutex`, which only free the lock and wake a waiter to compete for it (no lock convoy, no FIFO guarantee).
 - **Low-Power Optimization**: Blocking `Wait` operations remove tasks from the ready list, allowing the CPU to enter low-power sleep (e.g., `WFI`).
 - **Configurable Wait Order**: Which blocked task is served next is an `EWaitOrder` policy, see [Wait Order](#wait-order). The default (`WAIT_ORDER_AUTO`) follows the kernel's scheduling strategy: arrival order (FIFO, fair) for round-robin strategies, highest priority first for priority-based ones, earliest deadline first in `KERNEL_HRT`. Ties are always broken by arrival order.
 - **Non-blocking Polling**: Supports `TryWait` and `TryLock` for checking status without yielding the CPU, ideal for zero-latency performance loops.
-- **Nesting Support**: Both `sync::Mutex` and `sync::SpinLock` support recursive acquisition from the same thread (`sync::FastMutex` is deliberately non-recursive).
+- **Nesting Support**: `sync::Mutex`, `sync::UnorderedMutex` and `sync::SpinLock` support recursive acquisition from the same thread (`sync::FastMutex` and `sync::UnorderedFastMutex` are deliberately non-recursive).
 - **C compatible**: While implemented in C++, a comprehensive C API is provided to allow these primitives to be used in pure C projects.
 
 ---
@@ -29,6 +29,7 @@ A recursive mutual exclusion primitive used to protect shared resources.
 - **Wait Order**: `Mutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)` selects which waiter receives ownership on `Unlock()`, see [Wait Order](#wait-order).
 - **Priority Inheritance**: Temporarily boosts the priority of the lock owner when a higher-priority task blocks on `Lock()`/`TimedLock()`, mitigating priority inversion; the boost is restored automatically on `Unlock()` (no-op on switch strategies that don't support priority inheritance).
 - **Deletion-aware**: `TimedLockEx()` returns `WAIT_RESULT_DELETED` if the mutex is destroyed while the task waits, see [Deleting a primitive that has waiters](#deleting-a-primitive-that-has-waiters).
+- **Direct Handover**: `Unlock()` transfers the ownership to the next waiter before it runs (fair, bounded wait), but a task which unlocks and locks again blocks every time: a lock convoy under contention. For short critical sections shared by tasks which re-lock in a loop use [`sync::UnorderedMutex`](#4-unordered-mutex-syncunorderedmutex).
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
 ### 3. Fast Mutex (`sync::FastMutex`)
@@ -42,13 +43,33 @@ A lightweight non-recursive (binary) mutex with ownership tracking.
 - **Deletion-aware**: `TimedLockEx()` returns `WAIT_RESULT_DELETED` if the mutex is destroyed while the task waits.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 4. Spinlock (`sync::SpinLock`)
+### 4. Unordered Mutex (`sync::UnorderedMutex`)
+A recursive mutex with "release" unlock semantic: the counterpart of `sync::Mutex` without direct hand-off.
+- **Release on Unlock**: `Unlock()` frees the lock and wakes one waiter to compete for it. The unlocker (or any other running task) may take the lock again before the woken waiter runs; a waiter which lost the race blocks again and the remaining timeout is honored (absolute deadline). This is the policy of FreeRTOS and most OS mutexes: no lock convoy, throughput under contention is close to that of an uncontended mutex.
+- **Trade-offs**: No FIFO guarantee and no bound on the waiting time (a waiter can lose the race repeatedly, in practice limited by time slicing). Use it for short critical sections shared by tasks which re-lock in a loop; prefer `sync::Mutex` where fairness and a bounded wait matter.
+- **Features**: Same API as `sync::Mutex`: `Lock`, `TryLock`, `Unlock`, `TimedLock`, `TimedLockEx`, `GetOwner()`, `IsLocked()` and `GetRecursionCount()`; max recursion depth is `0xFFFE`.
+- **Wait Order**: `UnorderedMutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)`. The order only selects which waiter is woken first, it is not guaranteed to receive the lock, see [Wait Order](#wait-order).
+- **Priority Inheritance**: Supported in the same way as `sync::Mutex`. A task which takes the lock ahead of the waiters inherits the boost of the highest-priority one (no-op on switch strategies that don't support priority inheritance).
+- **Deletion-aware**: `TimedLockEx()` returns `WAIT_RESULT_DELETED` if the mutex is destroyed while the task waits.
+- **Low-Power Aware**: Waiting tasks are suspended by the kernel.
+
+### 5. Unordered Fast Mutex (`sync::UnorderedFastMutex`)
+A lightweight non-recursive (binary) mutex with "release" unlock semantic: `sync::FastMutex` without direct hand-off.
+- **Release on Unlock**: Same unlock semantic as `sync::UnorderedMutex`: `Unlock()` frees the lock and wakes one waiter to compete for it, see above for the trade-offs.
+- **Features**: Same API as `sync::FastMutex`: `Lock`, `TryLock`, `Unlock`, `TimedLock`, `TimedLockEx`, `GetOwner()` and `IsLocked()`. Keeps no recursion counter, the only state is the owner thread id.
+- **Non-Recursive**: A thread that already owns the mutex must not lock it again: `Lock()`, `TryLock()`, `TimedLock()` and `TimedLockEx()` raise `KERNEL_PANIC_SYNC_DEADLOCK` in every build (debug and release).
+- **Wait Order**: `UnorderedFastMutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)`, see [Wait Order](#wait-order).
+- **Priority Inheritance**: Supported in the same way as `sync::UnorderedMutex`.
+- **Deletion-aware**: `TimedLockEx()` returns `WAIT_RESULT_DELETED` if the mutex is destroyed while the task waits.
+- **Low-Power Aware**: Waiting tasks are suspended by the kernel.
+
+### 6. Spinlock (`sync::SpinLock`)
 A high-performance recursive spinlock for very short critical sections.
 - **Features**: Supports `Lock`, `TryLock`, and `Unlock`.
 - **Low Latency**: Bypasses the kernel wait-list logic for the "fast path" acquisition; suitable for sections where a context switch would be more expensive than spinning.
 - **Recursive**: Allows the owning thread to acquire the lock multiple times without deadlocking. Max recursion depth is `0xFFFE`.
 
-### 5. Condition Variable (`sync::ConditionVariable`)
+### 7. Condition Variable (`sync::ConditionVariable`)
 Used in conjunction with a Mutex to wait for specific application states.
 - **Features**: `Wait`, `NotifyOne`, and `NotifyAll`.
 - **Wait Order**: `ConditionVariable(EWaitOrder order = ...)` selects the task woken by `NotifyOne()`, see [Wait Order](#wait-order). `NotifyAll()` wakes everybody.
@@ -57,14 +78,14 @@ Used in conjunction with a Mutex to wait for specific application states.
 - **Real-time**: Releases mutex and suspends task atomically, ensuring no "lost wake-up" signals.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 6. Event (`sync::Event`)
+### 8. Event (`sync::Event`)
 A binary signaling primitive supporting Auto-reset and Manual-reset modes.
 - **Manual Reset**: Remains signaled until explicitly reset.
 - **Auto Reset**: Resets automatically after waking a single waiting task, selected by the [wait order](#wait-order) (`Event(manual_reset, initial_state, order)`).
 - **Pulse**: Wakes waiting tasks and immediately resets the event (similar to Win32 API).
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 7. Semaphore (`sync::Semaphore` / `sync::SemaphoreT<T>`)
+### 9. Semaphore (`sync::Semaphore` / `sync::SemaphoreT<T>`)
 A counting signaling primitive used for resource tracking or producer-consumer patterns.
 - **Selectable Counter Type**: `sync::SemaphoreT<T>` is a template over an unsigned counter type `T` (`uint8_t`, `uint16_t`, `uint32_t`, `uint64_t`); signed types are rejected at compile time. `sync::Semaphore` is a `typedef` for `SemaphoreT<uint16_t>` (max count `0xFFFF`), so existing code keeps working unchanged. `SemaphoreT<T>::COUNT_MAX` is the maximum value of `T`, and `CounterValueType` exposes the counter type. Note that `uint8_t` does not necessarily reduce the object size because of alignment padding, verify with `sizeof()` on your target.
 - **Wide Counters**: A counter wider than a pointer (e.g. `uint64_t` on a 32-bit MCU) is supported: all updates are done under a critical section, and `GetCount()` takes it too, so the value can never be read torn. Counters up to the native word size are read with a single aligned load.
@@ -75,7 +96,7 @@ A counting signaling primitive used for resource tracking or producer-consumer p
 - **Cancellable Waits**: `WaitEx()` returns the full `EWaitResult` (`WAIT_RESULT_SIGNAL`, `WAIT_RESULT_TIMEOUT`, `WAIT_RESULT_CANCELED`, `WAIT_RESULT_DELETED`, `WAIT_RESULT_FAIL`), letting callers distinguish a timeout from a wait cancelled via `IKernel::CancelTaskWait()`; a non-signal result never consumes a token.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 8. Pipe (`sync::Pipe` / `sync::PipeT<T, Capacity>`)
+### 10. Pipe (`sync::Pipe` / `sync::PipeT<T, Capacity>`)
 A thread-safe FIFO communication channel for inter-task data passing, internally synchronized via a critical section and condition variables. Comes in two variants:
 - **`sync::Pipe`**: Runtime-sized, operates over a caller-supplied external byte buffer. Parameterized at construction time by element size; all transfers use `memcpy`, so element types do not need to be C++ assignable — ideal for heterogeneous or C-ABI structs.
 - **`sync::PipeT<T, Capacity>`**: Compile-time-sized, type-safe, owns its storage internally. Parameterized on a concrete type `T` with a fully typed `T&`-based API; uses direct typed assignment for scalar types and a per-element fallback for non-scalar types.
@@ -85,7 +106,7 @@ A thread-safe FIFO communication channel for inter-task data passing, internally
 - **Blocking semantics**: `Write()` blocks if the pipe is full; `Read()` blocks if the pipe is empty, until the timeout expires.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 9. Message Queue (`sync::MessageQueue` / `sync::MessageQueueT<N, MSG>`)
+### 11. Message Queue (`sync::MessageQueue` / `sync::MessageQueueT<N, MSG>`)
 A fixed-capacity, fixed-message-size FIFO queue for inter-task communication over opaque byte messages.
 - **Buffer flexibility**: `MessageQueue` operates over an externally supplied buffer; `MessageQueueT<N, MSG>` owns its storage internally with compile-time capacity and message size.
 - **C-ABI friendly**: Message payload is always transferred via `memcpy`, so the message type does not need to be a C++ assignable type.
@@ -96,7 +117,7 @@ A fixed-capacity, fixed-message-size FIFO queue for inter-task communication ove
 - **Reset support**: `Reset()` discards all messages and wakes blocked producers.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 10. Event Flags (`sync::EventFlags` / `sync::EventFlagsT<T>`)
+### 12. Event Flags (`sync::EventFlags` / `sync::EventFlagsT<T>`)
 A multi-flag synchronization primitive for coordinating multiple independent events within a single object.
 - **Selectable Flags Type**: `sync::EventFlagsT<T>` is a template over an unsigned flags word type `T` (`uint8_t`, `uint16_t`, `uint32_t`, `uint64_t`); signed types are rejected at compile time. `sync::EventFlags` is a `typedef` for `EventFlagsT<uint32_t>` (31 usable flags), so existing code keeps working unchanged. `EventFlagsT<T>::FlagsValueType` exposes the flags type, `FLAGS_MAX` is the maximum value of `T` and `FLAGS_MASK` the mask of all usable bits. Note that `uint8_t` does not necessarily reduce the object size because of alignment padding, verify with `sizeof()` on your target.
 - **Reserved Error Bit**: The most significant bit of `T` (`ERROR_MASK`: bit 7, 15, 31 or 63) is reserved as the error indicator of the legacy `Wait()`/`Set()`/`Clear()` API and must never be set by the caller, leaving `8 * sizeof(T) - 1` usable flags (7, 15, 31 or 63). The `ERROR_*` sentinels are of type `T`. `options` (`OPT_*`) is always `uint32_t` regardless of `T`.
@@ -112,7 +133,7 @@ A multi-flag synchronization primitive for coordinating multiple independent eve
 - **Status/flags separation**: `WaitEx(flags, options, timeout, actual_flags)` and `TryWaitEx(flags, options, actual_flags)` return a full `EWaitResult` (`WAIT_RESULT_SIGNAL`, `WAIT_RESULT_TIMEOUT`, `WAIT_RESULT_CANCELED`, `WAIT_RESULT_DELETED`, `WAIT_RESULT_FAIL`) and report the entire flags word (taken before auto-clear) via `actual_flags`, so no bit is overloaded as an error indicator (equivalent of ThreadX `tx_event_flags_get()`). Invalid arguments and a blocking wait from an ISR are reported as `WAIT_RESULT_FAIL`.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 11. Reader-Writer Mutex (`sync::RWMutex`)
+### 13. Reader-Writer Mutex (`sync::RWMutex`)
 A synchronization primitive that allows multiple concurrent readers or one exclusive writer.
 - **Writer Preference Policy**: Prevents writer starvation by blocking new readers when writers are waiting.
 - **Shared Access**: Multiple tasks can acquire `ReadLock()` simultaneously for read-only operations.
@@ -120,10 +141,10 @@ A synchronization primitive that allows multiple concurrent readers or one exclu
 - **Wait Order**: `RWMutex(EWaitOrder writer_order = ...)` applies to waiting writers only; waiting readers are released together, and writer preference is unchanged. See [Wait Order](#wait-order).
 - **Timeout Support**: `TimedReadLock()` and `TimedLock()` with configurable timeouts; the `TimedReadLockEx()` / `TimedLockEx()` variants return the full `EWaitResult`, including `WAIT_RESULT_DELETED` when the lock is destroyed while the task waits (the writer queue is left untouched in that case).
 - **RAII Guards**: `ScopedTimedReadMutex` and `ScopedTimedLock` acquire on construction and release automatically on scope exit.
-- **Non-Recursive**: Unlike `sync::Mutex` and `sync::SpinLock` (but like `sync::FastMutex`), a task must not call `ReadLock()` or `Lock()` again before releasing it — doing so will deadlock.
+- **Non-Recursive**: Unlike `sync::Mutex`, `sync::UnorderedMutex` and `sync::SpinLock` (but like `sync::FastMutex` and `sync::UnorderedFastMutex`), a task must not call `ReadLock()` or `Lock()` again before releasing it — doing so will deadlock.
 - **Low-Power Aware**: Waiting tasks are suspended by the kernel.
 
-### 12. Barrier (`sync::Barrier`)
+### 14. Barrier (`sync::Barrier`)
 A cyclic rendezvous point that blocks a fixed-size group of tasks until all of them have arrived.
 - **Cyclic**: Automatically resets after releasing the group, ready for the next round without re-creation.
 - **Generation Tracking**: An internal generation counter distinguishes successive rounds and guards against spurious wakeups.
@@ -138,7 +159,7 @@ A cyclic rendezvous point that blocks a fixed-size group of tasks until all of t
 
 ## Wait Order
 
-When a primitive wakes a single blocked task (mutex hand-over, `Signal()`, auto-reset `Set()`, `NotifyOne()`, a producer/consumer on a full/empty pipe or queue), the task is picked by an `EWaitOrder` policy. The wait list is always kept in arrival order (O(1) insertion) and the policy is applied at wake time, so run-time weight changes and priority inheritance of a blocked task are honored.
+When a primitive wakes a single blocked task (mutex hand-over, or the wake-up in `UnorderedMutex`/`UnorderedFastMutex`, `Signal()`, auto-reset `Set()`, `NotifyOne()`, a producer/consumer on a full/empty pipe or queue), the task is picked by an `EWaitOrder` policy. The wait list is always kept in arrival order (O(1) insertion) and the policy is applied at wake time, so run-time weight changes and priority inheritance of a blocked task are honored.
 
 | `EWaitOrder`                 | Serves first                                                                | Notes                                                   |
 |------------------------------|-----------------------------------------------------------------------------|---------------------------------------------------------|
@@ -173,17 +194,17 @@ Destroying a primitive while tasks are blocked on it is supported. Every primiti
 
 **Rule for the waiter:** after it observes `WAIT_RESULT_DELETED` it must not touch the destroyed object: no unlock, no retry, no query. The built-in primitives follow this rule internally.
 
-| Primitive                                              | What the waiter sees                                                                            |
-|--------------------------------------------------------|-------------------------------------------------------------------------------------------------|
-| `Mutex`, `FastMutex`                                   | `TimedLockEx()` returns `WAIT_RESULT_DELETED`                                                   |
-| `RWMutex`                                              | `TimedLockEx()`, `TimedReadLockEx()` return `WAIT_RESULT_DELETED`                               |
-| `Event`, `SemaphoreT`, `ConditionVariable`             | `WaitEx()` returns `WAIT_RESULT_DELETED` (`Wait()` returns `false`)                             |
-| `Pipe`, `MessageQueue`                                 | The `*Ex()` variants return `WAIT_RESULT_DELETED`; `bool` variants return `false`               |
-| `EventFlagsT`                                          | `Wait()` returns `ERROR_DELETED`; `WaitEx()` returns `WAIT_RESULT_DELETED`, `actual_flags = 0`  |
-| `Barrier`                                              | `WaitEx()` returns `BARRIER_DELETED`                                                            |
-| `memory::BlockMemoryPool`, `memory::BytePool`          | `TimedAllocEx()` returns `WAIT_RESULT_DELETED` (`*block = nullptr`); other variants return `nullptr` |
+| Primitive                                                    | What the waiter sees                                                                           |
+|--------------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| `Mutex`, `FastMutex`, `UnorderedMutex`, `UnorderedFastMutex` | `TimedLockEx()` returns `WAIT_RESULT_DELETED`                                                  |
+| `RWMutex`                                                    | `TimedLockEx()`, `TimedReadLockEx()` return `WAIT_RESULT_DELETED`                              |
+| `Event`, `SemaphoreT`, `ConditionVariable`                   | `WaitEx()` returns `WAIT_RESULT_DELETED` (`Wait()` returns `false`)                            |
+| `Pipe`, `MessageQueue`                                       | The `*Ex()` variants return `WAIT_RESULT_DELETED`; `bool` variants return `false`              |
+| `EventFlagsT`                                                | `Wait()` returns `ERROR_DELETED`; `WaitEx()` returns `WAIT_RESULT_DELETED`, `actual_flags = 0` |
+| `Barrier`                                                    | `WaitEx()` returns `BARRIER_DELETED`                                                           |
+| `memory::BlockMemoryPool`, `memory::BytePool`                | `TimedAllocEx()` returns `WAIT_RESULT_DELETED` (`*block = nullptr`); other variants return `nullptr` |
 
-- **Void lock calls panic.** `Mutex::Lock()`, `FastMutex::Lock()`, `RWMutex::ReadLock()` / `Lock()` cannot report a result, so `WAIT_RESULT_DELETED` there ends in `KERNEL_PANIC_ASSERT`, like any other failed wait. Use `TimedLockEx()` (or the `Scoped*` RAII guards, which expose the result) where the lock may be destroyed under a waiter.
+- **Void lock calls panic.** `Mutex::Lock()`, `FastMutex::Lock()`, `UnorderedMutex::Lock()`, `UnorderedFastMutex::Lock()`, `RWMutex::ReadLock()` / `Lock()` cannot report a result, so `WAIT_RESULT_DELETED` there ends in `KERNEL_PANIC_ASSERT`, like any other failed wait. Use `TimedLockEx()` (or the `Scoped*` RAII guards, which expose the result) where the lock may be destroyed under a waiter.
 - **Destroying an owned mutex.** Waiters are released, but the owner keeps any priority inherited from them; unlock before destroying if that matters.
 - **Destructor assertions.** Idle-state assertions in destructors accept waiters, because a task can only wait on a held lock or an exhausted pool.
 - **Order.** Waiters are made ready in wait-list (arrival) order, not by the [wait order](#wait-order), all inside one critical section.

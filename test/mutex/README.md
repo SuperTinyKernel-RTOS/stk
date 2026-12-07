@@ -1,7 +1,8 @@
 # Mutex Test Suite
 
 Test suite for `stk::sync::Mutex`.  
-Source: `test/mutex/test_mutex.cpp`
+Source: `test/mutex/test_mutex.cpp`  
+The same source is also built for `stk::sync::UnfairMutex` (`-D_STK_TEST_UNFAIR`), see [`test/unfairmutex`](../unfairmutex/README.md).
 
 ---
 

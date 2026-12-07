@@ -820,8 +820,8 @@ __stk_forceinline uint32_t HW_CriticalSectionStart()
     HW_DisableInterrupts();
 
     // ensure the disable is recognized before subsequent code
-    __DSB();
-    __ISB();
+    //__DSB();
+    //__ISB();
 
     return ses;
 }
@@ -2123,7 +2123,7 @@ struct Context final : public PlatformContext
 #if STK_TLS && !STK_INLINE_TLS
     Word GetTls()
     {
-        hw::CriticalSection::ScopedLock cs_;
+        const ScopedHwIrqLock cs_;
 
         STK_ASSERT(m_stack_active != nullptr);
 
@@ -2132,7 +2132,7 @@ struct Context final : public PlatformContext
 
     void SetTls(Word tp)
     {
-        hw::CriticalSection::ScopedLock cs_;
+        const ScopedHwIrqLock cs_;
 
         STK_ASSERT(m_stack_active != nullptr);
 
