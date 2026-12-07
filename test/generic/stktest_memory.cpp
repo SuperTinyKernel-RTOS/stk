@@ -169,6 +169,14 @@ struct BpServiceFake : public KernelServiceMock
 
     // Free() wakes the waiters of the pool through the kernel service: the selection is reduced to FIFO here
     // (the pools under test which wake exactly one waiter are created with WAIT_ORDER_FIFO anyway)
+    bool WakeWaiter(ISyncObject *sobj, TId tid) override
+    {
+        STK_UNUSED(sobj);
+        STK_UNUSED(tid);
+
+        return false;
+    }
+
     TId Wake(ISyncObject *sobj, bool all) override
     {
         IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);

@@ -2125,6 +2125,19 @@ public:
     */
     virtual TId Wake(ISyncObject *sobj, bool all) = 0;
 
+    /*! \brief     Wake one specific task waiting on a synchronization object.
+        \param[in] sobj: Synchronization object the task is waiting on.
+        \param[in] tid: Id of the task to wake.
+        \return    \c true if the task was waiting on \a sobj and has been woken (as by Wake(): the wait completes with
+                   WAIT_RESULT_SIGNAL), \c false if there is no such waiter.
+        \details   Allows a primitive which knows the wake-up condition of each waiter (e.g. EventFlags) to wake only the
+                   tasks whose condition is met, instead of waking all of them and letting each one find out
+                   (every spurious wake-up costs two context switches).
+        \note      ISR-safe, same requirements as Wake().
+        \see       Wake
+    */
+    virtual bool WakeWaiter(ISyncObject *sobj, TId tid) = 0;
+
     /*! \brief     Wake all tasks waiting on a synchronization object which is being destroyed.
         \param[in] sobj: Synchronization object being destroyed (called from its destructor, see
                    SyncObjectBase::~SyncObjectBase). Its wait list is expected to be non-empty, otherwise noop.

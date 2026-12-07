@@ -3698,6 +3698,14 @@ struct MtxServiceFake : public KernelServiceMock
     }
 
     // wakes the first waiter of the object, the kernel selection is reduced to FIFO
+    bool WakeWaiter(ISyncObject *sobj, TId tid) override
+    {
+        STK_UNUSED(sobj);
+        STK_UNUSED(tid);
+
+        return false;
+    }
+
     TId Wake(ISyncObject *sobj, bool all) override
     {
         TId first = TID_NONE;

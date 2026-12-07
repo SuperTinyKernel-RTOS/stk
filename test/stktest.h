@@ -342,6 +342,14 @@ public:
         return WAIT_RESULT_FAIL;
     }
 
+    bool WakeWaiter(ISyncObject *sobj, TId tid) override
+    {
+        STK_UNUSED(sobj);
+        STK_UNUSED(tid);
+
+        return false;
+    }
+
     TId Wake(ISyncObject *sobj, bool all) override
     {
         STK_UNUSED(sobj);

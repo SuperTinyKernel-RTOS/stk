@@ -92,6 +92,14 @@ static volatile int32_t g_DeleteCheckOwns        = 0;                           
 // Scenario selector of DeleteWithWaiterTask, a global for the same reason as g_CancelParam
 static volatile int32_t g_DeleteParam            = 0;
 
+// WakeWaiter test state (see WakeWaiterTask): index = task id (0 is the controller and is unused)
+static sync::ConditionVariable g_WakeCondB;                                    // second object, a wake via it must not reach the waiters of g_TestCond
+static volatile TId::ValueType g_WakeTid[_STK_CV_TEST_TASKS_MAX];              // id of the waiter, published right before it blocks
+static volatile int32_t        g_WakeResult[_STK_CV_TEST_TASKS_MAX];           // EWaitResult of the waiter (-100 = still blocked / not set)
+static volatile int32_t        g_WakeOwns[_STK_CV_TEST_TASKS_MAX];             // 1 if the waiter owned g_TestMutex after WaitEx()
+static volatile int64_t        g_WakeEndMs[_STK_CV_TEST_TASKS_MAX];            // time at which WaitEx() returned in the waiter
+static volatile int32_t        g_WakeParam                = 0;                 // scenario selector of WakeWaiterTask, a global for the same reason as g_CancelParam
+
 // Cancel the wait of g_Victim either via IKernel::CancelTaskWait() or via stk::SleepCancel()
 static void CancelVictim(bool use_sleep_cancel)
 {
@@ -1007,6 +1015,217 @@ private:
     }
 };
 
+// ---------------------------------------------------------------------------
+// IKernelService::WakeWaiter()
+// ---------------------------------------------------------------------------
+
+static const int32_t WW_ORDER        = 1; // three waiters woken one by one in a different order (middle, tail, head)
+static const int32_t WW_NO_SUCH      = 2; // tids which are not waiting on the object: TID_NONE, the caller, a task which never waited
+static const int32_t WW_TWICE        = 3; // a second wake of the same waiter before it runs must find nothing
+static const int32_t WW_TIMED_OUT    = 4; // waiter whose wait already ended by timeout must not be woken
+static const int32_t WW_WRONG_OBJECT = 5; // waiter is looked up in the wait list of the given object only
+
+// Wake task 'tid' blocked on 'sobj' the way a primitive does it: inside the critical section
+static bool WakeWaiterCS(ISyncObject *sobj, TId tid)
+{
+    sync::ScopedCriticalSection cs_;
+
+    return IKernelService::GetInstance()->WakeWaiter(sobj, tid);
+}
+
+/*! \class WakeWaiterTask
+    \brief Tests IKernelService::WakeWaiter(): wake one specific task blocked on a synchronization object.
+    \note  Waiters block on g_TestCond with WaitEx(); nobody notifies it, so only WakeWaiter() can end the waits
+           before the safety timeout. Task 0 is the controller, it checks the return value of WakeWaiter() and which
+           waiters have resumed after every call. The scenario is selected by g_WakeParam.
+           A woken waiter must complete with WAIT_RESULT_SIGNAL, own the mutex again and resume without waiting for
+           the next tick of the kernel.
+*/
+template <EAccessMode _AccessMode>
+class WakeWaiterTask : public Task<_STK_CV_STACK_SIZE, _AccessMode>
+{
+    uint8_t m_task_id;
+
+public:
+    WakeWaiterTask(uint8_t task_id, int32_t) // scenario is taken from g_WakeParam in Run()
+        : m_task_id(task_id)
+    {}
+
+private:
+    static const Timeout SAFETY_TIMEOUT = 400; // a waiter which is never woken ends by this timeout and fails the test
+
+    void Run()
+    {
+        if (m_task_id == 0)
+            RunController();
+        else
+            RunWaiter();
+    }
+
+    void Fail(const char *what)
+    {
+        printf("wake-waiter: FAILED: %s\n", what);
+        g_TestResult = 0;
+    }
+
+    void Check(bool cond, const char *what)
+    {
+        if (!cond)
+            Fail(what);
+    }
+
+    bool IsBlocked(int32_t id) const { return (g_WakeResult[id] == -100); }
+
+    // Waiter: block on g_TestCond, stagger the start by task id so that the wait order is 1, 2, 3
+    void RunWaiter()
+    {
+        const int32_t scenario = g_WakeParam;
+
+        // tasks which do not participate in the scenario publish their tid and finish
+        const bool participates = (scenario == WW_ORDER) ? (m_task_id <= 3) : (m_task_id == 1);
+
+        g_WakeTid[m_task_id] = stk::GetTid().Value;
+
+        if (!participates)
+            return;
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP * m_task_id);
+
+        const Timeout timeout = (scenario == WW_TIMED_OUT) ? 20 : SAFETY_TIMEOUT;
+
+        g_TestMutex.Lock();
+
+        const EWaitResult r = g_TestCond.WaitEx(g_TestMutex, timeout);
+
+        g_WakeEndMs[m_task_id] = GetTimeNowMs();
+        g_WakeOwns[m_task_id]  = (g_TestMutex.GetOwner() == stk::GetTid() ? 1 : 0);
+        g_WakeResult[m_task_id] = static_cast<int32_t>(r);
+
+        g_TestMutex.Unlock();
+    }
+
+    void RunController()
+    {
+        g_TestResult = 1; // any failed check resets it
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP * 5); // let all waiters block
+
+        switch (g_WakeParam)
+        {
+        case WW_ORDER:        ScenarioOrder();       break;
+        case WW_NO_SUCH:      ScenarioNoSuch();      break;
+        case WW_TWICE:        ScenarioTwice();       break;
+        case WW_TIMED_OUT:    ScenarioTimedOut();    break;
+        case WW_WRONG_OBJECT: ScenarioWrongObject(); break;
+        default: Fail("unknown scenario"); break;
+        }
+
+        // safety net: release whoever is still blocked so that the kernel can stop quickly
+        {
+            sync::ScopedCriticalSection cs_;
+            g_TestCond.NotifyAll_CS();
+        }
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP * 2);
+    }
+
+    // Wake one waiter and verify that it (and only it) resumed
+    void WakeAndCheck(int32_t id, const bool (&expect_done)[_STK_CV_TEST_TASKS_MAX], const char *what)
+    {
+        const int64_t before = GetTimeNowMs();
+
+        Check(WakeWaiterCS(&g_TestCond, TId(g_WakeTid[id])), what);
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+
+        for (int32_t i = 1; i < _STK_CV_TEST_TASKS_MAX; ++i)
+            Check(IsBlocked(i) == !expect_done[i], "unexpected set of resumed waiters");
+
+        // woken one: signalled (not a timeout), mutex owned again, resumed without waiting for a tick of a safety timeout
+        Check(g_WakeResult[id] == static_cast<int32_t>(WAIT_RESULT_SIGNAL), "waiter did not complete with WAIT_RESULT_SIGNAL");
+        Check(g_WakeOwns[id] == 1, "waiter does not own the mutex after the wake");
+        Check((g_WakeEndMs[id] - before) < _STK_CV_TEST_SHORT_SLEEP, "waiter resumed late (not woken immediately)");
+    }
+
+    // 1: waiters 1, 2, 3 blocked in this order; wake the middle one, then the last one, then the first one
+    void ScenarioOrder()
+    {
+        bool done[_STK_CV_TEST_TASKS_MAX] = {false, false, false, false, false};
+
+        for (int32_t i = 1; i <= 3; ++i)
+            Check(IsBlocked(i), "waiter is not blocked before the wake");
+
+        done[2] = true; WakeAndCheck(2, done, "WakeWaiter(middle) returned false");
+        done[3] = true; WakeAndCheck(3, done, "WakeWaiter(tail) returned false");
+        done[1] = true; WakeAndCheck(1, done, "WakeWaiter(head) returned false");
+
+        printf("wake-waiter: order ok=%d\n", (int)g_TestResult);
+    }
+
+    // 2: tids which are not waiting on the object are rejected and disturb nobody
+    void ScenarioNoSuch()
+    {
+        Check(!WakeWaiterCS(&g_TestCond, TID_NONE),                  "TID_NONE accepted");
+        Check(!WakeWaiterCS(&g_TestCond, stk::GetTid()),             "the caller accepted as a waiter");
+        Check(!WakeWaiterCS(&g_TestCond, TId(g_WakeTid[2])),         "a task which never waited accepted");
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+        Check(IsBlocked(1), "waiter disturbed by the rejected wakes");
+
+        // the real waiter is still found after the rejected lookups
+        Check(WakeWaiterCS(&g_TestCond, TId(g_WakeTid[1])), "WakeWaiter(waiter) returned false");
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+        Check(g_WakeResult[1] == static_cast<int32_t>(WAIT_RESULT_SIGNAL), "waiter did not complete with WAIT_RESULT_SIGNAL");
+
+        // nobody waits anymore: the list of the object is empty
+        Check(!WakeWaiterCS(&g_TestCond, TId(g_WakeTid[1])), "an empty wait list accepted a tid");
+    }
+
+    // 3: the waiter is woken and unlinked from the wait list by the first call, the second one has nothing to wake
+    void ScenarioTwice()
+    {
+        bool first, second;
+
+        {
+            sync::ScopedCriticalSection cs_; // the woken waiter cannot run in between
+
+            first  = IKernelService::GetInstance()->WakeWaiter(&g_TestCond, TId(g_WakeTid[1]));
+            second = IKernelService::GetInstance()->WakeWaiter(&g_TestCond, TId(g_WakeTid[1]));
+        }
+
+        Check(first,   "first WakeWaiter() returned false");
+        Check(!second, "second WakeWaiter() woke the same waiter again");
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+        Check(g_WakeResult[1] == static_cast<int32_t>(WAIT_RESULT_SIGNAL), "waiter did not complete with WAIT_RESULT_SIGNAL");
+    }
+
+    // 4: the wait has ended by timeout already, the task is not in the wait list anymore
+    void ScenarioTimedOut()
+    {
+        // the waiter blocked 10 ms after the start with a 20 ms timeout, controller has slept 50 ms by now: expired
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP * 3);
+
+        Check(g_WakeResult[1] == static_cast<int32_t>(WAIT_RESULT_TIMEOUT), "waiter did not time out");
+        Check(!WakeWaiterCS(&g_TestCond, TId(g_WakeTid[1])), "WakeWaiter() woke a task whose wait has timed out");
+    }
+
+    // 5: only the wait list of the given object is searched
+    void ScenarioWrongObject()
+    {
+        Check(!WakeWaiterCS(&g_WakeCondB, TId(g_WakeTid[1])), "waiter found in the wait list of another object");
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+        Check(IsBlocked(1), "waiter disturbed by a wake via another object");
+
+        Check(WakeWaiterCS(&g_TestCond, TId(g_WakeTid[1])), "WakeWaiter(waiter) returned false");
+
+        stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+        Check(g_WakeResult[1] == static_cast<int32_t>(WAIT_RESULT_SIGNAL), "waiter did not complete with WAIT_RESULT_SIGNAL");
+    }
+};
+
 // Helper function to reset test state
 static void ResetTestState()
 {
@@ -1041,6 +1260,17 @@ static void ResetTestState()
 
     g_TestCond.~ConditionVariable();
     new (&g_TestCond) sync::ConditionVariable();
+
+    g_WakeCondB.~ConditionVariable();
+    new (&g_WakeCondB) sync::ConditionVariable();
+
+    for (int32_t i = 0; i < _STK_CV_TEST_TASKS_MAX; ++i)
+    {
+        g_WakeTid[i]    = TID_NONE.Value;
+        g_WakeResult[i] = -100;
+        g_WakeOwns[i]   = 0;
+        g_WakeEndMs[i]  = 0;
+    }
 }
 
 } // namespace condvar
@@ -1053,6 +1283,7 @@ static bool NeedsExtendedTasks(const char *test_name)
             (strcmp(test_name, "MutexReacquired")  != 0) &&
             (strcmp(test_name, "NoWaitTimeout")    != 0) &&
             (strncmp(test_name, "CancelWait", 10)  != 0) && // cancel tests use tasks 0-2 only
+            (strncmp(test_name, "WakeWaiter", 10)  != 0) && // WakeWaiter tests use tasks 0-2 only (WakeOrder uses all)
             (strncmp(test_name, "DeleteWithWaiter", 16) != 0); // delete tests use tasks 0-2 only (task 2 is idle in the single-waiter ones)
 }
 
@@ -1207,6 +1438,31 @@ int main(int argc, char **argv)
             g_DeleteParam = cases[i].param;
 
             if (RunTest<DeleteWithWaiterTask<ACCESS_PRIVILEGED>>(cases[i].name, cases[i].param)
+                != TestContext::SUCCESS_EXIT_CODE)
+                total_failures++;
+            else
+                total_success++;
+        }
+    }
+
+    // Tests 23-27: IKernelService::WakeWaiter() (WakeOrder uses the extended task set, the rest tasks 0-2 only)
+    {
+        struct WakeCase { const char *name; int32_t param; };
+
+        static const WakeCase cases[] =
+        {
+            { "WakeOrder",              WW_ORDER        },
+            { "WakeWaiterNoSuchTask",   WW_NO_SUCH      },
+            { "WakeWaiterTwice",        WW_TWICE        },
+            { "WakeWaiterTimedOut",     WW_TIMED_OUT    },
+            { "WakeWaiterWrongObject",  WW_WRONG_OBJECT }
+        };
+
+        for (size_t i = 0; i < (sizeof(cases) / sizeof(cases[0])); ++i)
+        {
+            g_WakeParam = cases[i].param;
+
+            if (RunTest<WakeWaiterTask<ACCESS_PRIVILEGED>>(cases[i].name, cases[i].param)
                 != TestContext::SUCCESS_EXIT_CODE)
                 total_failures++;
             else

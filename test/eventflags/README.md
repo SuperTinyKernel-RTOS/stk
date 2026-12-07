@@ -168,14 +168,15 @@ static const uint32_t FLAG_D = (1U << 3);
 
 ## Platform Notes
 
-On **Cortex-M0** (`__ARM_ARCH_6M__`) the device has insufficient RAM to link nineteen
+On **Cortex-M0** (`__ARM_ARCH_6M__`) the device has insufficient RAM to link twenty
 distinct task class templates simultaneously. Test 1 (`SetWaitAny`) runs on all
-platforms; tests 2–34 are skipped on M0 under `#ifndef __ARM_ARCH_6M__`.
+platforms; tests 2–42 are skipped on M0 under `#ifndef __ARM_ARCH_6M__`.
 
 `SetWaitAny` runs on M0 because it uses a single task class template
 (`SetWaitAnyTask`) instantiated for all five task slots, fitting within the available
-memory. Tests 2–34 introduce distinct task class templates (tests 18–31 share one,
-`CancelWaitTask`, and tests 32–34 share another, `DeleteWithWaiterTask`), multiplying the
+memory. Tests 2–42 introduce distinct task class templates (tests 18–31 share one,
+`CancelWaitTask`, tests 32–34 share another, `DeleteWithWaiterTask`, and tests 35–42 the
+last one, `SelectiveWakeTask`), multiplying the
 static memory footprint beyond what M0 can accommodate.
 
 | Platform | `_STK_EF_STACK_SIZE` |
@@ -571,6 +572,32 @@ context lives outside the destroyed object and is not touched; the generation is
 
 ---
 
+### Tests 35–42 — `SelectiveWake_*`
+**Tasks:** 0–4 (task 0 controller, tasks 1–3 waiters, task 4 idle) &nbsp;|&nbsp; **Task class:** `SelectiveWakeTask` &nbsp;|&nbsp; **Runs on M0: no**
+
+Verify that `Set()` wakes only the `Wait()` / `WaitEx()` waiters whose condition is now met, and nobody else
+(`IKernelService::WakeWaiter()`), without changing what the waits return. Waiters block in the order of their
+task ids. After each `Set()` the controller checks two things:
+- **no spurious wake-up:** right after `Set()`, inside the same critical section, how many tasks are still in
+  `GetWaitList()`. A woken task leaves the list at once, so the count is the number of waiters left alone. The
+  results of the waits cannot show a spurious wake-up (the woken task finds its condition false and blocks
+  again), the list size can.
+- **correct result:** which waiters have resumed, each with `WAIT_RESULT_SIGNAL`. A waiter which is not woken
+  when it must be ends by its 400 ms safety timeout and fails the test.
+
+The scenario is selected by the global `g_SwParam`.
+
+| # | Test | Waiters | Checks |
+|---|------|---------|--------|
+| 35 | `SelectiveWake_OnlyMatching` | A, B, C (`ANY`) | `Set(B)` wakes only waiter 2 (2 left blocked), `Set(C)` only waiter 3, `Set(A)` waiter 1; each gets its own flag; flags consumed |
+| 36 | `SelectiveWake_SameFlag` | 3 × A (`ANY`) | one `Set(A)` wakes exactly one waiter, in arrival order (2, 1, 0 left blocked) |
+| 37 | `SelectiveWake_NoClear` | 3 × A (`ANY`, `NO_CLEAR`) | one `Set(A)` wakes all three; the flag stays set |
+| 38 | `SelectiveWake_AllPartial` | A\|B (`ALL`), A (`ANY`) | `Set(B)` wakes nobody (partial match); `Set(A)` wakes only the `ALL` waiter, which claims A\|B so the `ANY` waiter is left alone; next `Set(A)` wakes it |
+| 39 | `SelectiveWake_ClaimAny` | A\|B (`ANY`), B (`ANY`) | `Set(B)` is consumed by the first waiter only; the second is not woken until the next `Set(B)` |
+| 40 | `SelectiveWake_Stolen` | A (`ANY`) | the flag is taken away (`Clear()`) in the same critical section as `Set()`: the woken waiter finds nothing, blocks again and is woken by the next `Set(A)` (the "already woken" mark is reset) |
+| 41 | `SelectiveWake_Timeout` | A (`ANY`, 30 ms), A (`ANY`) | after the first waiter times out and leaves the wait list, `Set(A)` still wakes the second one |
+| 42 | `SelectiveWake_TwoSets` | A, B (`ANY`) | `Set(A)` and `Set(B)` in one critical section: both waiters resume once, nothing is lost, nobody is woken twice |
+
 ## Summary Table
 
 | # | Test | Tasks | Options | Pass condition | What it verifies |
@@ -609,3 +636,11 @@ context lives outside the destroyed object and is not touched; the generation is
 | 32 | `DeleteWithWaiter` | 0–1 (+ idle 2) | `OPT_WAIT_ANY` | `ERROR_DELETED`, elapsed `[35, 75]` ms, follow-up wait on `g_Flags` times out `>= 15` ms | Destroying an `EventFlags` object which a task waits on in `Wait()` releases it with `ERROR_DELETED`; no stale wait entry is left behind |
 | 33 | `DeleteWithWaiterEx` | 0–1 (+ idle 2) | `OPT_WAIT_ANY` | `WAIT_RESULT_DELETED`, `actual_flags == 0`, elapsed `[35, 75]` ms, as test 32 | Same for `WaitEx()`; the flags snapshot of the destroyed object is not read |
 | 34 | `DeleteWithWaiterSync` | 0–1 (+ idle 2) | — | `WAIT_RESULT_DELETED`, `actual_flags == 0`, elapsed `[35, 75]` ms, as test 32 | Same for a task blocked in `Sync()`; the caller's `SyncContext` is not touched |
+| 35 | `SelectiveWake_OnlyMatching` | 0–4 | `OPT_WAIT_ANY` | only the matching waiter resumes per `Set()`; blocked count 2, 1, 0 | `Set()` wakes only waiters whose flag was set |
+| 36 | `SelectiveWake_SameFlag` | 0–4 | `OPT_WAIT_ANY` | resumed 1, 2, 3 in arrival order; blocked count 2, 1, 0 | One `Set()` releases one waiter of several waiting for the same flag |
+| 37 | `SelectiveWake_NoClear` | 0–4 | `OPT_WAIT_ANY \| OPT_NO_CLEAR` | all three resume, flag stays set | `OPT_NO_CLEAR` waiters are not exclusive |
+| 38 | `SelectiveWake_AllPartial` | 0–4 | `OPT_WAIT_ALL`, `OPT_WAIT_ANY` | partial match wakes nobody; `ALL` waiter claims A\|B | Partial `WAIT_ALL` match is not woken; consumed flags are not offered to the next waiter |
+| 39 | `SelectiveWake_ClaimAny` | 0–4 | `OPT_WAIT_ANY` | second waiter left blocked by the first `Set(B)` | Flags consumed by one waiter are not offered to the next |
+| 40 | `SelectiveWake_Stolen` | 0–4 | `OPT_WAIT_ANY` | blocks again, resumes on the next `Set(A)` | A woken waiter whose flags were taken re-blocks and can be woken again |
+| 41 | `SelectiveWake_Timeout` | 0–4 | `OPT_WAIT_ANY` | first `TIMEOUT`, second `SIGNAL` | A timed-out waiter leaves the wait list intact for the ones behind it |
+| 42 | `SelectiveWake_TwoSets` | 0–4 | `OPT_WAIT_ANY` | both resume once, flags `0` | Several `Set()` calls before a woken waiter runs lose nothing |

@@ -182,7 +182,8 @@ public:
         \param[in] initial_flags: Initial value of the flags word.
                    Only bits covered by \c FLAGS_MASK are meaningful; the most significant bit is reserved.
     */
-    explicit EventFlagsT(T initial_flags = 0U) : m_flags(initial_flags), m_cv(WAIT_ORDER_FIFO)
+    explicit EventFlagsT(T initial_flags = 0U) : m_flags(initial_flags), m_cv(WAIT_ORDER_FIFO), m_sync_cv(WAIT_ORDER_FIFO),
+        m_head(nullptr), m_tail(nullptr)
     {
         STK_ASSERT((initial_flags & ERROR_MASK) == 0U); // API contract: the reserved bit must not be set
     }
@@ -381,6 +382,14 @@ public:
         return m_cv.GetWaitList();
     }
 
+    /*! \brief     Get the wait list of the tasks blocked in Sync().
+        \note      Tasks blocked in Wait()/WaitEx() are in GetWaitList(). Read-only access for diagnostics / telemetry.
+    */
+    const IWaitObject::ListHeadType &GetSyncWaitList() const
+    {
+        return m_sync_cv.GetWaitList();
+    }
+
     /*! \brief     Get id of the task which is first in the wait list (arrival order).
         \note      The internal condition variable is always notified with NotifyAll() and therefore uses
                    WAIT_ORDER_FIFO: wait order selection does not apply to event flags.
@@ -393,7 +402,8 @@ public:
     */
     TId GetNextWaiter() const
     {
-        return m_cv.GetNextWaiter();
+        const TId tid = m_cv.GetNextWaiter();
+        return (tid != TID_NONE) ? tid : m_sync_cv.GetNextWaiter();
     }
 
 private:
@@ -416,8 +426,7 @@ private:
     // Must be called inside the critical section.
     bool IsSatisfied(T flags, uint32_t options) const
     {
-        return ((options & OPT_WAIT_ALL) == OPT_WAIT_ALL) ? ((m_flags & flags) == flags) :
-            ((m_flags & flags) != 0U);
+        return IsSatisfied(m_flags, flags, options);
     }
 
     // Core wait loop shared by Wait() and WaitEx() (arguments must already be validated).
@@ -425,8 +434,84 @@ private:
     // actual_flags receives the whole flags word before auto-clear.
     EWaitResult WaitCore(T flags, uint32_t options, Timeout timeout_ticks, T &actual_flags);
 
-    volatile T        m_flags; //!< flags word (the most significant bit is reserved for errors)
-    ConditionVariable m_cv;    //!< woken by Set() to re-evaluate waiting tasks (NotifyAll only, FIFO order)
+    //! Wait record of one task blocked in WaitCore(), lives on the stack of that task. It tells Set() which flags
+    //! the task is waiting for, so that Set() wakes only the tasks whose condition became true instead of
+    //! broadcasting to all of them (every spurious wake-up costs two context switches).
+    struct Waiter
+    {
+        Waiter(T flags, uint32_t options) : m_next(nullptr), m_tid(GetTid()), m_flags(flags), m_options(options), m_signaled(false)
+        {}
+
+        Waiter  *m_next;
+        TId      m_tid;
+        T        m_flags;
+        uint32_t m_options;
+        bool     m_signaled; //!< woken by Set(), has not re-evaluated its condition yet
+    };
+
+    static bool IsSatisfied(T word, T flags, uint32_t options)
+    {
+        return ((options & OPT_WAIT_ALL) == OPT_WAIT_ALL) ? ((word & flags) == flags) : ((word & flags) != 0U);
+    }
+
+    // Must be called inside the critical section.
+    void Link(Waiter &w)
+    {
+        if (m_tail != nullptr) { m_tail->m_next = &w; } else { m_head = &w; }
+        m_tail = &w;
+    }
+
+    // Must be called inside the critical section.
+    void Unlink(Waiter &w)
+    {
+        Waiter *prev = nullptr;
+        Waiter *cur  = m_head;
+
+        while ((cur != nullptr) && (cur != &w))
+        {
+            prev = cur;
+            cur  = cur->m_next;
+        }
+
+        if (cur != nullptr)
+        {
+            if (prev != nullptr) { prev->m_next = cur->m_next; } else { m_head = cur->m_next; }
+            if (m_tail == cur)   { m_tail = prev; }
+            cur->m_next = nullptr;
+        }
+    }
+
+    // Wakes the tasks blocked in Wait()/WaitEx() whose condition is met by the current flags word. Waiters are served in
+    // arrival order and a waiter which will consume its flags (no OPT_NO_CLEAR) takes them away from the ones behind it,
+    // so that two tasks waiting for the same flag do not both wake up for one Set().
+    // Must be called inside the critical section.
+    void WakeSatisfied()
+    {
+        T avail = m_flags;
+
+        for (Waiter *w = m_head; w != nullptr; w = w->m_next)
+        {
+            if (IsSatisfied(avail, w->m_flags, w->m_options))
+            {
+                if (!w->m_signaled)
+                {
+                    w->m_signaled = IKernelService::GetInstance()->WakeWaiter(&m_cv, w->m_tid);
+                }
+
+                if ((w->m_options & OPT_NO_CLEAR) == 0U)
+                {
+                    avail = static_cast<T>(avail & static_cast<T>(~(((w->m_options & OPT_WAIT_ALL) == OPT_WAIT_ALL) ?
+                        w->m_flags : static_cast<T>(avail & w->m_flags))));
+                }
+            }
+        }
+    }
+
+    volatile T        m_flags;   //!< flags word (the most significant bit is reserved for errors)
+    ConditionVariable m_cv;      //!< tasks blocked in Wait()/WaitEx(), woken one by one by Set() (see Waiter)
+    ConditionVariable m_sync_cv; //!< tasks blocked in Sync(), woken by NotifyAll (FIFO order)
+    Waiter           *m_head;    //!< records of the tasks blocked in m_cv, in arrival order
+    Waiter           *m_tail;
 };
 
 #if (__cplusplus < 201703L)
@@ -469,8 +554,14 @@ inline T EventFlagsT<T>::Set(T flags)
         m_flags = static_cast<T>(m_flags | flags);
         final_result = m_flags;
 
-        // wake all waiters: each task will re-evaluate its own predicate
-        m_cv.NotifyAll_CS();
+        // wake the tasks of Wait()/WaitEx() whose condition is met, each re-evaluates its predicate when it runs
+        WakeSatisfied();
+
+        // tasks blocked in Sync() re-evaluate the rendezvous condition
+        if (!m_sync_cv.GetWaitList().IsEmpty())
+        {
+            m_sync_cv.NotifyAll_CS();
+        }
     }
 
     return final_result;
@@ -532,29 +623,50 @@ inline EWaitResult EventFlagsT<T>::WaitCore(T flags, uint32_t options,
 
     ScopedCriticalSection cs_;
 
-    // spin (with blocking) until the predicate is satisfied or we time out
-    while (!IsSatisfied(flags, options))
+    if (!IsSatisfied(flags, options))
     {
-        Timeout remaining = timeout_ticks;
-        if (timed_wait)
+        Waiter w(flags, options);
+        Link(w);
+
+        // spin (with blocking) until the predicate is satisfied or we time out
+        for (;;)
         {
-            // left <= timeout_ticks < WAIT_INFINITE, so the narrowing cast is lossless
-            const Ticks left = (deadline - GetTicks());
-            remaining = ((left > 0) ? static_cast<Timeout>(left) : NO_WAIT);
+            Timeout remaining = timeout_ticks;
+            if (timed_wait)
+            {
+                // left <= timeout_ticks < WAIT_INFINITE, so the narrowing cast is lossless
+                const Ticks left = (deadline - GetTicks());
+                remaining = ((left > 0) ? static_cast<Timeout>(left) : NO_WAIT);
+            }
+
+            const EWaitResult wr = m_cv.WaitEx(cs_, remaining);
+
+            if (wr == WAIT_RESULT_DELETED)
+            {
+                // the object is gone (and with it the list the record was linked into)
+                actual_flags = 0U;
+                return wr;
+            }
+
+            if (wr != WAIT_RESULT_SIGNAL)
+            {
+                // timeout (a real deadline miss, or NO_WAIT after 'remaining' collapsed to NO_WAIT),
+                // cancellation by IKernelService::CancelTaskWait() or kernel failure: stop immediately,
+                // do not reinterpret the result and do not keep spinning on the predicate
+                result = wr;
+                break;
+            }
+
+            // woken by Set(): the flags may have been taken by another task in the meantime, check again
+            w.m_signaled = false;
+
+            if (IsSatisfied(flags, options))
+            {
+                break;
+            }
         }
 
-        const EWaitResult wr = m_cv.WaitEx(cs_, remaining);
-
-        if (wr != WAIT_RESULT_SIGNAL)
-        {
-            // timeout (a real deadline miss, or NO_WAIT after 'remaining' collapsed to NO_WAIT),
-            // cancellation by IKernel::CancelTaskWait() or kernel failure: stop immediately,
-            // do not reinterpret the result and do not keep spinning on the predicate
-            result = wr;
-            break;
-        }
-        // else: WAIT_RESULT_SIGNAL - a Set() woke us for re-evaluation (possibly a
-        // spurious/partial match under OPT_WAIT_ALL); loop back and re-check IsSatisfied()
+        Unlink(w);
     }
 
     if (result == WAIT_RESULT_SIGNAL)
@@ -700,7 +812,7 @@ inline EWaitResult EventFlagsT<T>::Sync(SyncContext &ctx, T set_flags, T wait_fl
                 ctx.m_snapshot = m_flags;
                 m_flags = static_cast<T>(m_flags & static_cast<T>(~wait_flags));
                 ++ctx.m_gen;
-                m_cv.NotifyAll_CS();
+                m_sync_cv.NotifyAll_CS();
 
                 actual_flags = ctx.m_snapshot;
                 result = WAIT_RESULT_SIGNAL;
@@ -715,7 +827,7 @@ inline EWaitResult EventFlagsT<T>::Sync(SyncContext &ctx, T set_flags, T wait_fl
                 remaining = ((left > 0) ? static_cast<Timeout>(left) : NO_WAIT);
             }
 
-            const EWaitResult wr = m_cv.WaitEx(cs_, remaining);
+            const EWaitResult wr = m_sync_cv.WaitEx(cs_, remaining);
 
             if (wr == WAIT_RESULT_DELETED)
             {
