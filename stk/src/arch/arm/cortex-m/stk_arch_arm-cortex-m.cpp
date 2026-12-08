@@ -4324,6 +4324,7 @@ public:
     void SwitchToNext() override;
     stk::EWaitResult Wait(stk::ISyncObject *sobj, stk::IMutex *mutex, stk::Timeout timeout) override;
     stk::TId Wake(stk::ISyncObject *sobj, bool all) override;
+    bool WakeWaiter(ISyncObject *sobj, TId tid) override;
     void WakeDeleted(ISyncObject *sobj) override;
     stk::Timeout Suspend() override;
     void Resume(stk::Timeout elapsed_ticks) override;
@@ -4446,6 +4447,13 @@ stk::TId KernelServiceSvcProxy::Wake(stk::ISyncObject *sobj, bool all)
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_service->Wake(sobj, all);
+}
+
+STK_MPU_SHARED_CODE_SECTION
+bool KernelServiceSvcProxy::WakeWaiter(ISyncObject *sobj, TId tid)
+{
+    const ScopedPrivilegeBoost pb;
+    return GetContext().m_service->WakeWaiter(sobj, tid);
 }
 
 STK_MPU_SHARED_CODE_SECTION
