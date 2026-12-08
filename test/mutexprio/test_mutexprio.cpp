@@ -42,9 +42,14 @@ enum EScenario
     SC_BOOST          = 0, // a waiter boosts the owner, the boost is dropped by Unlock() (both policies)
     SC_RELEASE_RETAKE = 1, // release: the unlocker takes the lock again ahead of the woken waiter, the waiter re-waits and boosts it
     SC_RELEASE_FAST   = 2, // release: the unlocker takes the lock again while another waiter is still waiting, boost from it at once
-    SC_LOW_FIRST      = 3  // the lower priority waiter queues first: the boost must follow the highest waiter, not the list
+    SC_LOW_FIRST      = 3, // the lower priority waiter queues first: the boost must follow the highest waiter, not the list
                            // head, and the higher priority waiter must be served first although it arrived later
+    SC_LEAVE_TIMEOUT  = 4, // the highest waiter leaves by timeout while a lower one still waits: the owner must drop to the
+                           // remaining waiter's weight, not to its base weight (RestoreWeight(tid, sobj) path)
+    SC_LEAVE_CANCEL   = 5  // same, the highest waiter leaves by IKernel::CancelTaskWait()
 };
+
+static const Timeout LEAVE_TIMEOUT = 15; // SC_LEAVE_TIMEOUT: task 1 waits from 20 to ~35 ticks
 
 static Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, 3, sched::SwitchStrategyFP32, PlatformDefault> g_Kernel;
 
@@ -65,6 +70,12 @@ static inline uint16_t MutexDepth()
     return g_Release ? g_MutexRelease.GetRecursionCount() : g_MutexHandoff.GetRecursionCount();
 }
 
+// stk::IMutex has no timed lock, and Lock() absorbs a cancellation (retries), so the leave scenarios need TimedLockEx()
+static inline EWaitResult MutexTimedLockEx(Timeout timeout_ticks)
+{
+    return g_Release ? g_MutexRelease.TimedLockEx(timeout_ticks) : g_MutexHandoff.TimedLockEx(timeout_ticks);
+}
+
 // observations, -1 = not set
 static volatile int32_t g_Boosted    = -1; // owner weight while a waiter is blocked on the mutex
 static volatile int32_t g_Restored   = -1; // owner weight after the final Unlock()
@@ -81,6 +92,12 @@ static volatile int32_t g_Acq1       = -1; // order in which task 1 acquired the
 static volatile int32_t g_Acq2       = -1; // order in which task 2 acquired the mutex
 static volatile int32_t g_Waiter1W   = -1; // task 1 weight while it owns the mutex (task 2 still waiting)
 static volatile int32_t g_Waiter2W   = -1; // task 2 weight while it owns the mutex (nobody waiting)
+
+// SC_LEAVE_* observations, -1 = not set
+static ITask           *g_Waiter1Task = nullptr; // task 1, target of CancelTaskWait() in SC_LEAVE_CANCEL
+static volatile int32_t g_LeaveResult = -1; // EWaitResult of task 1's TimedLockEx()
+static volatile int32_t g_LeaveW      = -1; // owner weight sampled by task 1 right after its wait ended
+static volatile int32_t g_AfterLeave  = -1; // owner weight sampled by the owner after task 1 left (task 2 still waiting)
 
 static inline Weight WeightOfCurrent()
 {
@@ -124,6 +141,12 @@ private:
 
         g_Mutex->Lock();
 
+        if ((m_scenario == SC_LEAVE_TIMEOUT) || (m_scenario == SC_LEAVE_CANCEL))
+        {
+            RunOwnerLeave(); // has its own timeline (the 50 ms sleep is split there)
+            return;
+        }
+
         stk::Sleep(50); // the waiters block at 10 ms and 20 ms (order depends on the scenario)
 
         if ((m_scenario == SC_BOOST) || (m_scenario == SC_LOW_FIRST))
@@ -136,17 +159,30 @@ private:
             return;
         }
 
-        g_Mutex->Unlock(); // wakes task 1 (highest priority waiter)
+        bool retaken;
 
-        // release policy: nobody owns the lock now, take it again before the woken task runs
-        const bool retaken = g_Mutex->TryLock();
+        {
+            // without the lock a tick between Unlock(), TryLock() and the reading below lets the woken task run
+            // first: it may take the free lock (then task 2 too, and TryLock() finds nobody waiting), or block
+            // again after TryLock() and boost this task before g_RetakeW is read. The scheduler lock keeps the
+            // sequence in one piece (non-blocking Unlock() and TryLock() are allowed while locked).
+            const ScopedSchedulerLock sched_lock_;
+
+            g_Mutex->Unlock(); // wakes task 1 (highest priority waiter)
+
+            // release policy: nobody owns the lock now, take it again before the woken task runs
+            retaken = g_Mutex->TryLock();
+
+            if (retaken)
+            {
+                g_RetakeW = WeightOfCurrent(); // boost of the tasks still waiting (task 2 in SC_RELEASE_FAST)
+            }
+        }
 
         g_Retaken = retaken ? 1 : 0;
 
         if (retaken)
         {
-            g_RetakeW = WeightOfCurrent();
-
             // task 1 runs while this task sleeps: it finds the lock taken, blocks and boosts this task
             stk::Sleep(30);
 
@@ -158,11 +194,57 @@ private:
         g_Restored = WeightOfCurrent();
     }
 
+    // task 0 in SC_LEAVE_*: task 2 (W_MID) blocks at 10, task 1 (W_HIGH) at 20, task 1 leaves at ~35 (timeout)
+    // or at 30 (cancelled by this task), task 2 must keep boosting this task until Unlock()
+    void RunOwnerLeave()
+    {
+        stk::Sleep(25); // both waiters blocked (owner was stk::Sleep(50) in the other scenarios, here it is split)
+
+        g_Boosted = WeightOfCurrent(); // W_HIGH: task 1 is the highest waiter
+
+        if (m_scenario == SC_LEAVE_CANCEL)
+        {
+            stk::Sleep(5); // 30 ticks
+
+            g_Kernel.CancelTaskWait(g_Waiter1Task); // task 1's TimedLockEx() returns WAIT_RESULT_CANCELED
+        }
+
+        stk::Sleep(m_scenario == SC_LEAVE_CANCEL ? 20 : 25); // 50 ticks: task 1 has left and restored this task's weight
+
+        g_AfterLeave = WeightOfCurrent(); // W_MID: task 2 still waits
+
+        g_Mutex->Unlock(); // task 2 gets the lock
+        g_Restored = WeightOfCurrent();
+    }
+
+    // task 1 in SC_LEAVE_*: waits on the mutex until the timeout expires or the wait is cancelled
+    void RunWaiterLeave()
+    {
+        stk::Sleep(20);
+
+        const EWaitResult res = MutexTimedLockEx((m_scenario == SC_LEAVE_TIMEOUT) ? LEAVE_TIMEOUT : WAIT_INFINITE);
+
+        g_LeaveResult = res;
+        g_LeaveW      = IKernelService::GetInstance()->GetWeight(TId(g_OwnerTid));
+
+        if (res == WAIT_RESULT_SIGNAL)
+        {
+            g_Mutex->Unlock(); // unexpected (Verify() fails), but do not leave the mutex locked
+        }
+    }
+
     // tasks 1, 2: higher priority, block on the mutex
     void RunWaiter()
     {
-        // normally task 1 (W_HIGH) queues first; SC_LOW_FIRST reverses the arrival order
-        const bool high_first = (m_scenario != SC_LOW_FIRST);
+        if (((m_scenario == SC_LEAVE_TIMEOUT) || (m_scenario == SC_LEAVE_CANCEL)) && (m_id == 1))
+        {
+            RunWaiterLeave();
+            return;
+        }
+
+        // normally task 1 (W_HIGH) queues first; SC_LOW_FIRST and SC_LEAVE_* reverse the arrival order
+        const bool high_first = (m_scenario != SC_LOW_FIRST) && (m_scenario != SC_LEAVE_TIMEOUT) &&
+            (m_scenario != SC_LEAVE_CANCEL);
         const bool queue_first = ((m_id == 1) == high_first);
 
         stk::Sleep(queue_first ? 10 : 20);
@@ -211,6 +293,9 @@ static void Reset(stk::IMutex *mutex, bool release)
     g_Acq2       = -1;
     g_Waiter1W   = -1;
     g_Waiter2W   = -1;
+    g_LeaveResult = -1;
+    g_LeaveW      = -1;
+    g_AfterLeave  = -1;
 }
 
 static bool Verify(int32_t scenario, bool release)
@@ -242,6 +327,23 @@ static bool Verify(int32_t scenario, bool release)
             (g_Waiter2W == W_MID);                       // last owner: no waiters left, no boost
     }
     else
+    if ((scenario == SC_LEAVE_TIMEOUT) || (scenario == SC_LEAVE_CANCEL))
+    {
+        const int32_t expected = (scenario == SC_LEAVE_TIMEOUT) ? WAIT_RESULT_TIMEOUT : WAIT_RESULT_CANCELED;
+
+        printf("  leave_result=%d leave_w=%d after_leave=%d w2_w=%d\n", (int)g_LeaveResult, (int)g_LeaveW,
+            (int)g_AfterLeave, (int)g_Waiter2W);
+
+        ok = ok &&
+            (g_Boosted == W_HIGH) &&             // both waiters blocked: boosted by the highest one
+            (g_LeaveResult == expected) &&       // task 1 left without the lock, for the intended reason
+            (g_LeaveW == W_MID) &&               // dropped to the remaining waiter, not to W_LOW and not kept at W_HIGH
+            (g_AfterLeave == W_MID) &&           // still W_MID when the owner runs again
+            (g_Waiter1Own == 0) &&
+            (g_Waiter2Own == 1) &&               // task 2 still served after task 1 left
+            (g_Waiter2W == W_MID);
+    }
+    else
     {
         (void)release;
 
@@ -271,10 +373,13 @@ static bool RunCase(const char *name, stk::IMutex *mutex, int32_t scenario, bool
     PrioTask<ACCESS_PRIVILEGED> waiter1(1, scenario);
     PrioTask<ACCESS_PRIVILEGED> waiter2(2, scenario);
 
+    g_Waiter1Task = &waiter1;
+
     g_Kernel.AddTask(&owner);
     g_Kernel.AddTask(&waiter1);
 
-    if ((scenario == SC_RELEASE_FAST) || (scenario == SC_LOW_FIRST))
+    if ((scenario == SC_RELEASE_FAST) || (scenario == SC_LOW_FIRST) || (scenario == SC_LEAVE_TIMEOUT) ||
+        (scenario == SC_LEAVE_CANCEL))
         g_Kernel.AddTask(&waiter2);
 
     g_Kernel.Start();
@@ -313,7 +418,11 @@ int main(int argc, char **argv)
         { "Release_Retake",      &g_MutexRelease, SC_RELEASE_RETAKE, true  },
         { "Release_RetakeFast",  &g_MutexRelease, SC_RELEASE_FAST,   true  },
         { "Handoff_LowFirst",    &g_MutexHandoff, SC_LOW_FIRST,      false },
-        { "Release_LowFirst",    &g_MutexRelease, SC_LOW_FIRST,      true  }
+        { "Release_LowFirst",    &g_MutexRelease, SC_LOW_FIRST,      true  },
+        { "Handoff_LeaveTimeout", &g_MutexHandoff, SC_LEAVE_TIMEOUT, false },
+        { "Release_LeaveTimeout", &g_MutexRelease, SC_LEAVE_TIMEOUT, true  },
+        { "Handoff_LeaveCancel",  &g_MutexHandoff, SC_LEAVE_CANCEL,  false },
+        { "Release_LeaveCancel",  &g_MutexRelease, SC_LEAVE_CANCEL,  true  }
     };
 
     for (size_t i = 0; i < (sizeof(cases) / sizeof(cases[0])); ++i)

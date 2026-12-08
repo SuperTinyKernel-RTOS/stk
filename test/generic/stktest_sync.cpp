@@ -151,6 +151,118 @@ TEST(Sync, SyncWait_Wake)
     CHECK_EQUAL(true, mutex.m_locked); // expect locked mutex after Wait return
 }
 
+// ============================================================================ //
+// ====================== AMP: multiple kernel instances ====================== //
+// ============================================================================ //
+
+// Only in a build with STK_ARCH_CPU_COUNT > 1 (see TEST_GENERIC_AMP): every core runs its own Kernel instance and a task
+// is bound to the kernel which hosts it (KernelTask::AmpInfo::m_kernel).
+#if (STK_ARCH_CPU_COUNT > 1)
+
+typedef Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> AmpTestKernel;
+
+static struct AmpWakeContext
+{
+    AmpWakeContext()
+    {
+        Reset();
+    }
+
+    void Reset()
+    {
+        counter    = 0;
+        platform_a = NULL;
+        service_b  = NULL;
+        sobj       = NULL;
+    }
+
+    uint32_t          counter;
+    PlatformTestMock *platform_a; // platform of the kernel which hosts the waiting task
+    IKernelService   *service_b;  // service of the other kernel, which wakes the task
+    ISyncObject      *sobj;
+
+    void Process()
+    {
+        platform_a->ProcessTick();
+        ++counter;
+
+        // the task waits in kernel A, it is woken from kernel B (e.g. a task running on another core)
+        if (counter == 5)
+        {
+            service_b->Wake(sobj, false);
+        }
+    }
+}
+g_AmpWakeContext;
+
+static void AmpWakeRelaxCpu()
+{
+    g_AmpWakeContext.Process();
+}
+
+// a task is woken by the kernel which hosts it, regardless of the kernel instance which has issued Wake()
+TEST(Sync, Amp_WakeByForeignKernel)
+{
+    AmpTestKernel kernel_a;
+    PlatformTestMock *platform_a = static_cast<PlatformTestMock *>(kernel_a.GetPlatform());
+    TaskMock<ACCESS_USER> task_a;
+
+    kernel_a.Initialize();
+    kernel_a.AddTask(&task_a);
+    kernel_a.Start();
+    IKernelService *service_a = IKernelService::GetInstance();
+
+    {
+        AmpTestKernel kernel_b;
+        TaskMock<ACCESS_USER> task_b;
+
+        MutexMock mutex;
+        SyncObjectMock sobj;
+
+        kernel_b.Initialize();
+        kernel_b.AddTask(&task_b);
+        kernel_b.Start();
+        IKernelService *service_b = IKernelService::GetInstance();
+
+        CHECK_TRUE(service_a != service_b);
+
+        g_AmpWakeContext.Reset();
+        g_AmpWakeContext.platform_a = platform_a;
+        g_AmpWakeContext.service_b  = service_b;
+        g_AmpWakeContext.sobj       = &sobj;
+
+        decltype(g_RelaxCpuHandler) prev_handler = g_RelaxCpuHandler;
+        g_RelaxCpuHandler = AmpWakeRelaxCpu;
+
+        // the platform mock keeps a single global service: the waiting task runs on kernel A
+        g_KernelService = service_a;
+
+        EWaitResult wresult;
+        {
+            MutexMock::ScopedLock guard(mutex);
+
+            // wait as a task of kernel A: woken by kernel B on the 5th tick, became active on the 6th
+            wresult = service_a->Wait(&sobj, &mutex, 10);
+
+            CHECK_EQUAL(true, mutex.m_locked); // the mutex is locked again after Wait()
+        }
+
+        g_RelaxCpuHandler = prev_handler;
+
+        CHECK_EQUAL(6, g_AmpWakeContext.counter);
+        CHECK_EQUAL(WAIT_RESULT_SIGNAL, wresult); // no timeout
+
+        g_AmpWakeContext.Reset();
+
+        // ~PlatformTestMock() expects its own service to be the global one
+        g_KernelService = service_b;
+    }
+
+    g_KernelService = service_a;
+}
+
+#endif // STK_ARCH_CPU_COUNT > 1
+
 TEST(Sync, SyncDefaultWaitOrder)
 {
     SyncObjectMock sobj;
