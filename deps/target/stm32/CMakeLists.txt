@@ -40,7 +40,7 @@ endforeach()
 add_library(${TARGET_NAME} STATIC ${STM32FX_INIT} ${STM32FX_VECTORS} ${STM32FX_LIBC} ${STM32FX_DIAG} ${STM32FX_ST_SRC})
 
 # MPU support: start-up code initializes the .stk_mpu_xxx regions of sections-mpu.ld
-if (STK_MPU)
+if (ENABLE_MPU)
     target_compile_definitions(${TARGET_NAME} PRIVATE STK_MPU=1)
 endif()
 

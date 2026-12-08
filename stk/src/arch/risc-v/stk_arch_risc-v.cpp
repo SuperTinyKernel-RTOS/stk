@@ -2822,8 +2822,14 @@ void Context::OnStart()
     set_csr(mie, MIP_MSIP);
 }
 
+// ############################################################################
 #if STK_RISCV_USER_MODE
-extern "C" void StkRiscvSvcHandlerC();
+// ############################################################################
+
+/*! \brief   SVC handler.
+    \note    Unmangled name, referenced from asm; __stk_attr_used prevents LTO from discarding it.
+*/
+extern "C" __stk_attr_used void StkRiscvSvcHandlerC();
 
 /* STK_SVC_HANDLER (U-mode build)
 
@@ -2895,10 +2901,18 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SVC_HANDLER()
     : /* inputs:   none */
     : /* clobbers: none */);
 }
+
 #define STK_SVC_HANDLER_BODY StkRiscvSvcHandlerC
-#else
+
+// ############################################################################
+#else // !STK_RISCV_USER_MODE
+// ############################################################################
+
 #define STK_SVC_HANDLER_BODY STK_SVC_HANDLER
-#endif
+
+// ############################################################################
+#endif // STK_RISCV_USER_MODE
+// ############################################################################
 
 STK_RISCV_ISR void STK_SVC_HANDLER_BODY()
 {
