@@ -133,12 +133,21 @@ Override when your SDK or RTOS uses non-standard names:
 
 > **Important:** If any of these handlers are already defined elsewhere (e.g. by STM32 HAL's `stm32xx_it.c` template), either remove the duplicate or rename it — two definitions of the same weak symbol will cause a linker error or silent override.
 
-**Using your own SysTick handler:** if your application already owns `SysTick_Handler` (or an equivalent) and should call into STK manually instead of letting STK provide the ISR, disable STK's built-in handler and drive the tick yourself:
+**Driving the tick yourself (`STK_EXTERNAL_TICK`):** if your application owns the tick source (its own `SysTick_Handler`, a hardware timer, a test harness), disable the built-in tick and call `IPlatform::ProcessTick()` from your own interrupt on every tick:
 ```cpp
 // In stk_config.h:
-#define STK_SYSTICK_HANDLER _STK_SYSTICK_HANDLER_DISABLE
+#define STK_EXTERNAL_TICK 1
 ```
-Then call `IKernelService::ProcessTick()` from your own tick ISR on every tick. `PendSV_Handler`/`STK_PENDSV_HANDLER` and `SVC_Handler`/`STK_SVC_HANDLER` do not have an equivalent disable mechanism — STK always provides those two.
+With `STK_EXTERNAL_TICK=1`:
+
+- `STK_SYSTICK_HANDLER` is not defined and the handler is not generated, defining both is a compile-time error.
+- The driver does **not** start, configure or stop SysTick, nor change its priority: the timer is entirely yours (it can be SysTick itself). Your tick interrupt must run at the lowest priority (`STK_CORTEX_M_ISR_PRIORITY_LOWEST`, the one of PendSV), and call `ProcessTick()` once per tick resolution period.
+- Tickless idle (`STK_TICKLESS_IDLE`) is not available: it re-programs SysTick on every sleep (compile-time error).
+- `ProcessTick()` is an error (assert) without `STK_EXTERNAL_TICK=1`: the tick is served by the driver then.
+- On Cortex-M0/M0+/M23 `hw::HiResClock` reads SysTick (Cortex-M3+ use DWT): it is meaningful only if SysTick runs with the tick resolution period.
+- SEGGER SystemView: the entry/exit of your tick interrupt is not recorded by the driver, add `SEGGER_SYSVIEW_RecordEnterISR()` / `SEGGER_SYSVIEW_RecordExitISR()` around `ProcessTick()` if you need it.
+
+`PendSV_Handler`/`STK_PENDSV_HANDLER` and `SVC_Handler`/`STK_SVC_HANDLER` do not have an equivalent disable mechanism — STK always provides those two.
 
 ---
 

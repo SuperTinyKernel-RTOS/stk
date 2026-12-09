@@ -138,7 +138,7 @@ STK's context-switch assembly must be linked under the exact symbol names your v
 |--------|---------|-------------|
 | `STK_SYSTICK_HANDLER` | `riscv_mtvec_mti` | Machine Timer Interrupt handler. Fires at every scheduler tick and drives context switching. |
 | `STK_SVC_HANDLER` | `riscv_mtvec_exception` | Machine Exception handler. Used for scheduler startup via `ecall` and for hard-fault processing. |
-| `STK_MSI_HANDLER` | `riscv_mtvec_msi` | Machine Software Interrupt handler. Used as a PendSV equivalent when `_STK_RISCV_USE_PENDSV` is enabled. |
+| `STK_MSI_HANDLER` | `riscv_mtvec_msi` | Machine Software Interrupt handler. Performs forced (asynchronous) context switches; with `_STK_RISCV_USE_PENDSV` (PendSV equivalent) tick-driven switches too. |
 
 Example override:
 ```cpp
@@ -146,6 +146,25 @@ Example override:
 #define STK_SVC_HANDLER      exception_handler
 #define STK_MSI_HANDLER      software_interrupt_handler
 ```
+
+**Driving the tick yourself (`STK_EXTERNAL_TICK`):** if your application owns the tick source (the machine timer, a hardware timer, a test harness), disable the built-in tick and call `IPlatform::ProcessTick()` from your own interrupt on every tick:
+```cpp
+// In stk_config.h:
+#define STK_EXTERNAL_TICK 1
+```
+With `STK_EXTERNAL_TICK=1`:
+
+- `STK_SYSTICK_HANDLER` is not defined and the handler is not generated, defining both is a compile-time error.
+- The driver does **not** program `mtimecmp`, nor enable or disable the machine timer interrupt (`mie.MTIE`): the timer is entirely yours (it can be the machine timer itself, with your own `riscv_mtvec_mti`). Enable and re-arm your interrupt yourself, and call `ProcessTick()` once per tick resolution period.
+- `_STK_RISCV_USE_PENDSV` is enabled automatically: context switches are performed by `STK_MSI_HANDLER` after your interrupt returns.
+- Your tick interrupt must run in M-mode and must not be preemptible by MSI (with a preemptive interrupt controller give MSI the same or a lower level).
+- Call `ProcessTick()` only while the scheduler is running: it has no "kernel started" guard.
+- Your interrupt and the scheduler run on the stack of the interrupted task, including the sleep trap, unless the interrupt switches stacks itself. Size task stacks and `STK_SLEEP_TRAP_STACK_SIZE` accordingly.
+- `hw::IsInsideISR()` returns `false` in your interrupt, because the driver recognizes only its own ISR stack. With `STK_RISCV_USER_MODE=1` do not call other kernel APIs from it: only `ProcessTick()` is handled for an interrupted U-mode task.
+- Tickless idle (`STK_TICKLESS_IDLE`) is not available: it re-programs `mtimecmp` on every sleep (compile-time error).
+- Without `STK_EXTERNAL_TICK=1` the tick is served by the driver, do not call `ProcessTick()` (it asserts unless `_STK_RISCV_USE_PENDSV` is defined).
+
+`STK_MSI_HANDLER` and `STK_SVC_HANDLER` do not have an equivalent disable mechanism — STK always provides those two.
 
 ---
 
@@ -232,6 +251,8 @@ Tickless idle suppresses scheduler ticks during periods when no task is ready to
 
 > `STK_TICKLESS_USE_ARM_DWT` has no effect on RISC-V targets and can be ignored.
 
+> Tickless idle cannot be combined with `STK_EXTERNAL_TICK=1` (see [ISR Handler Names](#isr-handler-names)).
+
 ---
 
 ### Multi-Core (SMP)
@@ -261,7 +282,7 @@ By default STK performs context switching directly inside the MTI handler. Optio
 
 | Define | Default | Description |
 |--------|---------|-------------|
-| `_STK_RISCV_USE_PENDSV` | *(undefined / disabled)* | Define to enable PendSV-style context switching via CLINT MSIP. |
+| `_STK_RISCV_USE_PENDSV` | *(undefined / disabled)* | Define to enable PendSV-style context switching via CLINT MSIP. Enabled automatically by `STK_EXTERNAL_TICK=1`. |
 
 > **Recommendation:** Leave this disabled for standard M-mode deployments. The single-handler path has lower overhead and identical scheduling behaviour. Only enable if targeting a RISC-V core with a hardware preemptible interrupt controller (e.g. CLIC) where deferring to a lower MSI priority level provides a measurable benefit. When enabled, the two-interrupt path incurs two full save/restore cycles and two `mret` transitions per context-switch tick.
 
@@ -502,6 +523,10 @@ The RP2350 exposes `mtime`/`mtimecmp` through `SIO_BASE` which is a core-private
 **On RP2350: hard fault or crash immediately on `Start()`**
 
 ISR handlers are executing from XIP flash. Define `STK_RISCV_ISR_SECTION __not_in_flash("stk")` to place them in RAM. The RP2350 XIP flash controller cannot be accessed from an interrupt handler during certain flash operations, which causes a hard fault.
+
+**Build error: "both STK_SYSTICK_HANDLER and STK_EXTERNAL_TICK=1 are defined"**
+
+Remove the `STK_SYSTICK_HANDLER` define from `stk_config.h` (the RP2350 and ESP32 examples above set it): with `STK_EXTERNAL_TICK=1` the timer handler belongs to your application.
 
 **Linker error: undefined reference to `riscv_mtvec_mti` (or similar)**
 

@@ -238,7 +238,13 @@ using namespace stk;
 #if !defined(STK_SYSTICK_HANDLER) && !STK_EXTERNAL_TICK
     #define STK_SYSTICK_HANDLER SysTick_Handler // default CMSIS handler
 #elif defined(STK_SYSTICK_HANDLER) && STK_EXTERNAL_TICK
-    #error "Bad configuration: both STK_TICK_HANDLER and STK_EXTERNAL_TICK=1 are defined"
+    #error "Bad configuration: both STK_SYSTICK_HANDLER and STK_EXTERNAL_TICK=1 are defined"
+#endif
+
+// With STK_EXTERNAL_TICK=1 SysTick belongs to the application (it may be the source of its tick, e.g. of the HAL), the
+// driver does not touch it: tickless idle, which re-programs SysTick on every sleep, can not work.
+#if STK_EXTERNAL_TICK && STK_TICKLESS_IDLE
+    #error "STK_EXTERNAL_TICK=1 can not be combined with STK_TICKLESS_IDLE: tickless idle re-programs SysTick!"
 #endif
 
 //! PendSV_Handler
@@ -2099,21 +2105,28 @@ struct Context final : public PlatformContext
     /*! \brief     Start SysTick: the first interrupt is due after one tick period.
         \param[in] elapsed_ticks: (tickless idle only) ticks which are considered elapsed when the interrupt fires.
         \note      Interrupts must be disabled: SysTick can not fire until they are enabled again.
+        \note      Does nothing with STK_EXTERNAL_TICK=1: SysTick is not started nor configured, the application
+                   drives ticks through IPlatform::ProcessTick() from an interrupt of its own, which must have the
+                   lowest priority (STK_CORTEX_M_ISR_PRIORITY_LOWEST) like PendSV.
     */
     void StartTickTimer(Timeout elapsed_ticks)
     {
-    #if STK_TICKLESS_IDLE
+    #if STK_EXTERNAL_TICK
+        STK_UNUSED(elapsed_ticks);
+    #else
+        #if STK_TICKLESS_IDLE
         // reset sleep ticks if kernel was restarted
         m_sleep_ticks = elapsed_ticks;
-    #else
+        #else
         STK_UNUSED(elapsed_ticks);
-    #endif
+        #endif
 
         // start SysTick timer (it is yet can't fire an interrupt due to HW_DisableInterrupts)
         HW_SysTickStart(m_tick_resolution);
 
         // note: Always after SysTick_Config because it may change SysTick priority
         NVIC_SetPriority(SysTick_IRQn, STK_CORTEX_M_ISR_PRIORITY_LOWEST);
+    #endif
     }
 
 #if STK_TLS && !STK_INLINE_TLS
@@ -4126,8 +4139,10 @@ void Context::OnStop()
     SEGGER_SYSVIEW_Stop();
 #endif
 
-    // stop SysTick timer
+    // stop SysTick timer (with STK_EXTERNAL_TICK=1 it is not ours: it can be the tick source of the application)
+#if !STK_EXTERNAL_TICK
     HW_SysTickStop();
+#endif
 
     // clear pending PendSV exception
     HW_ClearPendingSwitch();
@@ -4645,6 +4660,8 @@ stk::hw::HiResClock::HiResClock() : stk::hw::detail::HiResClockState()
               position in the current period; the pending-SysTick flag is sampled around the counter read to
               detect a wrap between the reads.
     \warning  The 32-bit DWT counter must be sampled at least once per wrap period (2^32 cycles).
+    \note     SysTick variant with STK_EXTERNAL_TICK=1: SysTick is owned by the application and must run with the
+              period of the tick resolution, otherwise the value is meaningless.
 */
 STK_MPU_KERNEL_CODE_SECTION
 Cycles stk::hw::HiResClock::GetCycles()
