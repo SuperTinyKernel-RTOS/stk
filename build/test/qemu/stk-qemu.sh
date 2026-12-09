@@ -29,20 +29,27 @@ case "${ARCH}" in
         ;;
 esac
 
-# Run emulator
+# Run emulator (semihosting output goes to stderr)
+LOG=$(mktemp)
 docker run -v ${WORK_DIR}:/fw ${PACKAGE} ${ARCH} \
     -cpu ${CPU} -machine ${BOARD} -nographic ${FLAGS} \
-    ${KERNEL_ARG} > /dev/null & PID=$!
+    ${KERNEL_ARG} > /dev/null 2> "${LOG}" & PID=$!
 
-# Check if emulator started by checking its PID
-ps --pid "$PID" >/dev/null
-if [ "$?" -ne 0 ]; then
-    echo "No pid for QEMU instance found! QEMU not started."
-    exit 1
+# Wait until the test suite reports its result, QEMU exits, or the time limit is reached
+TIMEOUT_SEC=60
+SECONDS=0
+while kill -0 ${PID} 2>/dev/null && [ ${SECONDS} -lt ${TIMEOUT_SEC} ]; do
+    grep -q "STKTEST-RESULT:" "${LOG}" && break
+    sleep 1
+done
+
+if ! grep -q "STKTEST-RESULT:" "${LOG}"; then
+    echo "No test result within ${SECONDS}s (time limit ${TIMEOUT_SEC}s)"
 fi
-
-# Wait for the output (semihosting)
-sleep 10
 
 # Kill emulator
 kill ${PID} &> /dev/null
+wait ${PID} 2>/dev/null
+
+cat "${LOG}"
+rm -f "${LOG}"

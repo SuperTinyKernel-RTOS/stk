@@ -566,7 +566,7 @@ protected:
         struct WaitObject final : public IWaitObject
         {
             constexpr WaitObject() : m_task(nullptr), m_sync_obj(nullptr), m_time_wait(NO_WAIT),
-                m_state(STATE_NONE)
+                m_state(STATE_NONE), m_ef_options(0U), m_ef_flags(0U)
             {}
 
             /*! \brief Destructor.
@@ -641,14 +641,50 @@ protected:
                 return result;
             }
 
-            /*! \brief  Clear state.
+            /*! \brief  Clear state and the event flags condition of the finished wait.
                 \see    OnTaskWait
             */
             void ClearState()
             {
                 STK_ASSERT(!IsWaiting());
 
-                m_state = STATE_NONE;
+                m_state      = STATE_NONE;
+                m_ef_flags   = 0U;
+                m_ef_options = 0U;
+            }
+
+            /*! \brief     Check whether the event flags condition of this wait is met.
+                \param[in] avail: Flags available to this waiter.
+                \return    \c true if met. Always \c true for a wait without a condition (flags mask 0).
+            */
+            __stk_forceinline bool IsEventFlagsSatisfied(EventFlagsType avail) const
+            {
+                bool result = true;
+
+                if (m_ef_flags != 0U)
+                {
+                    result = (((m_ef_options & EVENT_FLAGS_OPT_WAIT_ALL) != 0U) ?
+                        ((avail & m_ef_flags) == m_ef_flags) : ((avail & m_ef_flags) != 0U));
+                }
+
+                return result;
+            }
+
+            /*! \brief     Get the flags this waiter consumes once its condition is met.
+                \param[in] avail: Flags available to this waiter (its condition must be met).
+                \return    Consumed flags, 0 for \c EVENT_FLAGS_OPT_NO_CLEAR or a wait without a condition.
+            */
+            __stk_forceinline EventFlagsType GetEventFlagsConsumed(EventFlagsType avail) const
+            {
+                EventFlagsType consumed = 0U;
+
+                if ((m_ef_options & EVENT_FLAGS_OPT_NO_CLEAR) == 0U)
+                {
+                    consumed = (((m_ef_options & EVENT_FLAGS_OPT_WAIT_ALL) != 0U) ?
+                        m_ef_flags : static_cast<EventFlagsType>(avail & m_ef_flags));
+                }
+
+                return consumed;
             }
 
             /*! \brief     Wake the waiting task (called by ISyncObject when it signals).
@@ -716,16 +752,21 @@ protected:
                 \param[in] sync_obj: The synchronization object to wait on. Must not already
                            have this wait object registered (asserted).
                 \param[in] timeout: Maximum ticks to wait, or WAIT_INFINITE for no timeout.
+                \param[in] ef_flags: Event flags mask of the wait (IKernelService::WaitEventFlags), 0 otherwise.
+                \param[in] ef_options: Event flags options of the wait (see EEventFlagsOption), 0 otherwise.
                 \note      Registers this object with sync_obj's wait list via AddWaitObject().
                            Must be paired with a matching Wake() or timeout expiry.
             */
-            __stk_forceinline void SetupWait(ISyncObject *sync_obj, Timeout timeout)
+            __stk_forceinline void SetupWait(ISyncObject *sync_obj, Timeout timeout,
+                EventFlagsType ef_flags = 0U, uint32_t ef_options = 0U)
             {
                 STK_ASSERT(!IsWaiting());
 
-                m_sync_obj  = sync_obj;
-                m_time_wait = timeout;
-                m_state     = STATE_WAIT;
+                m_sync_obj   = sync_obj;
+                m_time_wait  = timeout;
+                m_state      = STATE_WAIT;
+                m_ef_flags   = ef_flags;
+                m_ef_options = static_cast<uint8_t>(ef_options);
 
                 sync_obj->AddWaitObject(this);
             }
@@ -791,6 +832,8 @@ protected:
             ISyncObject    *m_sync_obj;  //!< Sync object this wait is registered with, or \c NULL when not waiting.
             Timeout         m_time_wait; //!< Ticks remaining until timeout. Decremented each tick; WAIT_INFINITE means no timeout.
             volatile EState m_state;     //!< State of the object, see WaitObject::EState.
+            uint8_t         m_ef_options; //!< Event flags options of the wait (see EEventFlagsOption), 0 if not an event flags wait.
+            EventFlagsType  m_ef_flags;   //!< Event flags mask of the wait, 0 if not an event flags wait (or no condition).
         };
 
         /*! \brief     Bind this slot to a user task: set access mode and task ID, initialize the stack,
@@ -1307,13 +1350,26 @@ protected:
 
         EWaitResult Wait(ISyncObject *sobj, IMutex *mutex, Timeout ticks) override
         {
+            return WaitImpl(sobj, mutex, ticks, 0U, 0U);
+        }
+
+        EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout ticks, EventFlagsType flags,
+            uint32_t options) override
+        {
+            return WaitImpl(sobj, mutex, ticks, flags, options);
+        }
+
+        // the only caller of OnTaskWait(), shared by Wait() and WaitEventFlags()
+        EWaitResult WaitImpl(ISyncObject *sobj, IMutex *mutex, Timeout ticks, EventFlagsType ef_flags,
+            uint32_t ef_options)
+        {
             EWaitResult result = WAIT_RESULT_FAIL;
 
             if __stk_constexpr_cpp17 (IsSyncMode())
             {
                 if (!m_kernel->IsLocked())
                 {
-                    result = m_kernel->OnTaskWait(GetCallerSP(), sobj, mutex, ticks);
+                    result = m_kernel->OnTaskWait(GetCallerSP(), sobj, mutex, ticks, ef_flags, ef_options);
                 }
                 else
                 {
@@ -1390,33 +1446,40 @@ protected:
             return result;
         }
 
-        bool WakeWaiter(ISyncObject *sobj, TId tid) override
+        void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
         {
-            bool result = false;
-
             if __stk_constexpr_cpp17 (IsSyncMode())
             {
+                // flags not yet claimed by a waiter woken earlier in this walk
+                EventFlagsType avail = flags_word;
+
                 IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
 
-                for (typename KernelTask::WaitObject *obj =
-                     detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
-                     obj != nullptr;
-                     obj = detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(obj->GetNext()))
+                // arrival order (FIFO): earlier waiters get the flags first
+                typename KernelTask::WaitObject *obj =
+                    detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
+
+                while (obj != nullptr)
                 {
-                    if (obj->GetTid() == tid)
+                    // read before waking: a woken wait object is unlinked from the list
+                    typename KernelTask::WaitObject *const next =
+                        detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(obj->GetNext());
+
+                    if (obj->IsEventFlagsSatisfied(avail))
                     {
+                        // the waiter consumes its flags when it runs: do not wake the ones behind it for the same flags
+                        avail = static_cast<EventFlagsType>(avail & ~obj->GetEventFlagsConsumed(avail));
+
                         WakeTaskOfWaitObject(obj);
-                        result = true;
-                        break;
                     }
+
+                    obj = next;
                 }
             }
             else
             {
                 STK_ASSERT(false);
             }
-
-            return result;
         }
 
         void WakeDeleted(ISyncObject *sobj) override
@@ -3077,7 +3140,8 @@ protected:
     }
 
     // note: reference by one caller, can be fully inlined without an overhead
-    __stk_forceinline EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, IMutex *mutex, Timeout timeout)
+    __stk_forceinline EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, IMutex *mutex, Timeout timeout,
+        EventFlagsType ef_flags = 0U, uint32_t ef_options = 0U)
     {
         if __stk_constexpr_cpp17 (IsSyncMode())
         {
@@ -3093,8 +3157,8 @@ protected:
 
             // critical section: mutex kept locked by the caller of OnTaskWait avoids race with OnTick
             {
-                // configure waiting
-                wait_obj.SetupWait(sync_obj, timeout);
+                // configure waiting (event flags condition is evaluated by KernelService::WakeSatisfied)
+                wait_obj.SetupWait(sync_obj, timeout, ef_flags, ef_options);
 
                 // register ISyncObject if not yet
                 if (sync_obj->GetHead() == nullptr)

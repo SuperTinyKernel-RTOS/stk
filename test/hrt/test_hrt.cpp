@@ -87,6 +87,8 @@ STK_TEST_DECL_ASSERT;
 
 #if defined(_STK_ARCH_RISC_V)
     #define _STK_HRT_STACK_SIZE      384
+#elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+    #define _STK_HRT_STACK_SIZE      512
 #else
     #define _STK_HRT_STACK_SIZE      256
 #endif

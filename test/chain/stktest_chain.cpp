@@ -20,6 +20,12 @@ STK_TEST_DECL_ASSERT;
 
 #define _STK_CHAIN_TEST_TASKS_MAX  3U
 #define _STK_CHAIN_TEST_DELAY_TIME 100
+
+#if defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+#define _STK_CHAIN_STACK_SIZE   512
+#else
+#define _STK_CHAIN_STACK_SIZE   256
+#endif
 #ifdef _STK_ARCH_RISC_V
 #define _STK_CHAIN_TEST_DIFF       30 // QEMU RISC-V is very coarse in timing
 #else
@@ -41,7 +47,7 @@ static volatile uint8_t g_TaskSwitch = 0U;
     \note  Counts __STK_CHAIN_TEST_CYCLES_MAX cycles with _STK_CHAIN_TEST_TASKS_MAX. Succeeds if counter incremented correctly.
 */
 template <EAccessMode _AccessMode>
-class TestTask : public Task<256, _AccessMode>
+class TestTask : public Task<_STK_CHAIN_STACK_SIZE, _AccessMode>
 {
     uint8_t m_task_id;
 

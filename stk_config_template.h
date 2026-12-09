@@ -112,6 +112,7 @@
 
 //#define STK_SYNC_DEBUG_NAMES         0U     /* Enable debug string names for synchronization primitives */
 //#define STK_SEGGER_SYSVIEW           0U     /* Enable SEGGER SystemView tracing integration */
+//#define STK_EVENT_FLAGS_TYPE         uint32_t /* Kernel-side EventFlags mask type (uint64_t: selective wake for 63 flags) */
 
 
 // =============================================================================

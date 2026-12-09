@@ -33,8 +33,10 @@ void SystemClock_Config(void) __attribute__ ((weak));
 
 void __initialize_hardware_early(void)
 {
+#ifndef STK_QEMU_MPS2
     // reset the clock tree and (STM32F4/F7) enable the FPU, as provided by the CMSIS device package
     SystemInit();
+#endif
 
 #if (__CORTEX_M >= 3)
     // the vector table is where the linker script has put it (the system file assumes the start of the flash)
@@ -51,6 +53,9 @@ void __initialize_hardware_early(void)
 
 void __initialize_hardware(void)
 {
+#ifdef STK_QEMU_MPS2
+    SystemCoreClock = 25000000UL; // MPS2-AN500 system clock
+#else
     // must be the first HAL call, also starts the 1 ms tick of the HAL
     HAL_Init();
 
@@ -58,6 +63,7 @@ void __initialize_hardware(void)
 
     // SystemCoreClock is a RAM variable, which was cleared with the start-up of RAM: recompute it
     SystemCoreClockUpdate();
+#endif
 }
 
 #if defined(STM32F4) || defined(STM32F7)

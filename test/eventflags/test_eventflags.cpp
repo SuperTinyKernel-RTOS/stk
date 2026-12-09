@@ -21,8 +21,8 @@ using namespace stk::test;
 STK_TEST_DECL_ASSERT;
 
 #define _STK_EF_TEST_TASKS_MAX   5
-#define _STK_EF_TEST_TIMEOUT     300
-#define _STK_EF_TEST_SHORT_SLEEP 10
+#define _STK_EF_TEST_TIMEOUT     400
+#define _STK_EF_TEST_SHORT_SLEEP 20
 #define _STK_EF_TEST_LONG_SLEEP  100
 
 #ifdef __ARM_ARCH_6M__ // ARM Cortex-M0
@@ -31,8 +31,11 @@ STK_TEST_DECL_ASSERT;
 #elif defined(_STK_ARCH_RISC_V)
     #define _STK_EF_STACK_SIZE   384
     #define STK_TASK             static
+#elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+    #define _STK_EF_STACK_SIZE   512
+    #define STK_TASK             static
 #else
-    #define _STK_EF_STACK_SIZE   256
+    #define _STK_EF_STACK_SIZE   384
     #define STK_TASK             static
 #endif
 
@@ -132,13 +135,13 @@ private:
         if (m_task_id == 0)
         {
             // Producer: alternate between two flags so consumers see different bits
-            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP); // let consumers block first
+            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 2); // let consumers block first
 
             for (int32_t i = 0; i < m_iterations; ++i)
             {
                 uint32_t flag = (i % 2 == 0) ? FLAG_A : FLAG_B;
                 g_Flags.Set(flag);
-                stk::Delay(1); // pace so a consumer can unblock between signals
+                stk::Delay(20); // pace so a consumer can unblock between signals
             }
 
             stk::Sleep(_STK_EF_TEST_LONG_SLEEP);
@@ -157,8 +160,10 @@ private:
                 uint32_t result = g_Flags.Wait(FLAG_A | FLAG_B | FLAG_C | FLAG_D,
                                                sync::EventFlags::OPT_WAIT_ANY,
                                                _STK_EF_TEST_TIMEOUT);
-                if (!sync::EventFlags::IsError(result))
-                    ++g_SharedCounter;
+                if (sync::EventFlags::IsError(result))
+                    break; // timed out: the producer has no more signals
+
+                ++g_SharedCounter;
             }
         }
     }
@@ -595,13 +600,13 @@ private:
     {
         if (m_task_id == 0)
         {
-            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP); // let consumers block
+            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 2); // let consumers block
 
             // Re-set flags for each consumer in turn (they clear on wakeup)
             for (int32_t i = 0; i < m_consumers; ++i)
             {
                 g_Flags.Set(FLAG_A | FLAG_B);
-                stk::Delay(1);
+                stk::Delay(10); // pace so a consumer can unblock between signals
             }
 
             stk::Sleep(_STK_EF_TEST_LONG_SLEEP);
@@ -1597,7 +1602,7 @@ static const int32_t SW_TIMEOUT       = 7; // a waiter which timed out leaves th
 static const int32_t SW_TWO_SETS      = 8; // two Set() calls before the waiter runs: nothing is lost, nobody is woken twice
 
 /*! \class SelectiveWakeTask
-    \brief Tests that Set() wakes only the Wait()/WaitEx() waiters whose condition is met (IKernelService::WakeWaiter()).
+    \brief Tests that Set() wakes only the Wait()/WaitEx() waiters whose condition is met (IKernelService::WakeSatisfied()).
     \note  Task 0 is the controller, tasks 1-3 are waiters which block in the order of their ids. After every step the
            controller checks which waiters have resumed. A waiter which is not woken when it must be ends by the safety
            timeout (WAIT_RESULT_TIMEOUT) and fails the test. The scenario is selected by g_SwParam.
@@ -1748,7 +1753,7 @@ private:
     {
         g_TestResult = 1; // any failed check resets it
 
-        stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 5); // let all waiters block
+        stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 10); // let all waiters block
 
         switch (g_SwParam)
         {
@@ -2119,7 +2124,7 @@ int main(int argc, char **argv)
         }
     }
 
-    // Tests 35-42: Set() wakes only the waiters whose condition is met (IKernelService::WakeWaiter()), tasks 0-4
+    // Tests 35-42: Set() wakes only the waiters whose condition is met (IKernelService::WakeSatisfied()), tasks 0-4
     {
         struct SwCase { const char *name; int32_t param; };
 

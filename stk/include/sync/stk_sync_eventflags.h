@@ -201,8 +201,10 @@ public:
 
     /*! \brief     Set one or more flags.
         \details   Performs an atomic OR of \a flags into the internal flags word,
-                   then wakes all tasks currently waiting on this object so that
-                   each can re-evaluate its own wait condition.
+                   then wakes only the waiting tasks whose condition is met by the new flags word
+                   (see IKernelService::WakeSatisfied). Waiters are served in arrival order, and a waiter
+                   which consumes its flags (no \c OPT_NO_CLEAR) takes them away from the waiters behind it,
+                   so two tasks waiting for the same flag are not both woken by one Set().
         \param[in] flags: Bitmask of flags to set. Must not have the reserved bit set.
         \return    The flags word value \b after setting, or \c ERROR_PARAMETER
                    if \a flags is 0 or has the reserved bit set.
@@ -382,8 +384,8 @@ public:
     }
 
     /*! \brief     Get id of the task which is first in the wait list (arrival order).
-        \note      The internal condition variable is always notified with NotifyAll() and therefore uses
-                   WAIT_ORDER_FIFO: wait order selection does not apply to event flags.
+        \note      The internal condition variable uses WAIT_ORDER_FIFO: waiters are served in arrival order
+                   (see Set()), wait order selection does not apply to event flags.
         \return    TId of the first waiter, or \a TID_NONE if no tasks are currently waiting.
         \note      Read-only introspection for diagnostics / telemetry.
         \note      Enters a critical section (nestable, see \a hw::CriticalSection), so the wait list is walked safely
@@ -420,13 +422,49 @@ private:
             ((m_flags & flags) != 0U);
     }
 
+    // Blocks the calling task on m_cv with its flags condition recorded in the kernel-side wait object
+    // (see IKernelService::WaitEventFlags), so that Set() wakes it only when the condition is met.
+    // A condition which does not fit EventFlagsType (see STK_EVENT_FLAGS_TYPE) is not recorded (mask 0):
+    // such a waiter is woken by every Set() to re-evaluate it.
+    // NO_WAIT does not block and returns WAIT_RESULT_TIMEOUT (as ConditionVariable::WaitEx()).
+    // Must be called inside the critical section (cs_).
+    EWaitResult BlockOn(IMutex &cs_, Timeout timeout_ticks, T flags, uint32_t options)
+    {
+        EWaitResult result = WAIT_RESULT_TIMEOUT;
+
+        if (timeout_ticks != NO_WAIT)
+        {
+            STK_ASSERT(!hw::IsInsideISR()); // API contract: caller must not be in ISR if timeout_ticks!=NO_WAIT
+
+            const EventFlagsType kflags = static_cast<EventFlagsType>(flags);
+            const bool fits = (static_cast<T>(kflags) == flags);
+
+            result = IKernelService::GetInstance()->WaitEventFlags(&m_cv, &cs_, timeout_ticks,
+                (fits ? kflags : static_cast<EventFlagsType>(0U)), (options & (OPT_WAIT_ALL | OPT_NO_CLEAR)));
+        }
+
+        return result;
+    }
+
+    // Wakes the waiters whose condition is met by the current flags word (see IKernelService::WakeSatisfied).
+    // The flags word is narrowed to EventFlagsType: recorded conditions never have bits above it, so they are
+    // evaluated exactly. No kernel call (no SVC in MPU builds) if nobody waits.
+    // Must be called inside the critical section.
+    void WakeSatisfied()
+    {
+        if (!m_cv.GetWaitList().IsEmpty())
+        {
+            IKernelService::GetInstance()->WakeSatisfied(&m_cv, static_cast<EventFlagsType>(m_flags));
+        }
+    }
+
     // Core wait loop shared by Wait() and WaitEx() (arguments must already be validated).
     // Returns WAIT_RESULT_SIGNAL when the predicate was satisfied, otherwise the failing result.
     // actual_flags receives the whole flags word before auto-clear.
     EWaitResult WaitCore(T flags, uint32_t options, Timeout timeout_ticks, T &actual_flags);
 
     volatile T        m_flags; //!< flags word (the most significant bit is reserved for errors)
-    ConditionVariable m_cv;    //!< woken by Set() to re-evaluate waiting tasks (NotifyAll only, FIFO order)
+    ConditionVariable m_cv;    //!< tasks blocked in Wait()/WaitEx()/Sync(), woken by Set() when their condition is met (FIFO order)
 };
 
 #if (__cplusplus < 201703L)
@@ -453,6 +491,12 @@ template <typename T> constexpr T        EventFlagsT<T>::ERROR_DELETED;
 */
 typedef EventFlagsT<uint32_t> EventFlags;
 
+// the options are passed to the kernel as they are (see IKernelService::WaitEventFlags)
+STK_STATIC_ASSERT_DESC(static_cast<uint32_t>(EventFlags::OPT_WAIT_ALL) == static_cast<uint32_t>(EVENT_FLAGS_OPT_WAIT_ALL),
+    "EventFlagsT::OPT_WAIT_ALL must match EVENT_FLAGS_OPT_WAIT_ALL");
+STK_STATIC_ASSERT_DESC(static_cast<uint32_t>(EventFlags::OPT_NO_CLEAR) == static_cast<uint32_t>(EVENT_FLAGS_OPT_NO_CLEAR),
+    "EventFlagsT::OPT_NO_CLEAR must match EVENT_FLAGS_OPT_NO_CLEAR");
+
 // ---------------------------------------------------------------------------
 // Set
 // ---------------------------------------------------------------------------
@@ -469,8 +513,8 @@ inline T EventFlagsT<T>::Set(T flags)
         m_flags = static_cast<T>(m_flags | flags);
         final_result = m_flags;
 
-        // wake all waiters: each task will re-evaluate its own predicate
-        m_cv.NotifyAll_CS();
+        // wake only the waiters whose condition is met, each re-evaluates its predicate when it runs
+        WakeSatisfied();
     }
 
     return final_result;
@@ -543,7 +587,7 @@ inline EWaitResult EventFlagsT<T>::WaitCore(T flags, uint32_t options,
             remaining = ((left > 0) ? static_cast<Timeout>(left) : NO_WAIT);
         }
 
-        const EWaitResult wr = m_cv.WaitEx(cs_, remaining);
+        const EWaitResult wr = BlockOn(cs_, remaining, flags, options);
 
         if (wr != WAIT_RESULT_SIGNAL)
         {
@@ -553,8 +597,8 @@ inline EWaitResult EventFlagsT<T>::WaitCore(T flags, uint32_t options,
             result = wr;
             break;
         }
-        // else: WAIT_RESULT_SIGNAL - a Set() woke us for re-evaluation (possibly a
-        // spurious/partial match under OPT_WAIT_ALL); loop back and re-check IsSatisfied()
+        // else: WAIT_RESULT_SIGNAL - a Set() woke us because the condition was met at that moment, but
+        // the flags may have been taken by Clear()/another task since: loop back and re-check IsSatisfied()
     }
 
     if (result == WAIT_RESULT_SIGNAL)
@@ -682,6 +726,10 @@ inline EWaitResult EventFlagsT<T>::Sync(SyncContext &ctx, T set_flags, T wait_fl
         m_flags = static_cast<T>(m_flags | set_flags);
         const uint32_t gen = ctx.m_gen;
 
+        // the arrival bits may satisfy tasks blocked in Wait()/WaitEx(): wake them (once, unless this task
+        // completes the rendezvous, then it wakes everybody below)
+        bool arrival_wake = (set_flags != 0U);
+
         for (;;)
         {
             if (ctx.m_gen != gen)
@@ -700,6 +748,10 @@ inline EWaitResult EventFlagsT<T>::Sync(SyncContext &ctx, T set_flags, T wait_fl
                 ctx.m_snapshot = m_flags;
                 m_flags = static_cast<T>(m_flags & static_cast<T>(~wait_flags));
                 ++ctx.m_gen;
+
+                // release all blocked participants: their recorded condition (wait_flags) is no longer met
+                // because the flags have just been cleared, so they are woken unconditionally (as are the
+                // Wait()/WaitEx() waiters, which re-evaluate their own condition against the new flags word)
                 m_cv.NotifyAll_CS();
 
                 actual_flags = ctx.m_snapshot;
@@ -715,7 +767,14 @@ inline EWaitResult EventFlagsT<T>::Sync(SyncContext &ctx, T set_flags, T wait_fl
                 remaining = ((left > 0) ? static_cast<Timeout>(left) : NO_WAIT);
             }
 
-            const EWaitResult wr = m_cv.WaitEx(cs_, remaining);
+            if (arrival_wake)
+            {
+                arrival_wake = false;
+                WakeSatisfied();
+            }
+
+            // woken by Set() only when all wait_flags are set (the rendezvous can complete), never consumes flags
+            const EWaitResult wr = BlockOn(cs_, remaining, wait_flags, (OPT_WAIT_ALL | OPT_NO_CLEAR));
 
             if (wr == WAIT_RESULT_DELETED)
             {

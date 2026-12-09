@@ -123,11 +123,10 @@ destroyed by the test itself. They reuse `g_Victim`, `g_VictimResult[]`, `g_Vict
 
 On **Cortex-M0** (`__ARM_ARCH_6M__`) the device has insufficient RAM to link all ten
 distinct task class templates simultaneously. Tests 1–7, the cancellation tests 9–19 and the
-delete-with-waiter tests 20–22 and the `WakeWaiter` tests 23–27 are skipped on M0 and only `StressTest` (test 8) runs. `StressTest` uses a single task
+delete-with-waiter tests 20–22 are skipped on M0 and only `StressTest` (test 8) runs. `StressTest` uses a single task
 class template instantiated five times, which fits within the available memory.
 `CancelWaitTask` adds one more template (shared by all eleven cancellation tests) and
-`DeleteWithWaiterTask` another (shared by the three delete-with-waiter tests) and
-`WakeWaiterTask` one more (shared by the five `WakeWaiter` tests) to the static footprint.
+`DeleteWithWaiterTask` another (shared by the three delete-with-waiter tests) to the static footprint.
 
 Stack sizes differ between platforms because the `sync::Mutex` + `ConditionVariable` +
 `IKernelService::StartWaiting()` call chain is deeper than a bare `SpinLock` acquire:
@@ -452,38 +451,6 @@ first entry.
 
 ---
 
-### Tests 23–27 — `WakeOrder`, `WakeWaiter*`
-**Tasks:** `WakeOrder` 0–4 (waiters 1–3, task 4 idle), the others 0–2 &nbsp;|&nbsp; **Task class:** `WakeWaiterTask` &nbsp;|&nbsp; **Runs on M0: no**
-
-Verify `IKernelService::WakeWaiter(sobj, tid)`, the kernel service which wakes one specific task blocked on a
-synchronization object (used by `sync::EventFlags` to wake only the waiters whose condition is met). The
-waiters block on `g_TestCond` with `WaitEx()` and a 400 ms safety timeout; nobody notifies the condition
-variable, so only `WakeWaiter()` can end a wait early. Task 0 calls `WakeWaiter()` inside a critical section
-(as the primitives do), checks its return value and, after every call, which waiters have resumed. A woken
-waiter must complete with `WAIT_RESULT_SIGNAL`, own the mutex again and resume less than 10 ms after the call
-(it is woken at once, without waiting for the next tick). The scenario is selected by the global `g_WakeParam`.
-
-#### Test 23 — `WakeOrder`
-Three waiters block in the order 1, 2, 3. The middle one, then the last one, then the first one are woken. After
-each call exactly that waiter has resumed and the other two are still blocked: the lookup is by task id and not
-by position in the wait list.
-
-#### Test 24 — `WakeWaiterNoSuchTask`
-`TID_NONE`, the caller itself and a task which never waited are rejected (`false`) and the real waiter stays blocked;
-it is then found and woken (`true`); once nobody waits, any id is rejected (empty wait list).
-
-#### Test 25 — `WakeWaiterTwice`
-Two calls for the same waiter in one critical section: the first returns `true`, the second `false`
-(the waiter is already removed from the wait list); the waiter resumes once with `WAIT_RESULT_SIGNAL`.
-
-#### Test 26 — `WakeWaiterTimedOut`
-The waiter's wait has already ended by timeout: `WakeWaiter()` returns `false` and the waiter keeps
-`WAIT_RESULT_TIMEOUT`.
-
-#### Test 27 — `WakeWaiterWrongObject`
-A waiter is looked up only in the wait list of the given object: a call for another `ConditionVariable` returns
-`false` and does not disturb it; the call for the right object wakes it.
-
 ## Summary Table
 
 | # | Test | Tasks | Pass condition | What it verifies |
@@ -510,8 +477,3 @@ A waiter is looked up only in the wait list of the given object: a call for anot
 | 20 | `DeleteWithWaiter` | 0–2 | `DELETED`, mutex owned, elapsed `[35, 75]` ms, follow-up wait on `g_TestCond` times out `>= 15` ms | Destroying a condition variable which a task waits on releases it with `WAIT_RESULT_DELETED`; the mutex is re-acquired; the waiter does not touch the destroyed object and leaves no stale wait entry |
 | 21 | `DeleteWithWaiterMutexHeld` | 0–2 | blocked while mutex held, then `DELETED`, mutex owned | A waiter released by the destruction still re-acquires the mutex and blocks until it is handed over |
 | 22 | `DeleteWithWaiterTwo` | 0–2 | both `DELETED`, both own mutex | The destruction releases every waiter, not only the first one |
-| 23 | `WakeOrder` | 0–4 | each of 3 waiters woken alone, `SIGNAL`, mutex owned, resumed `< 10` ms | `WakeWaiter()` selects the waiter by task id (middle, tail, head), not by position |
-| 24 | `WakeWaiterNoSuchTask` | 0–2 | `TID_NONE`, caller, never-waited task rejected; real waiter then woken; empty list rejects | `WakeWaiter()` returns `false` for tasks which are not waiting and disturbs nobody |
-| 25 | `WakeWaiterTwice` | 0–2 | first call `true`, second `false`, one `SIGNAL` | A waiter is woken once; it is unlinked from the wait list by the first call |
-| 26 | `WakeWaiterTimedOut` | 0–2 | `false`, waiter keeps `TIMEOUT` | A task whose wait has timed out is not woken |
-| 27 | `WakeWaiterWrongObject` | 0–2 | `false` via another object, waiter still blocked, then `true` | Only the wait list of the given object is searched |

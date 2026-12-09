@@ -3558,7 +3558,9 @@ public:
     void SwitchToNext() override;
     stk::EWaitResult Wait(stk::ISyncObject *sobj, stk::IMutex *mutex, stk::Timeout timeout) override;
     stk::TId Wake(stk::ISyncObject *sobj, bool all) override;
-    bool WakeWaiter(ISyncObject *sobj, TId tid) override;
+    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+        uint32_t options) override;
+    void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override;
     void WakeDeleted(ISyncObject *sobj) override;
     stk::Timeout Suspend() override;
     void Resume(stk::Timeout elapsed_ticks) override;
@@ -3684,10 +3686,18 @@ stk::TId KernelServiceSvcProxy::Wake(stk::ISyncObject *sobj, bool all)
 }
 
 STK_MPU_SHARED_CODE_SECTION
-bool KernelServiceSvcProxy::WakeWaiter(ISyncObject *sobj, TId tid)
+EWaitResult KernelServiceSvcProxy::WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout,
+    EventFlagsType flags, uint32_t options)
 {
     const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->WakeWaiter(sobj, tid);
+    return GetContext().m_service->WaitEventFlags(sobj, mutex, timeout, flags, options);
+}
+
+STK_MPU_SHARED_CODE_SECTION
+void KernelServiceSvcProxy::WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word)
+{
+    const ScopedPrivilegeBoost pb;
+    GetContext().m_service->WakeSatisfied(sobj, flags_word);
 }
 
 STK_MPU_SHARED_CODE_SECTION

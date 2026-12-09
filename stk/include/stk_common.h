@@ -136,6 +136,27 @@ enum EWaitResult : int8_t
                                //!< The object must not be accessed after this result: no resource was acquired or consumed.
 };
 
+/*! \typedef EventFlagsType
+    \brief   Event flags mask type kept by the kernel in the wait object of a task blocked on an event flags object
+             (see IKernelService::WaitEventFlags, IKernelService::WakeSatisfied).
+    \note    Configurable with STK_EVENT_FLAGS_TYPE (default: uint32_t).
+*/
+typedef STK_EVENT_FLAGS_TYPE EventFlagsType;
+
+STK_STATIC_ASSERT_DESC(static_cast<EventFlagsType>(-1) > static_cast<EventFlagsType>(0),
+    "STK_EVENT_FLAGS_TYPE must be an unsigned integer type");
+
+/*! \enum  EEventFlagsOption
+    \brief Options of an event flags wait as understood by the kernel (see IKernelService::WaitEventFlags).
+    \note  Bit-compatible with stk::sync::EventFlagsT::OPT_WAIT_ALL / OPT_NO_CLEAR.
+*/
+enum EEventFlagsOption : uint32_t
+{
+    EVENT_FLAGS_OPT_WAIT_ANY = 0x00U, //!< Wait for any of the flags (OR semantics).
+    EVENT_FLAGS_OPT_WAIT_ALL = 0x01U, //!< Wait for all of the flags (AND semantics).
+    EVENT_FLAGS_OPT_NO_CLEAR = 0x02U  //!< The waiter does not consume (clear) the matched flags.
+};
+
 /*! \enum  EAddResult
     \brief Result of IKernel::AddTask() (both the Soft Real-Time and the Hard Real-Time overloads).
 */
@@ -2125,18 +2146,37 @@ public:
     */
     virtual TId Wake(ISyncObject *sobj, bool all) = 0;
 
-    /*! \brief     Wake one specific task waiting on a synchronization object.
-        \param[in] sobj: Synchronization object the task is waiting on.
-        \param[in] tid: Id of the task to wake.
-        \return    \c true if the task was waiting on \a sobj and has been woken (as by Wake(): the wait completes with
-                   WAIT_RESULT_SIGNAL), \c false if there is no such waiter.
-        \details   Allows a primitive which knows the wake-up condition of each waiter (e.g. EventFlags) to wake only the
-                   tasks whose condition is met, instead of waking all of them and letting each one find out
-                   (every spurious wake-up costs two context switches).
-        \note      ISR-safe, same requirements as Wake().
-        \see       Wake
+    /*! \brief     Put calling process into a waiting state on an event flags object, same as Wait(), recording the
+                   flags condition of the wait in the kernel-side wait object of the task.
+        \details   The condition is kept in kernel memory (not on the stack of the task), so WakeSatisfied() can
+                   evaluate it in MPU (unprivileged task) and ARM TrustZone (Non-Secure caller) builds as well.
+        \param[in] sobj: Synchronization object to wait on (internal object of stk::sync::EventFlagsT).
+        \param[in] mutex: Mutex protecting the state of the synchronization object.
+        \param[in] timeout: Maximum wait time (ticks), \c WAIT_INFINITE to block indefinitely. Must not be \c NO_WAIT.
+        \param[in] flags: Flags mask the task waits for. 0 means no condition: the waiter is woken by every
+                   WakeSatisfied() call (used for waits whose condition does not fit EventFlagsType).
+        \param[in] options: Combination of \c EVENT_FLAGS_OPT_WAIT_ALL and \c EVENT_FLAGS_OPT_NO_CLEAR.
+        \return    Wait result (see \c EWaitResult), as Wait(). \c WAIT_RESULT_SIGNAL means that the condition was
+                   met when the task was woken; the caller must still re-check it (another waiter or Clear() may have
+                   taken the flags in the meantime).
+        \warning   ISR-unsafe. Same scheduler-lock restrictions as Wait().
+        \see       Wait, WakeSatisfied, EventFlagsType
     */
-    virtual bool WakeWaiter(ISyncObject *sobj, TId tid) = 0;
+    virtual EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+        uint32_t options) = 0;
+
+    /*! \brief     Wake the tasks waiting on an event flags object whose flags condition is met.
+        \details   Walks the wait list of \a sobj in arrival order. A waiter whose condition (recorded by
+                   WaitEventFlags()) is met by the available flags is woken with \c WAIT_RESULT_SIGNAL. A waiter which
+                   will consume its flags (no \c EVENT_FLAGS_OPT_NO_CLEAR) removes them from the available flags, so
+                   that the waiters behind it are not woken for the same flags. A waiter without a condition
+                   (flags mask 0) is always woken and consumes nothing.
+        \param[in] sobj: Synchronization object (internal object of stk::sync::EventFlagsT).
+        \param[in] flags_word: Current flags word of the event flags object.
+        \note      ISR-safe, same requirements as Wake(): must be called inside the critical section.
+        \see       WaitEventFlags, Wake
+    */
+    virtual void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) = 0;
 
     /*! \brief     Wake all tasks waiting on a synchronization object which is being destroyed.
         \param[in] sobj: Synchronization object being destroyed (called from its destructor, see

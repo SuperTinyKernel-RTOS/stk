@@ -27,7 +27,11 @@ STK_TEST_DECL_ASSERT;
            by the tasks blocked on a mutex it owns.
 */
 
+#if defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+#define _STK_MUTEXPRIO_STACK_SIZE 512
+#else
 #define _STK_MUTEXPRIO_STACK_SIZE 384
+#endif
 
 namespace stk {
 namespace test {
