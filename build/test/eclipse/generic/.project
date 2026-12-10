@@ -801,6 +801,16 @@
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/sync/stk_sync_spinlock.h</locationURI>
 		</link>
 		<link>
+			<name>deps/stk/include/sync/stk_sync_unfairfastmutex.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/sync/stk_sync_unfairfastmutex.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/sync/stk_sync_unfairmutex.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/sync/stk_sync_unfairmutex.h</locationURI>
+		</link>
+		<link>
 			<name>deps/stk/include/time/README.md</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/time/README.md</locationURI>

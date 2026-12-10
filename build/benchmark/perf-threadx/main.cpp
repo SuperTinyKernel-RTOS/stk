@@ -70,13 +70,13 @@ wait:
     for (;;);
 }
 
-static void CreateThread(int32_t slot, void (*entry)(ULONG), ULONG arg)
+static void CreateThread(int32_t slot, uint32_t prio, void (*entry)(ULONG), ULONG arg)
 {
     static CHAR name[] = "";
 
     UINT result = tx_thread_create(&g_Thread[slot], name, entry, arg,
         g_ThreadStack[slot], sizeof(g_ThreadStack[slot]),
-        BENCH_PRIORITY, BENCH_PRIORITY, BENCH_TIME_SLICE, TX_AUTO_START);
+        prio, prio, BENCH_TIME_SLICE, TX_AUTO_START);
 
     if (result != TX_SUCCESS)
     {
@@ -92,10 +92,10 @@ extern "C" void tx_application_define(void *first_unused_memory)
     for (int32_t i = 0; i < _STK_BENCH_TASK_MAX; ++i)
     {
         g_Bench[i].Initialize();
-        CreateThread(i, &BenchThread, i);
+        CreateThread(i, BENCH_PRIORITY, &BenchThread, i);
     }
 
-    CreateThread(_STK_BENCH_TASK_MAX, &BenchEnd, 0);
+    CreateThread(_STK_BENCH_TASK_MAX, BENCH_PRIORITY - 1, &BenchEnd, 0);
 
     // kernel structures are initialized, ticks can be passed to ThreadX (interrupts are still disabled here)
     g_KernelReady = true;

@@ -36,18 +36,22 @@ const char *SyncBench::Name(int test)
 {
     switch (test)
     {
-    case SYNC_BASELINE:           return "baseline";
-    case SYNC_MUTEX:              return "mutex";
-    case SYNC_UNFAIRMUTEX:        return "unfairmutex";
-    case SYNC_EVENT:              return "event";
-    case SYNC_EVENTFLAGS:         return "eventflags";
-    case SYNC_SEMAPHORE:          return "semaphore";
-    case SYNC_MUTEX_SHARED:       return "mutex-shared";
-    case SYNC_UNFAIRMUTEX_SHARED: return "unfairmutex-shared";
-    case SYNC_EVENT_HANDOFF:      return "event-handoff";
-    case SYNC_EVENTFLAGS_HANDOFF: return "eventflags-handoff";
-    case SYNC_SEMAPHORE_HANDOFF:  return "semaphore-handoff";
-    default:                      return "?";
+    case SYNC_BASELINE:                 return "baseline";
+    case SYNC_MUTEX:                    return "mutex";
+    case SYNC_UNFAIRMUTEX:              return "unfairmutex";
+    case SYNC_FASTMUTEX:                return "fastmutex";
+    case SYNC_UNFAIRFASTMUTEX:          return "unfairfastmutex";
+    case SYNC_EVENT:                    return "event";
+    case SYNC_EVENTFLAGS:               return "eventflags";
+    case SYNC_SEMAPHORE:                return "semaphore";
+    case SYNC_MUTEX_SHARED:             return "mutex-shared";
+    case SYNC_UNFAIRMUTEX_SHARED:       return "unfairmutex-shared";
+    case SYNC_FASTMUTEX_SHARED:         return "fastmutex-shared";
+    case SYNC_UNFAIRFASTMUTEX_SHARED:   return "unfairfastmutex-shared";
+    case SYNC_EVENT_HANDOFF:            return "event-handoff";
+    case SYNC_EVENTFLAGS_HANDOFF:       return "eventflags-handoff";
+    case SYNC_SEMAPHORE_HANDOFF:        return "semaphore-handoff";
+    default:                            return "?";
     }
 }
 
@@ -105,7 +109,7 @@ void SyncBench::ShowResults()
 
         if (r.state != STATE_DONE)
         {
-            printf("%-19s | %s\n", Name(t), (r.state == STATE_SKIPPED ? "n/a (no equivalent)" : "not run"));
+            printf("%-22s | %s\n", Name(t), (r.state == STATE_SKIPPED ? "n/a (no equivalent)" : "not run"));
             continue;
         }
 
@@ -120,7 +124,7 @@ void SyncBench::ShowResults()
         if ((base.state == STATE_DONE) && (base.sum != 0))
             rel = (uint32_t)((r.sum * 10000ULL) / base.sum);
 
-        printf("%-19s | sum=%u avr=%u min=%u max=%u jitter=%u | %u.%02u%% of baseline%s\n", Name(t), (uint)r.sum,
+        printf("%-22s | sum=%u avr=%u min=%u max=%u jitter=%u | %u.%02u%% of baseline%s\n", Name(t), (uint)r.sum,
             (uint)average, (uint)r.min, (uint)r.max, (uint)jitter, (uint)(rel / 100), (uint)(rel % 100),
             (r.check_ok ? "" : " | MUTEX CHECK FAILED"));
     }

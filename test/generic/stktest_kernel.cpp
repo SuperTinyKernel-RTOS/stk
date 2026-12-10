@@ -4113,6 +4113,30 @@ TEST(Kernel, SyncInheritWeight)
     CHECK_EQUAL(1, ktasks[0]->GetWeight());
 }
 
+TEST(Kernel, SyncInheritWeightNotSupported)
+{
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> task1;
+    TaskMockW<2, ACCESS_USER> task2;
+
+    MutexMock mutex;
+    SyncObjectMock sobj;
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    IKernelService *const ks = IKernelService::GetInstance();
+
+    const TId task1_id = task1.GetTid();
+    const TId task2_id = task2.GetTid();
+
+    // RR strategy does not support weight inheritance
+    CHECK_EQUAL(false, ks->InheritWeight(task1_id, task2_id));
+    CHECK_EQUAL(false, ks->InheritWeight(task1_id, &sobj));
+}
+
 TEST(Kernel, SyncInheritWeightLowerDonorIgnored)
 {
     Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;

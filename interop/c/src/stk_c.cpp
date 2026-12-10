@@ -889,20 +889,6 @@ void          stk_sleep_cancel(stk_tid_t tid)    { stk::SleepCancel(stk::TId(tid
 void          stk_yield(void)                    { stk::Yield(); }
 void          stk_exit_task(void)                { stk::ExitTask(); }
 
-stk_wait_order_t stk_get_default_wait_order(void)
-{
-    // C wait order enum must stay in sync with its C++ counterpart (values are cast directly)
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_FIFO)            == static_cast<int32_t>(stk::WAIT_ORDER_FIFO),            "stk_wait_order_t mismatch");
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_PRIORITY)        == static_cast<int32_t>(stk::WAIT_ORDER_PRIORITY),        "stk_wait_order_t mismatch");
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_DEADLINE)        == static_cast<int32_t>(stk::WAIT_ORDER_DEADLINE),        "stk_wait_order_t mismatch");
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_PRIORITY_PACKED) == static_cast<int32_t>(stk::WAIT_ORDER_PRIORITY_PACKED), "stk_wait_order_t mismatch");
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_PERIOD)          == static_cast<int32_t>(stk::WAIT_ORDER_PERIOD),          "stk_wait_order_t mismatch");
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_DEADLINE_FIXED)  == static_cast<int32_t>(stk::WAIT_ORDER_DEADLINE_FIXED),  "stk_wait_order_t mismatch");
-    STK_STATIC_ASSERT_DESC(static_cast<int32_t>(STK_WAIT_ORDER_AUTO)            == static_cast<int32_t>(stk::WAIT_ORDER_AUTO),            "stk_wait_order_t mismatch");
-
-    return static_cast<stk_wait_order_t>(stk::GetDefaultWaitOrder());
-}
-
 stk_weight_t stk_get_weight(stk_tid_t tid)
 {
     return static_cast<stk_weight_t>(stk::GetWeight(static_cast<stk::TId>(tid)));

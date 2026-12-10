@@ -65,7 +65,7 @@ public:
                    PRIORITY_INHERITANCE_API for bounded priority inversion), see EWaitOrder.
     */
     explicit Mutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)
-        : SyncObjectBase(order), m_owner_tid(TID_NONE), m_recursion_count(0U)
+        : SyncObjectBase(order), m_owner_tid(TID_NONE), m_recursion_count(0U), m_boosted(false)
     {}
 
     /*! \brief     Destructor.
@@ -154,6 +154,7 @@ private:
 
     TId      m_owner_tid;       //!< thread id of the current owner
     uint16_t m_recursion_count; //!< recursion depth
+    bool     m_boosted;         //!< the owner may have been boosted by this mutex (a waiter blocked, or the lock was taken ahead of waiters): sticky until Unlock(), which restores the weight only then, no kernel call otherwise
 };
 
 // ---------------------------------------------------------------------------
@@ -205,7 +206,10 @@ inline EWaitResult Mutex::TimedLockEx(Timeout timeout_ticks)
         // boost priority of the owner to avoid priority inversion (strategies with PRIORITY_INHERITANCE_API,
         // e.g. sched::SwitchStrategyFixedPriority), noop for strategies without it
         // (the effective weight of the caller is donated: honors SetWeight() and the caller's own inherited boost)
-        svc->InheritWeight(owner_tid, current_tid);
+        if (svc->InheritWeight(owner_tid, current_tid))
+        {
+            m_boosted = true;
+        }
 
         // mutex owned by another thread (slow path/blocking)
         result = svc->Wait(this, &cs_, timeout_ticks);
@@ -224,9 +228,14 @@ inline EWaitResult Mutex::TimedLockEx(Timeout timeout_ticks)
 
             // if owner did not change, undo priority boost to avoid stuck elevated priority: lookup for a
             // higher weight within existing wait objects, noop for strategies without PRIORITY_INHERITANCE_API
-            if (owner_tid == m_owner_tid)
+            if (m_boosted && (owner_tid == m_owner_tid))
             {
                 svc->RestoreWeight(owner_tid, this);
+
+                if (m_wait_list.IsEmpty())
+                {
+                    m_boosted = false; // nobody left to donate a boost
+                }
             }
         }
         else
@@ -286,9 +295,11 @@ inline void Mutex::Unlock()
     {
         IKernelService *const svc = IKernelService::GetInstance();
 
-        // restore priority of the owner, noop for strategies without PRIORITY_INHERITANCE_API
-        if (m_owner_tid != TID_NONE)
+        // restore priority of the owner if it could have been boosted by this mutex (no kernel call otherwise),
+        // noop for strategies without PRIORITY_INHERITANCE_API
+        if (m_boosted)
         {
+            m_boosted = false;
             svc->RestoreWeight(m_owner_tid);
         }
 
@@ -310,7 +321,10 @@ inline void Mutex::Unlock()
             // noop for strategies without PRIORITY_INHERITANCE_API (the lookup is done by the kernel)
             if (!m_wait_list.IsEmpty())
             {
-                svc->InheritWeight(m_owner_tid, this);
+                if (svc->InheritWeight(m_owner_tid, this))
+                {
+                    m_boosted = true;
+                }
             }
         }
         else

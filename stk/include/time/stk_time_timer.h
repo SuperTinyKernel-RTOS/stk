@@ -88,7 +88,7 @@ class Timer : private detail::DListEntry<Timer, false>
 public:
     /*! \brief     Default constructor.
     */
-    explicit Timer() 
+    explicit Timer()
         : m_deadline(0), m_timestamp(0), m_period(0U), m_delay(0U), m_active(false),
           m_pending(false), m_rearm(), m_ready_node(this)
     {}
@@ -97,7 +97,7 @@ public:
         \note      MISRA deviation: [STK-DEV-005] Rule 10-3-2.
     */
     STK_VIRT_DTOR ~Timer() = default;
-    
+
     /*! \brief A tag for type-safe casts done by CastListEntryToParent.
         \see   CastListEntryToParent.
     */
@@ -587,7 +587,7 @@ public:
     /*! \brief Default constructor. Zero-initializes all internal state.
         \note  Call Initialize() or InitializePolled() before using any other member function.
     */
-    explicit TimerHost() 
+    explicit TimerHost()
       : m_task_tick_memory(), m_task_handler_memory(), m_task_tick(), m_task_process(),
         m_active(), m_ready_list(), m_ready_event(false, false), m_now(0), m_polled(false), m_ready(false),
         m_shutdown(false), m_running(), m_kernel(nullptr), m_tick_tid(TID_NONE.Value)
@@ -867,7 +867,7 @@ private:
     public:
         /*! \brief Default constructor. All members are zero/null-initialized. */
         explicit TimerWorkerTask()
-            : m_func(nullptr), m_host(nullptr), m_stack(nullptr), m_stack_size(0U), 
+            : m_func(nullptr), m_host(nullptr), m_stack(nullptr), m_stack_size(0U),
               m_mode(ACCESS_USER), m_weight(DEFAULT_WEIGHT)
         {}
 
@@ -1138,13 +1138,13 @@ inline uint32_t Timer::GetRemainingTicks() const
 inline EAddResult TimerHost::Initialize(IKernel *kernel, EAccessMode mode, const Config &cfg)
 {
     STK_ASSERT(kernel != nullptr);
-    STK_ASSERT(cfg.tick_weight    != NO_WEIGHT);
+    STK_ASSERT(cfg.tick_weight != NO_WEIGHT);
     STK_ASSERT(cfg.handler_weight != NO_WEIGHT);
 
     m_polled   = false; // task mode (selects the mode again if the host was used in polled mode before)
     m_ready    = false; // accepts commands only once both tasks have been added
     m_shutdown = false; // handlers keep running (a re-initialization after Shutdown())
-    m_kernel = kernel;
+    m_kernel   = kernel;
 
     EAddResult result = ADD_OK;
 
@@ -1722,7 +1722,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
 
         switch (cmd.cmd)
         {
-        case TimerCommand::CMD_START: 
+        case TimerCommand::CMD_START:
         {
             Timer *const tmr = cmd.timer;
             STK_ASSERT(tmr != nullptr);
@@ -1744,7 +1744,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
             {
                 res = RES_ACTIVE;
             }
-            
+
         break; }
 
         case TimerCommand::CMD_ACTIVATE:
@@ -1788,7 +1788,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
             {
                 m_active.Unlink(tmr);
             }
-            
+
         break; }
 
         case TimerCommand::CMD_RESET:
@@ -1808,7 +1808,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
             {
                 res = (tmr->m_active ? RES_NOT_PERIODIC : RES_INACTIVE);
             }
-            
+
         break; }
 
         case TimerCommand::CMD_RESTART:
@@ -1836,7 +1836,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
 
             // re-link to the back of the list
             m_active.LinkBack(tmr);
-            
+
         break; }
 
         case TimerCommand::CMD_START_OR_RESET:
@@ -1876,7 +1876,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
 
             // active one-shot: no action - cannot reset a one-shot mid-flight,
             // caller should use Restart() if unconditional re-arm is needed
-            
+
         break; }
 
         case TimerCommand::CMD_SET_PERIOD:
@@ -1900,7 +1900,7 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
             {
                 res = (tmr->m_active ? RES_NOT_PERIODIC : RES_INACTIVE);
             }
-            
+
         break; }
 
         case TimerCommand::CMD_CHANGE:
@@ -1978,14 +1978,14 @@ inline bool TimerHost::ProcessCommands(Timeout next_sleep)
                 // signal UpdateTime() to exit its loop
                 working = false;
             }
-            
+
         break; }
 
         default:
         {
             STK_ASSERT(false);
             res = RES_FAIL;
-            
+
             break; }
         }
 

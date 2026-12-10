@@ -13,6 +13,17 @@
 
 using namespace stk;
 
+#define STK_BENCH_USE_PT32 (0)
+#define STK_BENCH_USE_FP32 (0)
+
+#if STK_BENCH_USE_PT32
+    typedef sched::SwitchStrategyPT32_TS StrategyType;
+#elif STK_BENCH_USE_FP32
+    typedef sched::SwitchStrategyFP32_NSY StrategyType;
+#else
+    typedef sched::SwitchStrategyRR_NSY StrategyType;
+#endif
+
 #define SLEEP_GRANULARITY (_STK_BENCH_WINDOW + 2)
 
 const uint8_t KernelMode =
@@ -21,11 +32,14 @@ const uint8_t KernelMode =
 #if STK_TICKLESS_IDLE
     | KERNEL_TICKLESS
 #endif
+#if STK_BENCH_USE_PT32
+    | KERNEL_TIMESLICE
+#endif
 ;
 
-static Kernel<KernelMode, _STK_BENCH_TASK_MAX + 1, sched::SwitchStrategyRR_NSY, PlatformDefault> g_Kernel;
-static volatile uint32_t g_Ticks = 0;
-static volatile bool g_Enable = false;
+static Kernel<KernelMode, _STK_BENCH_TASK_MAX + 1, StrategyType, PlatformDefault> g_Kernel;
+static volatile uint32_t g_Ticks  = 0;
+static volatile bool     g_Enable = false;
 
 extern "C" void SysTick_Handler()
 {
@@ -38,6 +52,24 @@ extern "C" void SysTick_Handler()
 
 class BenchTask final : public Task<_STK_BENCH_STACK_SIZE, ACCESS_PRIVILEGED>
 {
+    Timeout GetWeight() const override
+    {
+        constexpr stk::Weight weight = 31;
+
+    #if STK_BENCH_USE_PT32
+        return stk::sched::SwitchStrategyPT32_TS::MakeWeight(weight, 1);
+    #else
+        return static_cast<stk::Weight>(weight);
+    #endif
+    }
+
+#if STK_BENCH_USE_PT32
+    stk::Timeout GetTimeSlice() const override
+    {
+        return static_cast<stk::Timeout>(stk::GetTicksFromMs(1));
+    }
+#endif
+
 public:
     BenchTask() : m_id(~0), m_exited(false) {}
 
@@ -66,6 +98,24 @@ static BenchTask g_Tasks[_STK_BENCH_TASK_MAX];
 
 class ResultTask final : public Task<_STK_BENCH_STACK_SIZE, ACCESS_PRIVILEGED>
 {
+    Timeout GetWeight() const override
+    {
+        constexpr stk::Weight weight = 30;
+
+    #if STK_BENCH_USE_PT32
+        return stk::sched::SwitchStrategyPT32_TS::MakeWeight(weight, 1);
+    #else
+        return static_cast<stk::Weight>(weight);
+    #endif
+    }
+
+#if STK_BENCH_USE_PT32
+    stk::Timeout GetTimeSlice() const override
+    {
+        return static_cast<stk::Timeout>(stk::GetTicksFromMs(1));
+    }
+#endif
+
 private:
     void Run() override
     {

@@ -216,9 +216,19 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
+			<name>deps/stk/include/arch/risc-v</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
 			<name>deps/stk/include/arch/stk_arch_common.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/stk_arch_common.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/x86</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/memory/README.md</name>
@@ -241,6 +251,11 @@
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/memory/stk_memory_allocator_default.h</locationURI>
 		</link>
 		<link>
+			<name>deps/stk/include/memory/stk_memory_allocator_malloc.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/memory/stk_memory_allocator_malloc.h</locationURI>
+		</link>
+		<link>
 			<name>deps/stk/include/memory/stk_memory_blockpool.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/memory/stk_memory_blockpool.h</locationURI>
@@ -249,6 +264,16 @@
 			<name>deps/stk/include/memory/stk_memory_bytepool.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/memory/stk_memory_bytepool.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/strategy/README.md</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/strategy/README.md</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/strategy/stk_priority_bitmap.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/strategy/stk_priority_bitmap.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/include/strategy/stk_strategy_edf.h</name>
@@ -696,7 +721,27 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
+			<name>deps/stk/include/arch/arm/README.md</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/arm/README.md</locationURI>
+		</link>
+		<link>
 			<name>deps/stk/include/arch/arm/cortex-m</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/risc-v/README.md</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/risc-v/README.md</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/risc-v/stk_arch_risc-v.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/risc-v/stk_arch_risc-v.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/x86/win32</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -1661,9 +1706,29 @@
 			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/src/libc/system.c</locationURI>
 		</link>
 		<link>
+			<name>deps/stk/include/arch/arm/cortex-m/README.md</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/arm/cortex-m/README.md</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/arm/cortex-m/stk_arch_arm-cortex-m-asm.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/arm/cortex-m/stk_arch_arm-cortex-m-asm.h</locationURI>
+		</link>
+		<link>
 			<name>deps/stk/include/arch/arm/cortex-m/stk_arch_arm-cortex-m.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/arm/cortex-m/stk_arch_arm-cortex-m.h</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/x86/win32/README.md</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/x86/win32/README.md</locationURI>
+		</link>
+		<link>
+			<name>deps/stk/include/arch/x86/win32/stk_arch_x86-win32.h</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/stk/include/arch/x86/win32/stk_arch_x86-win32.h</locationURI>
 		</link>
 		<link>
 			<name>deps/stk/src/arch/arm/cortex-m/stk_arch_arm-cortex-m.cpp</name>

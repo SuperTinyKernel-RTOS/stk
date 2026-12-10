@@ -1249,14 +1249,6 @@ void stk_exit_task(void);
 */
 void stk_sleep_cancel(stk_tid_t tid);
 
-/*! \brief     Get the wait order which suits the kernel mode and the scheduling strategy in use.
-    \return    See \a stk_wait_order_t. Never STK_WAIT_ORDER_AUTO.
-    \note      Equivalent to stk::GetDefaultWaitOrder().
-    \note      ISR-safe.
-    \warning   Requires a running kernel. Do not call it before stk_kernel_start().
-*/
-stk_wait_order_t stk_get_default_wait_order(void);
-
 /*! \brief     Get the effective scheduling weight (priority) of a task at run-time.
     \param[in] tid: Task identifier (obtained from stk_tid() or stk_task_get_id()).
     \return    Inherited weight while the task is boosted by priority inheritance, otherwise its
@@ -1613,7 +1605,7 @@ extern "C" stk::sync::Mutex *stk_mutex_get_instance(stk_mutex_t *mtx);
 
 /*! \brief     A memory size (multiples of stk_word_t) required for FastMutex instance.
 */
-#define STK_FASTMUTEX_IMPL_SIZE (10U + (STK_SYNC_DEBUG_NAMES ? 1U : 0U))
+#define STK_FASTMUTEX_IMPL_SIZE (11U + (STK_SYNC_DEBUG_NAMES ? 1U : 0U))
 
 /*! \brief     Opaque memory container for a FastMutex instance.
 */
@@ -1895,7 +1887,7 @@ extern "C" stk::sync::UnfairMutex *stk_unfairmutex_get_instance(stk_unfairmutex_
 
 /*! \brief     A memory size (multiples of stk_word_t) required for UnfairFastMutex instance.
 */
-#define STK_UNFAIRFASTMUTEX_IMPL_SIZE (10U + (STK_SYNC_DEBUG_NAMES ? 1U : 0U))
+#define STK_UNFAIRFASTMUTEX_IMPL_SIZE (11U + (STK_SYNC_DEBUG_NAMES ? 1U : 0U))
 
 /*! \brief     Opaque memory container for an UnfairFastMutex instance.
 */

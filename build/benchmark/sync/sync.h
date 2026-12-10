@@ -70,16 +70,28 @@ enum ESyncTest
     SYNC_BASELINE = 0,
     SYNC_MUTEX,
     SYNC_UNFAIRMUTEX,
+    SYNC_FASTMUTEX,
+    SYNC_UNFAIRFASTMUTEX,
     SYNC_EVENT,
     SYNC_EVENTFLAGS,
     SYNC_SEMAPHORE,
     SYNC_MUTEX_SHARED,
     SYNC_UNFAIRMUTEX_SHARED,
+    SYNC_FASTMUTEX_SHARED,
+    SYNC_UNFAIRFASTMUTEX_SHARED,
     SYNC_EVENT_HANDOFF,
     SYNC_EVENTFLAGS_HANDOFF,
     SYNC_SEMAPHORE_HANDOFF,
     SYNC_COUNT
 };
+
+static inline bool IsSharedMutexTest(int32_t test)
+{
+    return (test == SYNC_MUTEX_SHARED) ||
+           (test == SYNC_FASTMUTEX_SHARED) ||
+           (test == SYNC_UNFAIRMUTEX_SHARED) ||
+           (test == SYNC_UNFAIRFASTMUTEX_SHARED);
+}
 
 struct SyncBench
 {
