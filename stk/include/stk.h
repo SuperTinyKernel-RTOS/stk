@@ -124,6 +124,17 @@ protected:
         return ((static_cast<uint32_t>(mode) & static_cast<uint32_t>(flag)) != 0U);
     }
 
+    // Kernel modes:
+    static constexpr bool IsStaticMode()    { return HasMode(TMode, KERNEL_STATIC); }
+    static constexpr bool IsDynamicMode()   { return HasMode(TMode, KERNEL_DYNAMIC); }
+    static constexpr bool IsHrtMode()       { return HasMode(TMode, KERNEL_HRT); }
+    static constexpr bool IsSyncMode()      { return HasMode(TMode, KERNEL_SYNC); }
+    static constexpr bool IsTicklessMode()  { return HasMode(TMode, KERNEL_TICKLESS); }
+    static constexpr bool IsTimesliceMode() { return HasMode(TMode, KERNEL_TIMESLICE); }
+    static constexpr bool IsTelemetryMode() { return HasMode(TMode, KERNEL_TELEMETRY); }
+    static constexpr bool IsAmpMode()       { return (STK_ARCH_CPU_COUNT > 1); }
+    static constexpr bool IsTzSecureMode()  { return (STK_TZ_SECURE != 0); }
+
     /*! \class KernelTask
         \brief Internal per-slot kernel descriptor that wraps a user ITask instance.
 
@@ -159,15 +170,13 @@ protected:
             \note  In KERNEL_SYNC mode the embedded WaitObject back-pointer is wired to this
                    KernelTask at construction so the wait object can wake its owning task.
         */
-        explicit KernelTask() : m_user(nullptr), m_stack(), m_state(STATE_NONE), m_time_sleep(NO_WAIT),
-            m_hrt(), m_rt_weight(), m_base_weight(), m_wait_obj(), m_ts()
-        {
-            // bind to wait object
-            if __stk_constexpr_cpp17 (IsSyncMode())
-            {
-                m_wait_obj[0].m_task = this;
-            }
-        }
+        constexpr KernelTask() : m_user(nullptr), m_stack_start(0U), m_stack_end(0U), m_stack(),
+            m_state(STATE_NONE), m_time_sleep(NO_WAIT), m_hrt(), m_rt_weight(), m_base_weight(),
+            m_wait_obj(), m_ts(), m_amp()
+        #if STK_TZ_SECURE
+            , m_tz_sec()
+        #endif
+        {}
 
         /*! \brief  Get bound user task.
             \return Pointer to the ITask.
@@ -192,12 +201,12 @@ protected:
         /*! \brief  Check whether this task is currently sleeping (waiting for a tick or a wake event).
             \return \c true if m_time_sleep < 0 (negative value encodes remaining sleep ticks).
         */
-        __stk_forceinline bool IsSleeping() const override { return (m_time_sleep < 0); }
+        bool IsSleeping() const override { return (m_time_sleep < 0); }
 
         /*! \brief  Check whether this task is currently sleeping infinitely.
             \return \c true if m_time_sleep == -WAIT_INFINITE.
         */
-        __stk_forceinline bool IsSleepInfinite() const { return (m_time_sleep == -WAIT_INFINITE); }
+        bool IsSleepInfinite() const { return (m_time_sleep == -WAIT_INFINITE); }
 
         /*! \brief  Check whether this task is blocked in a synchronization object wait.
             \return \c true if the task is registered in a sync object's wait list (always \c false without KERNEL_SYNC).
@@ -332,7 +341,7 @@ protected:
         Weight GetCurrentWeight() const override
         {
             Weight cur_weight;
-          
+
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API)
             {
                 cur_weight = m_rt_weight[0];
@@ -341,7 +350,7 @@ protected:
             {
                 cur_weight = DEFAULT_WEIGHT;
             }
-            
+
             return cur_weight;
         }
 
@@ -352,9 +361,9 @@ protected:
         Timeout GetHrtPeriodicity() const override
         {
             STK_ASSERT(IsHrtMode());
-            
+
             Timeout to;
-            
+
             if __stk_constexpr_cpp17 (IsHrtMode())
             {
                 to = m_hrt[0].periodicity;
@@ -363,7 +372,7 @@ protected:
             {
                 to = 0;
             }
-            
+
             return to;
         }
 
@@ -375,7 +384,7 @@ protected:
         Timeout GetHrtDeadline() const override
         {
             STK_ASSERT(IsHrtMode());
-            
+
             Timeout deadline;
 
             if __stk_constexpr_cpp17 (IsHrtMode())
@@ -386,7 +395,7 @@ protected:
             {
                 deadline = 0;
             }
-            
+
             return deadline;
         }
 
@@ -404,7 +413,7 @@ protected:
         {
             STK_ASSERT(IsHrtMode());
             STK_ASSERT(!IsSleeping() || IsSyncWaiting());
-            
+
             Timeout relative_deadline;
 
             if __stk_constexpr_cpp17 (IsHrtMode())
@@ -417,7 +426,7 @@ protected:
             {
                 relative_deadline = 0;
             }
-            
+
             return relative_deadline;
         }
 
@@ -427,7 +436,7 @@ protected:
                        times out), clamped to at least 1.
             \note      KERNEL_TICKLESS only.
         */
-        Timeout GetSleepTicks(Timeout sleep_ticks)
+        __stk_forceinline Timeout GetSleepTicks(Timeout sleep_ticks)
         {
             // note: task sleep time is negative
             Timeout task_sleep = Max<Timeout>(NO_WAIT, -m_time_sleep);
@@ -474,7 +483,7 @@ protected:
         */
         struct HrtInfo
         {
-            HrtInfo() : periodicity(0), deadline(0), duration(0), done(false)
+            constexpr HrtInfo() : periodicity(0), deadline(0), duration(0), done(false)
             {}
 
             /*! \brief Clear all fields, ready for slot re-use or re-activation.
@@ -499,7 +508,7 @@ protected:
         */
         struct TsInfo
         {
-            TsInfo() : quantum(NO_TIME_SLICE), left(NO_TIME_SLICE)
+            constexpr TsInfo() : quantum(NO_TIME_SLICE), left(NO_TIME_SLICE)
             {}
 
             /*! \brief Clear all fields, ready for slot re-use.
@@ -521,6 +530,33 @@ protected:
             volatile Timeout left;    //!< Ticks left in the current slice. Written by the tick handler and, under the critical section, by task context.
         };
 
+        /*! \class AmpInfo
+            \brief Multi-core support info.
+            \note  Allocated only when STK_ARCH_CPU_COUNT > 1. Zero-size otherwise.
+            \see   Kernel::IsAmpMode()
+        */
+        struct AmpInfo
+        {
+            constexpr AmpInfo() : m_kernel(nullptr)
+            {}
+
+            Kernel *m_kernel; //!< Instance of the hosting kernel.
+        };
+
+        /*! \class TzSecureInfo
+            \brief TrustZone secure info.
+            \note  Allocated only when STK_ARCH_CPU_COUNT > 1. Zero-size otherwise.
+            \see   Kernel::IsTzSecureMode()
+        */
+        struct TzSecureInfo
+        {
+            constexpr TzSecureInfo() : m_sec_stack_start(0U), m_sec_stack_end(0U)
+            {}
+
+            Word m_sec_stack_start; //!< User task's stack start
+            Word m_sec_stack_end;   //!< User task's stack end
+        };
+
         /*! \class WaitObject
             \brief Concrete implementation of IWaitObject, embedded in each KernelTask slot.
             \note  Allocated only when TMode includes KERNEL_SYNC. Zero-size otherwise.
@@ -529,8 +565,8 @@ protected:
         */
         struct WaitObject final : public IWaitObject
         {
-            explicit WaitObject() : m_task(nullptr), m_sync_obj(nullptr), m_time_wait(NO_WAIT),
-                m_state(STATE_NONE)
+            constexpr WaitObject() : m_task(nullptr), m_sync_obj(nullptr), m_time_wait(NO_WAIT),
+                m_state(STATE_NONE), m_ef_options(0U), m_ef_flags(0U)
             {}
 
             /*! \brief Destructor.
@@ -556,7 +592,11 @@ protected:
             /*! \brief  Get kernel task that owns this wait object.
                 \return Pointer to the owning KernelTask (m_task).
             */
-            IKernelTask *GetKernelTask() const override { return m_task; }
+            IKernelTask *GetKernelTask() const override { return GetKernelTaskImpl(); }
+
+            /*! \copydoc GetKernelTask()
+            */
+            KernelTask *GetKernelTaskImpl() const { return m_task; }
 
             /*! \brief  Get current state.
                 \return State value.
@@ -573,7 +613,7 @@ protected:
                 \return Result value.
                 \see    OnTaskWait, EWaitResult
             */
-            EWaitResult GetWaitResult() const
+            __stk_forceinline EWaitResult GetWaitResult() const
             {
                 STK_ASSERT(!IsWaiting());
 
@@ -601,14 +641,50 @@ protected:
                 return result;
             }
 
-            /*! \brief  Clear state.
+            /*! \brief  Clear state and the event flags condition of the finished wait.
                 \see    OnTaskWait
             */
             void ClearState()
             {
                 STK_ASSERT(!IsWaiting());
 
-                m_state = STATE_NONE;
+                m_state      = STATE_NONE;
+                m_ef_flags   = 0U;
+                m_ef_options = 0U;
+            }
+
+            /*! \brief     Check whether the event flags condition of this wait is met.
+                \param[in] avail: Flags available to this waiter.
+                \return    \c true if met. Always \c true for a wait without a condition (flags mask 0).
+            */
+            __stk_forceinline bool IsEventFlagsSatisfied(EventFlagsType avail) const
+            {
+                bool result = true;
+
+                if (m_ef_flags != 0U)
+                {
+                    result = (((m_ef_options & EVENT_FLAGS_OPT_WAIT_ALL) != 0U) ?
+                        ((avail & m_ef_flags) == m_ef_flags) : ((avail & m_ef_flags) != 0U));
+                }
+
+                return result;
+            }
+
+            /*! \brief     Get the flags this waiter consumes once its condition is met.
+                \param[in] avail: Flags available to this waiter (its condition must be met).
+                \return    Consumed flags, 0 for \c EVENT_FLAGS_OPT_NO_CLEAR or a wait without a condition.
+            */
+            __stk_forceinline EventFlagsType GetEventFlagsConsumed(EventFlagsType avail) const
+            {
+                EventFlagsType consumed = 0U;
+
+                if ((m_ef_options & EVENT_FLAGS_OPT_NO_CLEAR) == 0U)
+                {
+                    consumed = (((m_ef_options & EVENT_FLAGS_OPT_WAIT_ALL) != 0U) ?
+                        m_ef_flags : static_cast<EventFlagsType>(avail & m_ef_flags));
+                }
+
+                return consumed;
             }
 
             /*! \brief     Wake the waiting task (called by ISyncObject when it signals).
@@ -659,7 +735,7 @@ protected:
                 if (m_time_wait != WAIT_INFINITE)
                 {
                     if (m_state == STATE_WAIT)
-                    {                  
+                    {
                         m_time_wait -= elapsed_ticks;
 
                         if (m_time_wait <= NO_WAIT)
@@ -676,16 +752,21 @@ protected:
                 \param[in] sync_obj: The synchronization object to wait on. Must not already
                            have this wait object registered (asserted).
                 \param[in] timeout: Maximum ticks to wait, or WAIT_INFINITE for no timeout.
+                \param[in] ef_flags: Event flags mask of the wait (IKernelService::WaitEventFlags), 0 otherwise.
+                \param[in] ef_options: Event flags options of the wait (see EEventFlagsOption), 0 otherwise.
                 \note      Registers this object with sync_obj's wait list via AddWaitObject().
                            Must be paired with a matching Wake() or timeout expiry.
             */
-            void SetupWait(ISyncObject *sync_obj, Timeout timeout)
+            __stk_forceinline void SetupWait(ISyncObject *sync_obj, Timeout timeout,
+                EventFlagsType ef_flags = 0U, uint32_t ef_options = 0U)
             {
                 STK_ASSERT(!IsWaiting());
 
-                m_sync_obj  = sync_obj;
-                m_time_wait = timeout;
-                m_state     = STATE_WAIT;
+                m_sync_obj   = sync_obj;
+                m_time_wait  = timeout;
+                m_state      = STATE_WAIT;
+                m_ef_flags   = ef_flags;
+                m_ef_options = static_cast<uint8_t>(ef_options);
 
                 sync_obj->AddWaitObject(this);
             }
@@ -697,7 +778,7 @@ protected:
                         the task is being torn down and will never observe the wait result.
                 \note   No-op if not currently waiting.
             */
-            void CancelNoWake()
+            __stk_forceinline void CancelNoWake()
             {
                 if (IsWaiting())
                 {
@@ -719,7 +800,7 @@ protected:
                 \note   Caller (IKernel::CancelTaskWait()) is responsible for checking IsWaiting()
                         before calling this - it asserts rather than no-op, mirroring Wake().
             */
-            void Cancel()
+            __stk_forceinline void Cancel()
             {
                 STK_ASSERT(IsWaiting());
 
@@ -736,7 +817,7 @@ protected:
                 \return true if cancelled active waiting, false otherwise.
                 \see    Cancel, IsWaiting
             */
-            bool CancelIfWaiting()
+            __stk_forceinline bool CancelIfWaiting()
             {
                 const bool was_waiting = IsWaiting();
                 if (was_waiting)
@@ -751,6 +832,8 @@ protected:
             ISyncObject    *m_sync_obj;  //!< Sync object this wait is registered with, or \c NULL when not waiting.
             Timeout         m_time_wait; //!< Ticks remaining until timeout. Decremented each tick; WAIT_INFINITE means no timeout.
             volatile EState m_state;     //!< State of the object, see WaitObject::EState.
+            uint8_t         m_ef_options; //!< Event flags options of the wait (see EEventFlagsOption), 0 if not an event flags wait.
+            EventFlagsType  m_ef_flags;   //!< Event flags mask of the wait, 0 if not an event flags wait (or no condition).
         };
 
         /*! \brief     Bind this slot to a user task: set access mode and task ID, initialize the stack,
@@ -758,10 +841,31 @@ protected:
             \param[in] platform: Platform driver used to initialize the stack frame.
             \param[in] user_task: User task to bind.
         */
-        void Bind(TPlatform *platform, ITask *user_task)
+        void Bind(Kernel *kernel, TPlatform *platform, ITask *user_task)
         {
+            // bind to wait object
+            if __stk_constexpr_cpp17 (IsSyncMode())
+            {
+                m_wait_obj[0].m_task = this;
+            }
+
             // bind user task (GetTid depends on m_user)
-            m_user = user_task;
+            m_user        = user_task;
+            m_stack_start = hw::PtrToWord(user_task->GetStack());
+            m_stack_end   = m_stack_start + (user_task->GetStackSize() * sizeof(Word));
+
+            // TrustZone Secure-side
+        #if STK_TZ_SECURE
+            if __stk_constexpr_cpp17 (IsTzSecureMode())
+            {
+                IStackMemory *const secure_mem = m_user->GetSecureStackMemory();
+                if (secure_mem != nullptr)
+                {
+                    m_tz_sec[0].m_sec_stack_start = hw::PtrToWord(secure_mem->GetStack());
+                    m_tz_sec[0].m_sec_stack_end   = m_tz_sec[0].m_sec_stack_start + (secure_mem->GetStackSize() * sizeof(Word));
+                }
+            }
+        #endif
 
             // set access mode for this stack
             m_stack.access_mode = user_task->GetAccessMode();
@@ -798,6 +902,12 @@ protected:
                 ts.quantum = quantum;
                 ts.left    = quantum;
             }
+
+            if __stk_constexpr_cpp17 (IsAmpMode())
+            {
+                // set owning kernel to the task
+                m_amp[0].m_kernel = kernel;
+            }
         }
 
         /*! \brief Reset this slot to the free (unbound) state, clearing all scheduling metadata.
@@ -811,10 +921,14 @@ protected:
                 STK_ASSERT(!m_wait_obj[0].IsWaiting());
             }
 
-            m_user       = nullptr;
-            m_stack      = {};
-            m_state      = STATE_NONE;
-            m_time_sleep = 0;
+            m_user        = nullptr;
+
+            m_stack_start = 0U;
+            m_stack_end   = 0U;
+            m_stack       = {};
+
+            m_state       = STATE_NONE;
+            m_time_sleep  = 0;
 
             if __stk_constexpr_cpp17 (IsHrtMode())
             {
@@ -825,6 +939,14 @@ protected:
             {
                 m_ts[0].Clear();
             }
+
+        #if STK_TZ_SECURE
+            if __stk_constexpr_cpp17 (IsTzSecureMode())
+            {
+                m_tz_sec[0].m_sec_stack_start = 0U;
+                m_tz_sec[0].m_sec_stack_end   = 0U;
+            }
+        #endif
         }
 
         /*! \brief     Schedule the removal of the task from the kernel on next tick.
@@ -878,36 +1000,27 @@ protected:
         /*! \brief     Check if Stack Pointer (SP) belongs to this task.
             \param[in] SP: Stack Pointer.
         */
-        bool IsMemoryOfSP(Word SP) const
+        __stk_forceinline bool IsMemoryOfSP(Word SP) const
         {
-            bool is_match = false;
+            bool matched = false;
 
-            const Word start = hw::PtrToWord(m_user->GetStack());
-            const Word end   = start + (m_user->GetStackSize() * sizeof(Word));
-
-            if ((SP >= start) && (SP <= end))
+            if ((SP >= m_stack_start) && (SP <= m_stack_end))
             {
-                is_match = true;
+                matched = true;
             }
-        #if STK_TZ_SECURE // lookup Secure memory region too when on a Secure side
-            else
+
+        #if STK_TZ_SECURE
+            if __stk_constexpr_cpp17 (IsTzSecureMode())
             {
-                IStackMemory *const secure_mem = m_user->GetSecureStackMemory();
-
-                if (secure_mem != nullptr)
+                // for matching Secure tasks: lookup Secure memory region when on a Secure side
+                if (!matched)
                 {
-                    const Word s_start = hw::PtrToWord(secure_mem->GetStack());
-                    const Word s_end   = s_start + (secure_mem->GetStackSize() * sizeof(Word));
-
-                    if ((SP >= s_start) && (SP <= s_end))
-                    {
-                        is_match = true;
-                    }
+                    matched = (SP >= m_tz_sec[0].m_sec_stack_start) && (SP <= m_tz_sec[0].m_sec_stack_end);
                 }
             }
         #endif
 
-            return is_match;
+            return matched;
         }
 
         /*! \brief     Initialize task with HRT info.
@@ -1026,7 +1139,7 @@ protected:
 
         /*! \brief  Mark the task as yielding (strategy handled Yield() without sleeping the task).
         */
-        void ScheduleYield()
+        __stk_forceinline void ScheduleYield()
         {
             if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
             {
@@ -1044,7 +1157,7 @@ protected:
 
         /*! \brief  Request a context switch and wait until the kernel consumes the pending yield.
         */
-        void BusyWaitWhileYielding(Kernel *const kernel) const
+        __stk_forceinline void BusyWaitWhileYielding(Kernel *const kernel) const
         {
             if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
             {
@@ -1059,7 +1172,7 @@ protected:
 
         /*! \brief  Block further execution of the task's context while in sleeping state.
         */
-        void BusyWaitWhileSleeping(Kernel *kernel) const
+        __stk_forceinline void BusyWaitWhileSleeping(Kernel *kernel) const
         {
             kernel->m_platform.ForceContextSwitch(GetTid());
 
@@ -1068,21 +1181,27 @@ protected:
                 __stk_relax_cpu();
             }
         }
-        
+
         /*! \brief  Get pointer to user Stack.
             \return Pointer to the Stack (SP register value and access mode flags).
         */
         Stack *GetUserStackPtr() { return &m_stack; }
 
-        ITask            *m_user;       //!< Bound user task, or \c NULL when slot is free.
-        Stack             m_stack;      //!< Stack descriptor (SP register value + access mode + optional tid).
-        volatile uint32_t m_state;      //!< Bitmask of EStateFlags. Written by task thread, read/cleared by kernel tick.
-        volatile Timeout  m_time_sleep; //!< Sleep countdown: negative while sleeping (absolute value = ticks remaining), zero when awake.
+        ITask            *m_user;        //!< Bound user task, or \c NULL when slot is free.
+        Word              m_stack_start; //!< User task's stack start
+        Word              m_stack_end;   //!< User task's stack end
+        Stack             m_stack;       //!< Stack descriptor (SP register value + access mode + optional tid).
+        volatile uint32_t m_state;       //!< Bitmask of EStateFlags. Written by task thread, read/cleared by kernel tick.
+        volatile Timeout  m_time_sleep;  //!< Sleep countdown: negative while sleeping (absolute value = ticks remaining), zero when awake.
         HrtInfo           m_hrt        [ArraySize<TMode, KERNEL_HRT, 1U, 0U>::Value];         //!< HRT metadata. Zero-size (no memory) in non-HRT mode.
         Weight            m_rt_weight  [ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time weight for weighted-round-robin scheduling. Zero-size for unweighted strategies.
         Weight            m_base_weight[ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time override of ITask::GetWeight() (NO_WEIGHT = not overridden). Zero-size for unweighted strategies.
         WaitObject        m_wait_obj   [ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value];        //!< Embedded wait object for synchronization. Zero-size (no memory) if KERNEL_SYNC is not set.
         TsInfo            m_ts         [ArraySize<TMode, KERNEL_TIMESLICE, 1U, 0U>::Value];   //!< Time-slice metadata. Zero-size (no memory) if KERNEL_TIMESLICE is not set.
+        AmpInfo           m_amp        [Kernel::IsAmpMode() ? 1U : 0U];                       //!< Multi-core support data block.
+    #if STK_TZ_SECURE
+        TzSecureInfo      m_tz_sec     [Kernel::IsTzSecureMode() ? 1U : 0U];                  //!< TrustZone secure info.
+    #endif
     };
 
     /*! \class KernelService
@@ -1209,7 +1328,7 @@ protected:
 
             if __stk_constexpr_cpp17 (IsDynamicMode())
             {
-                KernelTask *const self = m_kernel->FindTaskBySP(GetCallerSP());
+                KernelTask *const self = m_kernel->GetTaskBySP(GetCallerSP());
                 STK_ASSERT(self != nullptr);
 
                 // same path as returning from ITask::Run() (exit trap): marks the task sleeping infinitely and
@@ -1231,13 +1350,26 @@ protected:
 
         EWaitResult Wait(ISyncObject *sobj, IMutex *mutex, Timeout ticks) override
         {
+            return WaitImpl(sobj, mutex, ticks, 0U, 0U);
+        }
+
+        EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout ticks, EventFlagsType flags,
+            uint32_t options) override
+        {
+            return WaitImpl(sobj, mutex, ticks, flags, options);
+        }
+
+        // the only caller of OnTaskWait(), shared by Wait() and WaitEventFlags()
+        EWaitResult WaitImpl(ISyncObject *sobj, IMutex *mutex, Timeout ticks, EventFlagsType ef_flags,
+            uint32_t ef_options)
+        {
             EWaitResult result = WAIT_RESULT_FAIL;
 
             if __stk_constexpr_cpp17 (IsSyncMode())
             {
                 if (!m_kernel->IsLocked())
                 {
-                    result = m_kernel->OnTaskWait(GetCallerSP(), sobj, mutex, ticks);
+                    result = m_kernel->OnTaskWait(GetCallerSP(), sobj, mutex, ticks, ef_flags, ef_options);
                 }
                 else
                 {
@@ -1253,26 +1385,56 @@ protected:
             return result;
         }
 
+        void WakeTaskOfWaitObject(typename KernelTask::WaitObject *const obj)
+        {
+            KernelTask *const task = obj->GetKernelTaskImpl();
+
+            obj->Wake(false);
+
+            // if task is from this kernel instance, wake it now
+            if __stk_constexpr_cpp17 (IsAmpMode())
+            {
+                // wake this task by its owning kernel
+                task->m_amp[0].m_kernel->WakeTaskNow(task);
+            }
+            else
+            {
+                m_kernel->WakeTaskNow(task);
+            }
+        }
+
         TId Wake(ISyncObject *sobj, bool all) override
         {
             TId result = TID_NONE;
 
             if __stk_constexpr_cpp17 (IsSyncMode())
             {
+                IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
+
                 if (all)
                 {
-                    ISyncObject::WakeAll(GetMutableWaitList(sobj));
+                    typename KernelTask::WaitObject *obj =
+                        detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
+
+                    while (obj != nullptr)
+                    {
+                        WakeTaskOfWaitObject(obj);
+
+                        obj = detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
+                    }
                 }
                 else
                 {
                     // direct (non-virtual) call: the selection is compiled for this kernel's strategy and mode
-                    IWaitObject *const obj = SelectWaiter(GetMutableWaitList(sobj), sobj->GetWaitOrder());
+                    typename KernelTask::WaitObject *obj = static_cast<typename KernelTask::WaitObject *>(
+                        SelectWaiter(GetMutableWaitList(sobj), sobj->GetWaitOrder()));
+
                     if (obj != nullptr)
                     {
                         // read before waking: the wait object is released by the woken task
                         result = obj->GetTid();
 
-                        obj->Wake(false);
+                        WakeTaskOfWaitObject(obj);
                     }
                 }
             }
@@ -1282,6 +1444,42 @@ protected:
             }
 
             return result;
+        }
+
+        void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
+        {
+            if __stk_constexpr_cpp17 (IsSyncMode())
+            {
+                // flags not yet claimed by a waiter woken earlier in this walk
+                EventFlagsType avail = flags_word;
+
+                IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
+
+                // arrival order (FIFO): earlier waiters get the flags first
+                typename KernelTask::WaitObject *obj =
+                    detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
+
+                while (obj != nullptr)
+                {
+                    // read before waking: a woken wait object is unlinked from the list
+                    typename KernelTask::WaitObject *const next =
+                        detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(obj->GetNext());
+
+                    if (obj->IsEventFlagsSatisfied(avail))
+                    {
+                        // the waiter consumes its flags when it runs: do not wake the ones behind it for the same flags
+                        avail = static_cast<EventFlagsType>(avail & ~obj->GetEventFlagsConsumed(avail));
+
+                        WakeTaskOfWaitObject(obj);
+                    }
+
+                    obj = next;
+                }
+            }
+            else
+            {
+                STK_ASSERT(false);
+            }
         }
 
         void WakeDeleted(ISyncObject *sobj) override
@@ -1319,44 +1517,6 @@ protected:
             {
                 STK_ASSERT(false);
             }
-        }
-
-        EWaitOrder GetDefaultWaitOrder() const override
-        {
-            EWaitOrder order;
-
-            // the strategy knows best what "urgent" means for it: use the order it declares (WAIT_ORDER_HINT)
-            const EWaitOrder hint = detail::StrategyWaitOrderHint<TStrategy>::Get();
-
-            // the strategy declares no hint (e.g. user-defined), derive the order from the mode and capabilities
-            if (hint == WAIT_ORDER_AUTO)
-            {
-                if __stk_constexpr_cpp17 (IsHrtMode())
-                {
-                    // urgency is the remaining deadline (weighted strategies are not supported in HRT mode)
-                    order = WAIT_ORDER_DEADLINE;
-                }
-                else
-                {
-                    if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API)
-                    {
-                        // weights are priorities (inheritance needs them to be), unlike weighted round-robin
-                        // where a weight is a CPU share and says nothing about urgency
-                        order = WAIT_ORDER_PRIORITY;
-                    }
-                    else
-                    {
-                        // arrival order (fair)
-                        order = WAIT_ORDER_FIFO;
-                    }
-                }
-            }
-            else
-            {
-                order = hint;
-            }
-
-            return order;
         }
 
         IWaitObject *SelectWaiter(IWaitObject::ListHeadType &wlist, EWaitOrder order) override
@@ -1541,7 +1701,7 @@ protected:
         /*! \brief Construct an uninitialized service instance (m_kernel = null, m_ticks = 0).
             \note  Fully initialized by Initialize(). Private; constructed only as a member of Kernel.
         */
-        explicit KernelService() : m_kernel(nullptr), m_ticks(0)
+        constexpr KernelService() : m_kernel(nullptr), m_ticks(0)
         {}
 
         /*! \brief Destructor.
@@ -1570,7 +1730,7 @@ protected:
             \note      Valid for a Thread process only.
             \return    Current value of the Stack Pointer (SP) of the calling process.
         */
-        __stk_forceinline Word GetCallerSP() const
+        Word GetCallerSP() const
         {
             return m_kernel->m_platform.GetCallerSP();
         }
@@ -1593,24 +1753,9 @@ public:
         \note  If TMode includes KERNEL_TICKLESS, a compile-time assertion fires unless
                STK_TICKLESS_IDLE is defined to 1 in stk_config.h.
     */
-    explicit Kernel() : m_platform(), m_strategy(), m_task_now(nullptr), m_task_storage(), m_sleep_trap(),
+    constexpr Kernel() : m_platform(), m_strategy(), m_task_now(nullptr), m_task_storage(), m_sleep_trap(),
         m_exit_trap(), m_fsm_state(FSM_STATE_NONE), m_kstate(KSTATE_INACTIVE)
-    {
-    #ifdef _DEBUG
-        // TPlatform must inherit IPlatform
-        IPlatform *platform = &m_platform;
-        STK_UNUSED(platform);
-
-        // TStrategy must inherit ITaskSwitchStrategy
-        ITaskSwitchStrategy *strategy = &m_strategy;
-        STK_UNUSED(strategy);
-    #endif
-
-    #if !STK_TICKLESS_IDLE
-        STK_STATIC_ASSERT_DESC((!HasMode(TMode, KERNEL_TICKLESS)),
-            "STK_TICKLESS_IDLE must be defined to 1 for KERNEL_TICKLESS");
-    #endif
-    }
+    {}
 
     /*! \brief Destructor.
         \note  MISRA deviation: [STK-DEV-005] Rule 10-3-2.
@@ -1632,10 +1777,25 @@ public:
         STK_ASSERT(resolution_us <= PERIODICITY_MAX);
         STK_ASSERT(!IsInitialized());
 
+    #ifdef _DEBUG
+        // TPlatform must inherit IPlatform
+        IPlatform *platform = &m_platform;
+        STK_UNUSED(platform);
+
+        // TStrategy must inherit ITaskSwitchStrategy
+        ITaskSwitchStrategy *strategy = &m_strategy;
+        STK_UNUSED(strategy);
+    #endif
+
+    #if !STK_TICKLESS_IDLE
+        STK_STATIC_ASSERT_DESC((!HasMode(TMode, KERNEL_TICKLESS)),
+            "STK_TICKLESS_IDLE must be defined to 1 for KERNEL_TICKLESS");
+    #endif
+
         // reinitialize key state variables
         m_task_now  = nullptr;
         m_fsm_state = FSM_STATE_NONE;
-        
+
         // exit trap is required only for KERNEL_DYNAMIC mode
         Stack *exit_trap;
         if __stk_constexpr_cpp17 (IsDynamicMode())
@@ -2133,7 +2293,7 @@ public:
 
        return count;
    }
-   
+
     /*! \brief     Enumerate user tasks.
         \param[in] user_tasks: Reference to the ArrayView of ITask pointers.
         \return    Number of tasks in the array.
@@ -2259,6 +2419,38 @@ public:
     */
     EKernelState GetState() const override { return m_kstate; }
 
+    /*! \brief     Get the wait order which suits the kernel mode and the scheduling strategy in use.
+        \return    Never WAIT_ORDER_AUTO. The order declared by the strategy itself is used (the optional
+                   \c WAIT_ORDER_HINT constant of its EConfig enum, see ITaskSwitchStrategy), because only the
+                   strategy knows what "urgent" means for it: e.g. WAIT_ORDER_PRIORITY for fixed priority,
+                   WAIT_ORDER_DEADLINE for EDF, WAIT_ORDER_PERIOD / WAIT_ORDER_DEADLINE_FIXED for rate- /
+                   deadline-monotonic, WAIT_ORDER_FIFO for round-robin strategies.
+                   A strategy without the hint (e.g. user-defined) is classified by the kernel mode and the
+                   strategy capabilities:
+                   - WAIT_ORDER_DEADLINE in KERNEL_HRT mode (urgency is the remaining deadline),
+                   - WAIT_ORDER_PRIORITY for strategies with WEIGHT_API and PRIORITY_INHERITANCE_API
+                     (weights are priorities there),
+                   - WAIT_ORDER_FIFO otherwise (e.g. weights are CPU shares in weighted round-robin).
+        \note      Resolved at compile time from the kernel's TMode and TStrategy::EConfig.
+        \note      ISR-safe.
+        \see       EWaitOrder, STK_SYNC_WAIT_ORDER_DEFAULT
+    */
+    static constexpr EWaitOrder GetDefaultWaitOrder()
+    {
+        // single return statement: required for a constexpr function in C++11
+        return
+            // the strategy knows best what "urgent" means for it: use the order it declares (WAIT_ORDER_HINT)
+            (detail::StrategyWaitOrderHint<TStrategy>::Get() != WAIT_ORDER_AUTO) ? detail::StrategyWaitOrderHint<TStrategy>::Get() :
+            // the strategy declares no hint (e.g. user-defined), derive the order from the mode and capabilities:
+            // urgency is the remaining deadline (weighted strategies are not supported in HRT mode)
+            IsHrtMode() ? WAIT_ORDER_DEADLINE :
+            // weights are priorities (inheritance needs them to be), unlike weighted round-robin
+            // where a weight is a CPU share and says nothing about urgency
+            ((TStrategy::WEIGHT_API != 0) && (TStrategy::PRIORITY_INHERITANCE_API != 0)) ? WAIT_ORDER_PRIORITY :
+            // arrival order (fair)
+            WAIT_ORDER_FIFO;
+    }
+
     // Used by tests only, not Public API:
 #ifdef _STK_UNDER_TEST
     void ScheduleSleepOnActiveTask(Timeout ticks)
@@ -2363,14 +2555,19 @@ protected:
         bool collision = false;
 
         // look for a free kernel task
-        for (size_t i = 0U; i < TASKS_MAX; ++i)
+        for (size_t i = 0U; i < TASKS_MAX && !collision; ++i)
         {
             KernelTask *const task = &m_task_storage[i];
             if (task->IsBusy())
             {
                 // avoid task collision and stack collision
-                collision = collision || (task->m_user == user_task) ||
-                    (task->m_user->GetStack() == user_task->GetStack());
+                collision = (task->m_user == user_task);
+
+                if (!collision)
+                {
+                    // the same stack already referenced
+                    collision = (task->m_user->GetStack() == user_task->GetStack());
+                }
             }
             else
             if (new_task == nullptr)
@@ -2396,7 +2593,7 @@ protected:
         else
         {
             result = ADD_OK;
-            new_task->Bind(&m_platform, user_task);
+            new_task->Bind(this, &m_platform, user_task);
         }
 
         return new_task;
@@ -2463,7 +2660,7 @@ protected:
     KernelTask *FindTaskByStack(const Stack *stack)
     {
         KernelTask *found_task = nullptr;
-      
+
         for (size_t i = 0U; i < TASKS_MAX; ++i)
         {
             KernelTask *const task = &m_task_storage[i];
@@ -2480,12 +2677,12 @@ protected:
     /*! \brief     Find kernel task for a Stack Pointer (SP).
         \param[in] SP: Stack pointer.
         \return    Kernel task.
-    */   
-    __stk_attr_noinline KernelTask *FindTaskBySP(Word SP)
+    */
+    __stk_forceinline KernelTask *GetTaskBySP(Word SP)
     {
+        KernelTask *found_task;
+
         STK_ASSERT(m_task_now != nullptr);
-        
-        KernelTask *found_task = nullptr;
 
         if (m_task_now->IsMemoryOfSP(SP))
         {
@@ -2493,24 +2690,39 @@ protected:
         }
         else
         {
-            for (size_t i = 0U; i < TASKS_MAX; ++i)
+            found_task = FindTaskBySP(SP);
+        }
+
+        return found_task;
+    }
+
+    /*! \brief     Find kernel task for a Stack Pointer (SP).
+        \param[in] SP: Stack pointer.
+        \note      __stk_attr_noinline to avoid binary bloat on all optimization levels.
+        \note      Slow path.
+        \return    Kernel task.
+    */
+    __stk_attr_noinline KernelTask *FindTaskBySP(Word SP)
+    {
+        KernelTask *found_task = nullptr;
+
+        for (size_t i = 0U; i < TASKS_MAX; ++i)
+        {
+            KernelTask *const task = &m_task_storage[i];
+
+            // skip finished tasks (applicable only for KERNEL_DYNAMIC mode)
+            if __stk_constexpr_cpp17 (IsDynamicMode())
             {
-                KernelTask *const task = &m_task_storage[i];
-
-                // skip finished tasks (applicable only for KERNEL_DYNAMIC mode)
-                if __stk_constexpr_cpp17 (IsDynamicMode())
+                if (!task->IsBusy())
                 {
-                    if (!task->IsBusy())
-                    {
-                        continue;
-                    }
+                    continue;
                 }
+            }
 
-                if (task->IsMemoryOfSP(SP))
-                {
-                    found_task = task;
-                    break;
-                }
+            if (task->IsMemoryOfSP(SP))
+            {
+                found_task = task;
+                break;
             }
         }
 
@@ -2763,7 +2975,7 @@ protected:
         // means work completion
         if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API && !IsHrtMode())
         {
-            KernelTask *const task = FindTaskBySP(caller_SP);
+            KernelTask *const task = GetTaskBySP(caller_SP);
             STK_ASSERT(task != nullptr);
 
             if (task != nullptr)
@@ -2806,7 +3018,7 @@ protected:
 
     bool OnTaskSleep(Word caller_SP, Timeout ticks)
     {
-        KernelTask *const task = FindTaskBySP(caller_SP);
+        KernelTask *const task = GetTaskBySP(caller_SP);
         STK_ASSERT(task != nullptr);
 
         return OnTaskSleepImpl(task, ticks);
@@ -2851,7 +3063,7 @@ protected:
 
     bool OnTaskSleepUntil(Word caller_SP, Ticks timestamp)
     {
-        KernelTask *const task = FindTaskBySP(caller_SP);
+        KernelTask *const task = GetTaskBySP(caller_SP);
         STK_ASSERT(task != nullptr);
 
         bool result = true;
@@ -2927,7 +3139,9 @@ protected:
         }
     }
 
-    EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, IMutex *mutex, Timeout timeout)
+    // note: reference by one caller, can be fully inlined without an overhead
+    __stk_forceinline EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, IMutex *mutex, Timeout timeout,
+        EventFlagsType ef_flags = 0U, uint32_t ef_options = 0U)
     {
         if __stk_constexpr_cpp17 (IsSyncMode())
         {
@@ -2936,15 +3150,15 @@ protected:
             STK_ASSERT(mutex != nullptr);    // API contract: IMutex instance must be provided
             STK_ASSERT((sync_obj->GetHead() == nullptr) || (sync_obj->GetHead() == &m_sync_list[0]));
 
-            KernelTask *const task = FindTaskBySP(caller_SP);
+            KernelTask *const task = GetTaskBySP(caller_SP);
             STK_ASSERT(task != nullptr);
 
             typename KernelTask::WaitObject &wait_obj = task->m_wait_obj[0];
 
             // critical section: mutex kept locked by the caller of OnTaskWait avoids race with OnTick
             {
-                // configure waiting
-                wait_obj.SetupWait(sync_obj, timeout);
+                // configure waiting (event flags condition is evaluated by KernelService::WakeSatisfied)
+                wait_obj.SetupWait(sync_obj, timeout, ef_flags, ef_options);
 
                 // register ISyncObject if not yet
                 if (sync_obj->GetHead() == nullptr)
@@ -2987,7 +3201,7 @@ protected:
 
     TId OnGetTid(Word caller_SP) override
     {
-        KernelTask *const task = FindTaskBySP(caller_SP);
+        KernelTask *const task = GetTaskBySP(caller_SP);
         STK_ASSERT(task != nullptr);
 
         return task->GetTid();
@@ -3005,7 +3219,7 @@ protected:
         }
         else
         {
-            if (m_kstate == KSTATE_SUSPENDED) 
+            if (m_kstate == KSTATE_SUSPENDED)
             {
                 m_kstate = KSTATE_RUNNING;
             }
@@ -3174,7 +3388,59 @@ protected:
         task->m_state &= ~KernelTask::STATE_YIELD_PENDING;
     }
 
-        
+    /*! \brief     Check whether a task belongs to this fixed-size storage array.
+        \param[in] task  Task pointer to check.
+        \return    true if \p task is an element of m_task_storage, false otherwise.
+    */
+    constexpr __stk_forceinline bool IsTaskInStorage(const KernelTask *task) const
+    {
+        const KernelTask *begin = &m_task_storage[0];
+        const KernelTask *end   = begin + TASKS_MAX;
+
+        return (task >= begin) && (task < end);
+    }
+
+    /*! \brief     Make a task, which was just signaled by a sync object, runnable right away.
+        \param[in] task: Task which was woken by KernelTask::Wake() (m_time_sleep is -1).
+        \note      Without it the woken task is returned to the strategy only by UpdateTaskState() on the next
+                   tick, so a hand-off (e.g. ownership of a Mutex given to a waiter in Unlock(), a token
+                   passed with Semaphore::Signal()) takes a whole tick, and everyone who needs the handed-over
+                   object in the meantime blocks behind a task which can not run yet (lock convoy). Here the
+                   same step is done at the moment of the signal: the sleep timer is advanced like the tick does
+                   and the strategy is notified with OnTaskWake(), the task is picked by the following context
+                   switch (as soon as the signaling task blocks or its time slice ends).
+        \note      Skipped (the tick does it as before) if: called from ISR (the strategy is not protected from
+                   the tick ISR), HRT mode, the task has not been switched out yet (STATE_SLEEP_PENDING: the
+                   strategy still has it as runnable), or has any other pending state (removal, suspension).
+        \note      Must be called with hw::CriticalSection held.
+    */
+    __stk_forceinline void WakeTaskNow(KernelTask *const task)
+    {
+        if __stk_constexpr_cpp17 (!IsHrtMode())
+        {
+            STK_ASSERT(IsTaskInStorage(task));
+
+            static constexpr uint32_t BLOCKING_FLAGS =
+                KernelTask::STATE_REMOVE_PENDING  | KernelTask::STATE_SLEEP_PENDING |
+                KernelTask::STATE_WAKE_PENDING    | KernelTask::STATE_SUSPENDED     |
+                KernelTask::STATE_SUSPEND_PENDING;
+
+            if (!hw::IsInsideISR() &&
+                (task != m_task_now) &&
+                (task->m_time_sleep == -1) &&
+                ((task->m_state & BLOCKING_FLAGS) == 0U))
+            {
+                // advance the sleep timer by one tick, the same as UpdateTaskState() does for a task being woken
+                task->m_time_sleep = 0;
+
+                if __stk_constexpr_cpp17 (TStrategy::SLEEP_EVENT_API)
+                {
+                    m_strategy.OnTaskWake(task);
+                }
+            }
+        }
+    }
+
     /*! \brief     Update task state: process removals, deliver sleep/wake notifications, advance
                    sleep timers, and track HRT durations.
         \param[in] elapsed_ticks: Number of ticks elapsed since the previous call.
@@ -3221,7 +3487,7 @@ protected:
                     if (task->IsPendingRemoval())
                     {
                         const size_t tasks_left = m_strategy.GetSize();
-                      
+
                         if ((task != m_task_now) ||
                             ((tasks_left == 1U) && (m_fsm_state == FSM_STATE_SLEEPING)))
                         {
@@ -3294,7 +3560,7 @@ protected:
                         {
                             // report deadline overrun to the strategy which supports overrun recovery
                             if __stk_constexpr_cpp17 (TStrategy::DEADLINE_MISSED_API)
-                            {                                
+                            {
                                 if (!m_strategy.OnTaskDeadlineMissed(task))
                                 {
                                     // report failure if it could not be recovered by the scheduling strategy
@@ -3379,7 +3645,7 @@ protected:
 
         return type;
     }
-        
+
     /*! \brief      Get new FSM state.
         \param[out] next: Next kernel task to which Kernel can switch.
         \return     FSM state.
@@ -3445,7 +3711,7 @@ protected:
     {
         STK_ASSERT(now != nullptr);
         STK_ASSERT(next != nullptr);
-        
+
         bool switch_context = false;
 
         // if equal: do not switch context because task did not change
@@ -3608,15 +3874,6 @@ protected:
         SEGGER_SYSVIEW_SendTaskInfo(&info);
     }
 #endif
-
-    // Kernel modes:
-    static constexpr bool IsStaticMode()    { return HasMode(TMode, KERNEL_STATIC); }
-    static constexpr bool IsDynamicMode()   { return HasMode(TMode, KERNEL_DYNAMIC); }
-    static constexpr bool IsHrtMode()       { return HasMode(TMode, KERNEL_HRT); }
-    static constexpr bool IsSyncMode()      { return HasMode(TMode, KERNEL_SYNC); }
-    static constexpr bool IsTicklessMode()  { return HasMode(TMode, KERNEL_TICKLESS); }
-    static constexpr bool IsTimesliceMode() { return HasMode(TMode, KERNEL_TIMESLICE); }
-    static constexpr bool IsTelemetryMode() { return HasMode(TMode, KERNEL_TELEMETRY); }
 
     // If hit here: Kernel<N> expects at least 1 task, e.g. N > 0
     STK_STATIC_ASSERT_N(TASKS_MAX, TASKS_MAX != 0U);

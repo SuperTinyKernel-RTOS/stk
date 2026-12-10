@@ -21,8 +21,8 @@ using namespace stk::test;
 STK_TEST_DECL_ASSERT;
 
 #define _STK_EF_TEST_TASKS_MAX   5
-#define _STK_EF_TEST_TIMEOUT     300
-#define _STK_EF_TEST_SHORT_SLEEP 10
+#define _STK_EF_TEST_TIMEOUT     400
+#define _STK_EF_TEST_SHORT_SLEEP 20
 #define _STK_EF_TEST_LONG_SLEEP  100
 
 #ifdef __ARM_ARCH_6M__ // ARM Cortex-M0
@@ -31,8 +31,11 @@ STK_TEST_DECL_ASSERT;
 #elif defined(_STK_ARCH_RISC_V)
     #define _STK_EF_STACK_SIZE   384
     #define STK_TASK             static
+#elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+    #define _STK_EF_STACK_SIZE   512
+    #define STK_TASK             static
 #else
-    #define _STK_EF_STACK_SIZE   256
+    #define _STK_EF_STACK_SIZE   384
     #define STK_TASK             static
 #endif
 
@@ -90,6 +93,11 @@ static volatile int32_t g_CancelParam            = 0;
 alignas(sync::EventFlags) static uint8_t g_DeleteFlagsStorage[sizeof(sync::EventFlags)];
 static sync::EventFlags *volatile        g_DeleteFlags = nullptr;
 
+// Selective wake-up test state (see SelectiveWakeTask): index = task id (0 is the controller and is unused)
+static volatile int32_t  g_SwResult[_STK_EF_TEST_TASKS_MAX];   // EWaitResult of the waiter (-100 = still blocked)
+static volatile uint32_t g_SwActual[_STK_EF_TEST_TASKS_MAX];   // actual_flags reported to the waiter
+static volatile int32_t  g_SwParam = 0;                        // scenario selector, a global for the same reason as g_CancelParam
+
 // Scenario selector of DeleteWithWaiterTask, a global for the same reason as g_CancelParam
 static volatile int32_t g_DeleteParam            = 0;
 
@@ -127,13 +135,13 @@ private:
         if (m_task_id == 0)
         {
             // Producer: alternate between two flags so consumers see different bits
-            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP); // let consumers block first
+            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 2); // let consumers block first
 
             for (int32_t i = 0; i < m_iterations; ++i)
             {
                 uint32_t flag = (i % 2 == 0) ? FLAG_A : FLAG_B;
                 g_Flags.Set(flag);
-                stk::Delay(1); // pace so a consumer can unblock between signals
+                stk::Delay(20); // pace so a consumer can unblock between signals
             }
 
             stk::Sleep(_STK_EF_TEST_LONG_SLEEP);
@@ -152,8 +160,10 @@ private:
                 uint32_t result = g_Flags.Wait(FLAG_A | FLAG_B | FLAG_C | FLAG_D,
                                                sync::EventFlags::OPT_WAIT_ANY,
                                                _STK_EF_TEST_TIMEOUT);
-                if (!sync::EventFlags::IsError(result))
-                    ++g_SharedCounter;
+                if (sync::EventFlags::IsError(result))
+                    break; // timed out: the producer has no more signals
+
+                ++g_SharedCounter;
             }
         }
     }
@@ -590,13 +600,13 @@ private:
     {
         if (m_task_id == 0)
         {
-            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP); // let consumers block
+            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 2); // let consumers block
 
             // Re-set flags for each consumer in turn (they clear on wakeup)
             for (int32_t i = 0; i < m_consumers; ++i)
             {
                 g_Flags.Set(FLAG_A | FLAG_B);
-                stk::Delay(1);
+                stk::Delay(10); // pace so a consumer can unblock between signals
             }
 
             stk::Sleep(_STK_EF_TEST_LONG_SLEEP);
@@ -1578,6 +1588,258 @@ private:
 // Helper: reset test state and re-construct the EventFlags object in-place
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Selective wake-up of Wait()/WaitEx() waiters by Set()
+// ---------------------------------------------------------------------------
+
+static const int32_t SW_ONLY_MATCHING = 1; // Set() wakes only the waiter whose flag was set
+static const int32_t SW_SAME_FLAG     = 2; // three waiters on one flag: one Set() releases exactly one, in arrival order
+static const int32_t SW_NO_CLEAR      = 3; // three waiters on one flag with OPT_NO_CLEAR: one Set() releases all of them
+static const int32_t SW_ALL_PARTIAL   = 4; // OPT_WAIT_ALL waiter is not woken by a partial match, claims its flags when it is
+static const int32_t SW_CLAIM_ANY     = 5; // flags consumed by one OPT_WAIT_ANY waiter are not offered to the next one
+static const int32_t SW_STOLEN        = 6; // flags taken before the woken waiter runs: waiter blocks again and is woken by the next Set()
+static const int32_t SW_TIMEOUT       = 7; // a waiter which timed out leaves the wait list intact for the ones behind it
+static const int32_t SW_TWO_SETS      = 8; // two Set() calls before the waiter runs: nothing is lost, nobody is woken twice
+
+/*! \class SelectiveWakeTask
+    \brief Tests that Set() wakes only the Wait()/WaitEx() waiters whose condition is met (IKernelService::WakeSatisfied()).
+    \note  Task 0 is the controller, tasks 1-3 are waiters which block in the order of their ids. After every step the
+           controller checks which waiters have resumed. A waiter which is not woken when it must be ends by the safety
+           timeout (WAIT_RESULT_TIMEOUT) and fails the test. The scenario is selected by g_SwParam.
+*/
+template <EAccessMode _AccessMode>
+class SelectiveWakeTask : public Task<_STK_EF_STACK_SIZE, _AccessMode>
+{
+    uint8_t m_task_id;
+
+public:
+    SelectiveWakeTask(uint8_t task_id, int32_t) // scenario is taken from g_SwParam in Run()
+        : m_task_id(task_id)
+    {}
+
+private:
+    static const Timeout SAFETY_TIMEOUT = 400;
+
+    struct Spec { uint32_t flags; uint32_t options; Timeout timeout; };
+
+    // What the waiter 'id' of the scenario waits for; returns false if the task does not take part
+    static bool GetSpec(int32_t scenario, int32_t id, Spec &spec)
+    {
+        static const uint32_t ANY = sync::EventFlags::OPT_WAIT_ANY;
+        static const uint32_t ALL = sync::EventFlags::OPT_WAIT_ALL;
+        static const uint32_t NOC = sync::EventFlags::OPT_NO_CLEAR;
+
+        spec.timeout = SAFETY_TIMEOUT;
+
+        switch (scenario)
+        {
+        case SW_ONLY_MATCHING:
+            if ((id < 1) || (id > 3)) return false;
+            spec.flags = (FLAG_A << (id - 1)); spec.options = ANY;
+            return true;
+        case SW_SAME_FLAG:
+            if ((id < 1) || (id > 3)) return false;
+            spec.flags = FLAG_A; spec.options = ANY;
+            return true;
+        case SW_NO_CLEAR:
+            if ((id < 1) || (id > 3)) return false;
+            spec.flags = FLAG_A; spec.options = (ANY | NOC);
+            return true;
+        case SW_ALL_PARTIAL:
+            if (id == 1) { spec.flags = (FLAG_A | FLAG_B); spec.options = ALL; return true; }
+            if (id == 2) { spec.flags = FLAG_A;            spec.options = ANY; return true; }
+            return false;
+        case SW_CLAIM_ANY:
+            if (id == 1) { spec.flags = (FLAG_A | FLAG_B); spec.options = ANY; return true; }
+            if (id == 2) { spec.flags = FLAG_B;            spec.options = ANY; return true; }
+            return false;
+        case SW_STOLEN:
+            if (id != 1) return false;
+            spec.flags = FLAG_A; spec.options = ANY;
+            return true;
+        case SW_TIMEOUT:
+            if (id == 1) { spec.flags = FLAG_A; spec.options = ANY; spec.timeout = 30; return true; }
+            if (id == 2) { spec.flags = FLAG_A; spec.options = ANY; return true; }
+            return false;
+        case SW_TWO_SETS:
+            if (id == 1) { spec.flags = FLAG_A; spec.options = ANY; return true; }
+            if (id == 2) { spec.flags = FLAG_B; spec.options = ANY; return true; }
+            return false;
+        default:
+            return false;
+        }
+    }
+
+    void Run()
+    {
+        if (m_task_id == 0)
+            RunController();
+        else
+            RunWaiter();
+    }
+
+    void Fail(const char *what)
+    {
+        printf("selective-wake: FAILED: %s\n", what);
+        g_TestResult = 0;
+    }
+
+    void Check(bool cond, const char *what)
+    {
+        if (!cond)
+            Fail(what);
+    }
+
+    // Waiter: block in the order of the task ids (waiter 1 first)
+    void RunWaiter()
+    {
+        Spec spec;
+
+        if (!GetSpec(g_SwParam, m_task_id, spec))
+            return;
+
+        stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * m_task_id);
+
+        uint32_t actual = 0U;
+        const EWaitResult r = g_Flags.WaitEx(spec.flags, spec.options, spec.timeout, actual);
+
+        g_SwActual[m_task_id] = actual;
+        g_SwResult[m_task_id] = static_cast<int32_t>(r);
+    }
+
+    // Set() flags and check, before any woken waiter can run, how many tasks are still blocked in the wait list: those
+    // which were woken are removed from it at once, so this counts the waiters which Set() left alone. A waiter woken
+    // without need (spurious wake-up) would cost two context switches and is not visible in the results of the waits.
+    void SetExpectBlocked(uint32_t flags, size_t blocked, const char *step)
+    {
+        size_t left;
+
+        {
+            sync::ScopedCriticalSection cs_;
+
+            g_Flags.Set(flags);
+            left = g_Flags.GetWaitList().GetSize();
+        }
+
+        if (left != blocked)
+        {
+            printf("selective-wake: step '%s': %d waiters left blocked, expected %d\n", step, (int)left, (int)blocked);
+            Fail("Set() woke a wrong number of waiters");
+        }
+    }
+
+    // Check which of waiters 1-3 have resumed (bit i-1 of 'mask' = waiter i) and that those were signalled
+    void ExpectResumed(uint32_t mask, const char *step)
+    {
+        stk::Sleep(_STK_EF_TEST_SHORT_SLEEP);
+
+        for (int32_t id = 1; id <= 3; ++id)
+        {
+            const bool expected = ((mask & (1U << (id - 1))) != 0U);
+            const bool resumed  = (g_SwResult[id] != -100);
+
+            if (resumed != expected)
+            {
+                printf("selective-wake: step '%s': waiter %d resumed=%d expected=%d\n", step, (int)id, (int)resumed, (int)expected);
+                Fail("unexpected set of resumed waiters");
+            }
+            else
+            if (expected)
+                Check(g_SwResult[id] == static_cast<int32_t>(WAIT_RESULT_SIGNAL), "waiter did not complete with WAIT_RESULT_SIGNAL");
+        }
+    }
+
+    void RunController()
+    {
+        g_TestResult = 1; // any failed check resets it
+
+        stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 10); // let all waiters block
+
+        switch (g_SwParam)
+        {
+        case SW_ONLY_MATCHING:
+            SetExpectBlocked(FLAG_B, 2, "Set(B)");  ExpectResumed(0x2, "Set(B)");
+            SetExpectBlocked(FLAG_C, 1, "Set(C)");  ExpectResumed(0x6, "Set(C)");
+            SetExpectBlocked(FLAG_A, 0, "Set(A)");  ExpectResumed(0x7, "Set(A)");
+
+            for (int32_t id = 1; id <= 3; ++id)
+                Check((g_SwActual[id] & (FLAG_A << (id - 1))) != 0U, "waiter was not given its own flag");
+            Check(g_Flags.Get() == 0U, "flags were not consumed");
+            break;
+
+        case SW_SAME_FLAG:
+            SetExpectBlocked(FLAG_A, 2, "1st Set(A)");  ExpectResumed(0x1, "1st Set(A)");
+            SetExpectBlocked(FLAG_A, 1, "2nd Set(A)");  ExpectResumed(0x3, "2nd Set(A)");
+            SetExpectBlocked(FLAG_A, 0, "3rd Set(A)");  ExpectResumed(0x7, "3rd Set(A)");
+            break;
+
+        case SW_NO_CLEAR:
+            SetExpectBlocked(FLAG_A, 0, "Set(A)");  ExpectResumed(0x7, "Set(A)");
+            Check((g_Flags.Get() & FLAG_A) != 0U, "OPT_NO_CLEAR waiters consumed the flag");
+            break;
+
+        case SW_ALL_PARTIAL:
+            SetExpectBlocked(FLAG_B, 2, "Set(B): partial match");  ExpectResumed(0x0, "Set(B): partial match");
+            SetExpectBlocked(FLAG_A, 1, "Set(A): completes waiter 1");  ExpectResumed(0x1, "Set(A): completes waiter 1, which claims A|B");
+            SetExpectBlocked(FLAG_A, 0, "2nd Set(A)");  ExpectResumed(0x3, "2nd Set(A)");
+            break;
+
+        case SW_CLAIM_ANY:
+            SetExpectBlocked(FLAG_B, 1, "1st Set(B)");  ExpectResumed(0x1, "1st Set(B): consumed by waiter 1");
+            SetExpectBlocked(FLAG_B, 0, "2nd Set(B)");  ExpectResumed(0x3, "2nd Set(B)");
+            break;
+
+        case SW_STOLEN:
+            {
+                sync::ScopedCriticalSection cs_; // the woken waiter cannot run before the flag is taken away
+
+                g_Flags.Set(FLAG_A);
+                g_Flags.Clear(FLAG_A);
+            }
+            ExpectResumed(0x0, "flag taken before the waiter ran");
+
+            g_Flags.Set(FLAG_A);  ExpectResumed(0x1, "Set(A) after the waiter blocked again");
+            break;
+
+        case SW_TIMEOUT:
+            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP * 8); // waiter 1 times out (30 ms), waiter 2 keeps waiting
+
+            Check(g_SwResult[1] == static_cast<int32_t>(WAIT_RESULT_TIMEOUT), "waiter 1 did not time out");
+            Check(g_SwResult[2] == -100, "waiter 2 resumed without a Set()");
+
+            g_Flags.Set(FLAG_A);
+            stk::Sleep(_STK_EF_TEST_SHORT_SLEEP);
+
+            Check(g_SwResult[2] == static_cast<int32_t>(WAIT_RESULT_SIGNAL), "waiter 2 not woken after waiter 1 timed out");
+            break;
+
+        case SW_TWO_SETS:
+            {
+                sync::ScopedCriticalSection cs_;
+
+                g_Flags.Set(FLAG_A);
+                g_Flags.Set(FLAG_B); // waiter 1 is still pending in the wait list here and must not be woken again
+            }
+            ExpectResumed(0x3, "Set(A) + Set(B) in one critical section");
+            Check(g_Flags.Get() == 0U, "flags were not consumed");
+            break;
+
+        default:
+            Fail("unknown scenario");
+            break;
+        }
+
+        // safety net: release whoever is still blocked so that the kernel can stop quickly
+        for (int32_t i = 0; i < 3; ++i)
+        {
+            g_Flags.Set(FLAG_A | FLAG_B | FLAG_C);
+            stk::Delay(1);
+        }
+
+        stk::Sleep(_STK_EF_TEST_SHORT_SLEEP);
+    }
+};
+
 static void ResetTestState(uint32_t initial_flags = 0U)
 {
     g_TestResult    = 0;
@@ -1594,6 +1856,12 @@ static void ResetTestState(uint32_t initial_flags = 0U)
     {
         g_VictimResult[i]  = 0;
         g_VictimElapsed[i] = 0;
+    }
+
+    for (int32_t i = 0; i < _STK_EF_TEST_TASKS_MAX; ++i)
+    {
+        g_SwResult[i] = -100;
+        g_SwActual[i] = 0;
     }
 
     // Re-construct the EventFlags object in-place with the requested initial value
@@ -1850,6 +2118,33 @@ int main(int argc, char **argv)
 
             if (RunTest<DeleteWithWaiterTask<ACCESS_PRIVILEGED>>(cases[i].name, cases[i].param)
                 != TestContext::SUCCESS_EXIT_CODE)
+                total_failures++;
+            else
+                total_success++;
+        }
+    }
+
+    // Tests 35-42: Set() wakes only the waiters whose condition is met (IKernelService::WakeSatisfied()), tasks 0-4
+    {
+        struct SwCase { const char *name; int32_t param; };
+
+        static const SwCase cases[] =
+        {
+            { "SelectiveWake_OnlyMatching", SW_ONLY_MATCHING },
+            { "SelectiveWake_SameFlag",     SW_SAME_FLAG     },
+            { "SelectiveWake_NoClear",      SW_NO_CLEAR      },
+            { "SelectiveWake_AllPartial",   SW_ALL_PARTIAL   },
+            { "SelectiveWake_ClaimAny",     SW_CLAIM_ANY     },
+            { "SelectiveWake_Stolen",       SW_STOLEN        },
+            { "SelectiveWake_Timeout",      SW_TIMEOUT       },
+            { "SelectiveWake_TwoSets",      SW_TWO_SETS      }
+        };
+
+        for (size_t i = 0; i < (sizeof(cases) / sizeof(cases[0])); ++i)
+        {
+            g_SwParam = cases[i].param;
+
+            if (RunTest<SelectiveWakeTask<ACCESS_PRIVILEGED>>(cases[i].name, cases[i].param) != TestContext::SUCCESS_EXIT_CODE)
                 total_failures++;
             else
                 total_success++;

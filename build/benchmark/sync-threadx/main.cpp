@@ -37,10 +37,12 @@ extern "C" void SysTick_Handler()
         _tx_timer_interrupt();
 }
 
-// ThreadX has no standalone event object (only event flags, which are tested as EventFlags)
+// ThreadX has no standalone event object (only event flags, which are tested as EventFlags), and no unfair mutex:
+// tx_mutex_put() gives the ownership directly to the first suspended thread, i.e. ThreadX mutex is a fair mutex
+// (SYNC_MUTEX and SYNC_MUTEX_SHARED, not SYNC_UNFAIRMUTEX and SYNC_UNFAIRMUTEX_SHARED)
 static bool IsSupported(int32_t test)
 {
-    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF);
+    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF) && (test != SYNC_UNFAIRMUTEX) && (test != SYNC_UNFAIRMUTEX_SHARED);
 }
 
 // Synchronization objects, each test has its own set
@@ -81,9 +83,10 @@ static void RunMutex(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)tx_mutex_get(m, TX_WAIT_FOREVER);
+
         g_Bench[index].Process();
 
-        (void)tx_mutex_get(m, TX_WAIT_FOREVER);
         (void)tx_mutex_put(m);
     }
 }
@@ -97,9 +100,10 @@ static void RunEventFlags(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)tx_event_flags_set(f, 1UL, TX_OR);
+
         g_Bench[index].Process();
 
-        (void)tx_event_flags_set(f, 1UL, TX_OR);
         (void)tx_event_flags_get(f, 1UL, TX_OR_CLEAR, &actual, TX_WAIT_FOREVER); // wait for any bit, clear it on exit
     }
 }
@@ -112,9 +116,10 @@ static void RunSemaphore(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)tx_semaphore_put(s);
+
         g_Bench[index].Process();
 
-        (void)tx_semaphore_put(s);
         (void)tx_semaphore_get(s, TX_WAIT_FOREVER);
     }
 }

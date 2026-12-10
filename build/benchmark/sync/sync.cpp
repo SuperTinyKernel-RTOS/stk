@@ -38,10 +38,12 @@ const char *SyncBench::Name(int test)
     {
     case SYNC_BASELINE:           return "baseline";
     case SYNC_MUTEX:              return "mutex";
+    case SYNC_UNFAIRMUTEX:        return "unfairmutex";
     case SYNC_EVENT:              return "event";
     case SYNC_EVENTFLAGS:         return "eventflags";
     case SYNC_SEMAPHORE:          return "semaphore";
     case SYNC_MUTEX_SHARED:       return "mutex-shared";
+    case SYNC_UNFAIRMUTEX_SHARED: return "unfairmutex-shared";
     case SYNC_EVENT_HANDOFF:      return "event-handoff";
     case SYNC_EVENTFLAGS_HANDOFF: return "eventflags-handoff";
     case SYNC_SEMAPHORE_HANDOFF:  return "semaphore-handoff";
@@ -80,8 +82,8 @@ void SyncBench::End(int test)
             r.min = v;
     }
 
-    // only the shared mutex test updates the shared counter, one increment per one CRC32 execution
-    r.check_ok = (test != SYNC_MUTEX_SHARED) || ((uint64_t)g_Shared == r.sum);
+    // only the shared mutex tests update the shared counter, one increment per one CRC32 execution
+    r.check_ok = ((test != SYNC_MUTEX_SHARED) && (test != SYNC_UNFAIRMUTEX_SHARED)) || ((uint64_t)g_Shared == r.sum);
 }
 
 void SyncBench::Skip(int test)

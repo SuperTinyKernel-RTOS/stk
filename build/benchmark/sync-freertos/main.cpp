@@ -63,22 +63,24 @@ extern "C" void vApplicationIdleHook(void)
     __WFI();                            // enter sleep mode
 }
 
-// FreeRTOS has no standalone event object (only event groups, which are tested as EventFlags)
+// FreeRTOS has no standalone event object (only event groups, which are tested as EventFlags), and no fair mutex:
+// Give of a mutex does not hand the ownership to the first waiter, the waiter competes for it after wake-up and the
+// giver may take it again, i.e. FreeRTOS mutex is an unfair mutex (SYNC_UNFAIRMUTEX and SYNC_UNFAIRMUTEX_SHARED, not SYNC_MUTEX and SYNC_MUTEX_SHARED)
 static bool IsSupported(int32_t test)
 {
-    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF);
+    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF) && (test != SYNC_MUTEX) && (test != SYNC_MUTEX_SHARED);
 }
 
 // Synchronization objects, each test has its own set
 static StaticSemaphore_t  g_MutexFastBuf[_STK_BENCH_TASK_MAX];
-static SemaphoreHandle_t  g_MutexFast[_STK_BENCH_TASK_MAX];  // private recursive mutexes, SYNC_MUTEX (match recursive stk::sync::Mutex)
+static SemaphoreHandle_t  g_MutexFast[_STK_BENCH_TASK_MAX];  // private recursive mutexes, SYNC_UNFAIRMUTEX (match recursive stk::sync::Mutex)
 static StaticEventGroup_t g_FlagsFastBuf[_STK_BENCH_TASK_MAX];
 static EventGroupHandle_t g_FlagsFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVENTFLAGS
 static StaticSemaphore_t  g_SemFastBuf[_STK_BENCH_TASK_MAX];
 static SemaphoreHandle_t  g_SemFast[_STK_BENCH_TASK_MAX];    // private counting semaphores, SYNC_SEMAPHORE
 
 static StaticSemaphore_t  g_MutexSharedBuf;
-static SemaphoreHandle_t  g_MutexShared;                     // SYNC_MUTEX_SHARED
+static SemaphoreHandle_t  g_MutexShared;                     // SYNC_UNFAIRMUTEX_SHARED
 static StaticEventGroup_t g_FlagsRingBuf;
 static EventGroupHandle_t g_FlagsRing;                       // SYNC_EVENTFLAGS_HANDOFF, bit N is for the worker N
 static StaticSemaphore_t  g_SemRingBuf[_STK_BENCH_TASK_MAX];
@@ -103,7 +105,7 @@ static void RunBaseline(uint32_t index)
     }
 }
 
-static void RunMutex(uint32_t index)
+static void RunUnfairMutex(uint32_t index)
 {
     SemaphoreHandle_t m = g_MutexFast[index];
 
@@ -111,9 +113,10 @@ static void RunMutex(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        xSemaphoreTakeRecursive(m, portMAX_DELAY);
+
         g_Bench[index].Process();
 
-        xSemaphoreTakeRecursive(m, portMAX_DELAY);
         xSemaphoreGiveRecursive(m);
     }
 }
@@ -126,9 +129,10 @@ static void RunEventFlags(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)xEventGroupSetBits(f, 1U);
+
         g_Bench[index].Process();
 
-        (void)xEventGroupSetBits(f, 1U);
         (void)xEventGroupWaitBits(f, 1U, pdTRUE, pdFALSE, portMAX_DELAY); // wait for any bit, clear it on exit
     }
 }
@@ -141,9 +145,10 @@ static void RunSemaphore(uint32_t index)
 
     while (g_Ticks < _STK_BENCH_WINDOW)
     {
+        (void)xSemaphoreGive(s);
+
         g_Bench[index].Process();
 
-        (void)xSemaphoreGive(s);
         (void)xSemaphoreTake(s, portMAX_DELAY);
     }
 }
@@ -248,10 +253,10 @@ static void BenchTask(void *pvParameter)
         switch (test)
         {
         case SYNC_BASELINE:           RunBaseline(index);            break;
-        case SYNC_MUTEX:              RunMutex(index);               break;
+        case SYNC_UNFAIRMUTEX:        RunUnfairMutex(index);         break;
         case SYNC_EVENTFLAGS:         RunEventFlags(index);          break;
         case SYNC_SEMAPHORE:          RunSemaphore(index);           break;
-        case SYNC_MUTEX_SHARED:       RunMutexShared(index);         break;
+        case SYNC_UNFAIRMUTEX_SHARED: RunMutexShared(index);         break;
         case SYNC_EVENTFLAGS_HANDOFF: RunEventFlagsHandoff(index);   break;
         case SYNC_SEMAPHORE_HANDOFF:  RunSemaphoreHandoff(index);    break;
         default: break;

@@ -127,8 +127,41 @@ elseif (VENDOR_RPI)
     endif()
 endif()
 
+# Define a custom build target for running a Cortex-M7 binary in QEMU with semihosting
+# note: QEMU (also qemu-system-gnuarmeclipse) has no STM32F7 model, the only Cortex-M7 machine is Arm MPS2-AN500, which has a different
+#       memory map and no STM32 peripherals: the binary must be built with -DSTK_QEMU_MPS2=ON (see deps/target/stm32/ProjectInclude.cmake)
+if (VENDOR_STM32 AND TARGET_CORTEX_M7)
+    if (STK_QEMU_MPS2)
+        find_program(QEMU_SYSTEM_ARM_EXECUTABLE
+            NAMES qemu-system-arm qemu-system-arm.exe
+            HINTS
+                "$ENV{QEMU_ARM_PATH}"
+                "/usr/local/bin"
+        )
+        if (QEMU_SYSTEM_ARM_EXECUTABLE)
+            add_custom_target(qemu-${TARGET_BINARY}
+                COMMAND ${QEMU_SYSTEM_ARM_EXECUTABLE}
+                        -machine mps2-an500
+                        -cpu cortex-m7
+                        -nographic
+                        -semihosting-config enable=on,target=native
+                        -kernel $<TARGET_FILE:${TARGET_BINARY}>
+                DEPENDS ${TARGET_BINARY}
+                USES_TERMINAL
+                COMMENT "Running ${TARGET_BINARY} in QEMU (mps2-an500 / cortex-m7)..."
+                WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+            )
+            message(STATUS "QEMU: added target 'qemu-${TARGET_BINARY}' using ${QEMU_SYSTEM_ARM_EXECUTABLE} (-machine mps2-an500, -cpu cortex-m7)")
+        else()
+            message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': qemu-system-arm not found (set QEMU_ARM_PATH)")
+        endif()
+    else()
+        message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': Cortex-M7 runs in QEMU on machine mps2-an500, configure with -DSTK_QEMU_MPS2=ON")
+    endif()
+endif()
+
 # Define a custom build target for running in QEMU with semihosting
-if (VENDOR_STM32)
+if (VENDOR_STM32 AND NOT TARGET_CORTEX_M7)
     # Map Cortex-M target family to QEMU board and MCU defaults
     set(_qemu_default_board "")
     set(_qemu_default_mcu "")
@@ -142,14 +175,14 @@ if (VENDOR_STM32)
     elseif (TARGET_CORTEX_M4)
         set(_qemu_default_board "STM32F4-Discovery")
         set(_qemu_default_mcu "STM32F407VG")
-    elseif (TARGET_CORTEX_M7)
-        # qemu-system-gnuarmeclipse has no STM32F7 board model; override via -DQEMU_STM32_BOARD=... if using another QEMU binary
-        set(_qemu_default_board "")
-        set(_qemu_default_mcu "")
     endif()
 
-    set(QEMU_STM32_BOARD "${_qemu_default_board}" CACHE STRING "QEMU board name for STM32 targets")
-    set(QEMU_STM32_MCU "${_qemu_default_mcu}" CACHE STRING "QEMU MCU name for STM32 targets")
+    set(_qemu_target_key "${_qemu_default_board}|${_qemu_default_mcu}")
+    if (NOT DEFINED _qemu_last_target_key OR NOT "${_qemu_last_target_key}" STREQUAL "${_qemu_target_key}")
+        set(QEMU_STM32_BOARD "${_qemu_default_board}" CACHE STRING "QEMU board name for STM32 targets" FORCE)
+        set(QEMU_STM32_MCU "${_qemu_default_mcu}" CACHE STRING "QEMU MCU name for STM32 targets" FORCE)
+        set(_qemu_last_target_key "${_qemu_target_key}" CACHE INTERNAL "Last target key used for QEMU defaults")
+    endif()
 
     find_program(QEMU_ARM_EXECUTABLE
         NAMES qemu-system-gnuarmeclipse qemu-system-gnuarmeclipse.exe qemu-system-arm qemu-system-arm.exe
@@ -195,7 +228,16 @@ if (ARM_CORTEX_R AND TARGET_CORTEX_R82)
     if (FVP_BASER_EXECUTABLE)
         separate_arguments(_fvp_extra_args UNIX_COMMAND "${STK_FVP_EXTRA_ARGS}")
         add_custom_target(fvp-${TARGET_BINARY}
-            COMMAND ${FVP_BASER_EXECUTABLE} -C cluster0.NUM_CORES=1 ${_fvp_extra_args}
+            COMMAND ${FVP_BASER_EXECUTABLE}
+                    -C cluster0.NUM_CORES=1
+                    -C cluster0.has_aarch64=1
+                    -C bp.refcounter.non_arch_start_at_default=1
+                    #-C bp.vis.disable_visualisation=1
+                    -C bp.terminal_0.mode=raw 
+                    -C bp.terminal_0.start_telnet=0 
+                    -C semihosting-enable=1 
+                    -C bp.pl011_uart0.out_file=-
+                    ${_fvp_extra_args}
                     --application $<TARGET_FILE:${TARGET_BINARY}>
             DEPENDS ${TARGET_BINARY}
             USES_TERMINAL
@@ -261,8 +303,32 @@ if (ARM_CORTEX_A AND (STK_ARM_A_BOARD STREQUAL "virt" OR STK_ARM_A_BOARD STREQUA
         set(_qemu_a_args -M realview-pb-a8 -cpu cortex-a8)
     endif()
 
+    if (AARCH64)
+        # AArch64 images run on the 64-bit QEMU, "virt" machine only; Cortex-A53 by default
+        if (NOT STK_QEMU_VIRT_CPU_A64)
+            set(STK_QEMU_VIRT_CPU_A64 cortex-a53)
+        endif()
+        if (TARGET_CORTEX_A55)
+            set(STK_QEMU_VIRT_CPU_A64 cortex-a55)
+        elseif (TARGET_CORTEX_A57)
+            set(STK_QEMU_VIRT_CPU_A64 cortex-a57)
+        elseif (TARGET_CORTEX_A72)
+            set(STK_QEMU_VIRT_CPU_A64 cortex-a72)
+        elseif (TARGET_CORTEX_A76)
+            set(STK_QEMU_VIRT_CPU_A64 cortex-a76)
+        endif()
+        if (STK_QEMU_VIRT_EXTRA)
+            set(_qemu_a_args -M virt,${STK_QEMU_VIRT_EXTRA} -cpu ${STK_QEMU_VIRT_CPU_A64})
+        else()
+            set(_qemu_a_args -M virt -cpu ${STK_QEMU_VIRT_CPU_A64})
+        endif()
+        set(_qemu_a_names qemu-system-aarch64 qemu-system-aarch64.exe)
+    else()
+        set(_qemu_a_names qemu-system-arm qemu-system-arm.exe)
+    endif()
+
     find_program(QEMU_ARM_A_EXECUTABLE
-        NAMES qemu-system-arm qemu-system-arm.exe
+        NAMES ${_qemu_a_names}
         HINTS
             "$ENV{QEMU_ARM_PATH}"
             "/usr/local/bin"

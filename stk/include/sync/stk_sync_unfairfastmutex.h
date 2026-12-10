@@ -1,0 +1,337 @@
+/*
+ * SuperTinyKernel(TM) RTOS: Lightweight High-Performance Deterministic C++ RTOS for Embedded Systems.
+ *
+ * Source: https://github.com/SuperTinyKernel-RTOS
+ *
+ * Copyright (c) 2022-2026 Neutron Code Limited <stk@neutroncode.com>. All Rights Reserved.
+ * License: MIT License, see LICENSE for a full text.
+ */
+
+#ifndef STK_SYNC_UNFAIRFASTMUTEX_H_
+#define STK_SYNC_UNFAIRFASTMUTEX_H_
+
+#include "stk_sync_cs.h"
+
+/*! \file  stk_sync_unfairfastmutex.h
+    \brief Implementation of synchronization primitive: stk::sync::UnfairFastMutex.
+*/
+
+namespace stk {
+namespace sync {
+
+/*! \class UnfairFastMutex
+    \brief Non-recursive (binary) mutex with "release" unlock semantic: no direct hand-off, no lock convoy.
+
+    Combines stk::sync::FastMutex (no recursion counter, the only state is the owner thread id,
+    \c TID_NONE means the mutex is free) with the unlock semantic of stk::sync::UnfairMutex:
+    Unlock() only frees the lock and wakes one waiter to compete for it. The unlocker (or any other
+    running task) may take the lock again before the woken waiter runs. A waiter which lost the race
+    blocks again and the remaining timeout is honored. This is the policy of FreeRTOS and most OS
+    mutexes: a task which repeatedly unlocks and locks does not block on every acquisition, so
+    throughput under contention is close to that of an uncontended mutex.
+
+    Trade-offs:
+    - no FIFO guarantee and no bound on the waiting time (a waiter can lose the race repeatedly,
+      in practice limited by time slicing);
+    - the lock is not handed over together with the wake, so the wait order only selects which waiter
+      is woken first.
+
+    A thread that already owns the mutex must not lock it again. Doing so is an unrecoverable
+    contract violation: the kernel panics with \c KERNEL_PANIC_SYNC_DEADLOCK (in all build
+    configurations, from \c Lock(), \c TryLock() and \c TimedLock()) instead of dead-locking
+    on itself or failing silently.
+
+    Priority inheritance is supported in the same way as in stk::sync::Mutex.
+
+    \code
+    stk::sync::UnfairFastMutex g_ResourceMtx;
+
+    void Task_Func() {
+        for (;;) {
+            if (g_ResourceMtx.TimedLock(100)) {
+                // ... short critical work, do NOT call Lock() again here ...
+                g_ResourceMtx.Unlock();
+            }
+        }
+    }
+    \endcode
+
+    \note Only available when kernel is compiled with \a KERNEL_SYNC mode enabled.
+    \see  FastMutex, UnfairMutex, Mutex, ISyncObject, IWaitObject, IKernelService::Wait
+*/
+class UnfairFastMutex final : public SyncObjectBase, public IMutex, public ITraceable
+{
+public:
+    /*! \brief     Constructor.
+        \param[in] order: Policy used to select which blocked task is woken first in Unlock():
+                   WAIT_ORDER_FIFO (arrival order) or WAIT_ORDER_PRIORITY (highest task weight first,
+                   arrival order among equal weights). The woken task only competes for the lock, it
+                   is not guaranteed to receive it. The weight is read when the waiter is selected, so
+                   run-time weight changes of the waiting tasks are honored.
+        \note      WAIT_ORDER_PRIORITY is meaningful for strategies with WEIGHT_API (and
+                   PRIORITY_INHERITANCE_API for bounded priority inversion), see EWaitOrder.
+    */
+    explicit UnfairFastMutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)
+        : SyncObjectBase(order), m_owner_tid(TID_NONE)
+    {}
+
+    /*! \brief     Destructor.
+        \note      Tasks still waiting at destruction time are woken with \c WAIT_RESULT_DELETED (see
+                   \c TimedLockEx()) and must not access the object afterwards. A task blocked in the \c void
+                   \c Lock() cannot observe it and panics (KERNEL_PANIC_ASSERT), so use \c TimedLockEx() where
+                   the object may be destroyed while waited on.
+        \note      Destroying a mutex that is still owned is a logical error: the owner keeps any priority
+                   inherited through this mutex (the waiters cannot restore it once the object is gone),
+                   until it is restored by other means (e.g. a RestoreWeight() / the owner's next weight change).
+        \note      MISRA deviation: [STK-DEV-005] Rule 10-3-2.
+    */
+    STK_VIRT_DTOR ~UnfairFastMutex() = default;
+
+    /*! \brief     Acquire lock, preserving the full wait outcome.
+        \param[in] timeout_ticks: Maximum time to wait (ticks). The deadline is absolute: if a woken
+                   waiter loses the race for the lock, only the remaining time is waited.
+        \note      Not recursive: locking a mutex already owned by the caller is a contract violation
+                   that triggers STK_KERNEL_PANIC(KERNEL_PANIC_SYNC_DEADLOCK) in all build configurations.
+        \warning   ISR-safe only with \a timeout_ticks = \c NO_WAIT, ISR-unsafe otherwise.
+        \return    \c WAIT_RESULT_SIGNAL if the lock was acquired (note: here "signal" means
+                   "lock acquired", including the immediate path where no notification
+                   was involved), \c WAIT_RESULT_TIMEOUT if the lock was busy and the
+                   timeout expired (or \a NO_WAIT was passed), \c WAIT_RESULT_CANCELED if the wait
+                   was cancelled via IKernel::CancelTaskWait(), \c WAIT_RESULT_FAIL if the kernel
+                   rejected the wait.
+        \note      \c WAIT_RESULT_DELETED: the object was destroyed while waiting; it must not be accessed afterwards.
+    */
+    EWaitResult TimedLockEx(Timeout timeout_ticks);
+
+    /*! \brief     Acquire lock.
+        \param[in] timeout_ticks: Maximum time to wait (ticks).
+        \note      Not recursive: locking a mutex already owned by the caller is a contract violation
+                   that triggers STK_KERNEL_PANIC(KERNEL_PANIC_SYNC_DEADLOCK) in all build configurations.
+        \warning   ISR-safe only with \a timeout_ticks = \c NO_WAIT, ISR-unsafe otherwise.
+        \return    True if lock acquired, false otherwise (timeout, cancellation or NO_WAIT on a busy
+                   mutex). Use \c TimedLockEx() to tell these apart.
+    */
+    bool TimedLock(Timeout timeout_ticks) { return (TimedLockEx(timeout_ticks) == WAIT_RESULT_SIGNAL); }
+
+    /*! \brief     Acquire lock.
+        \note      Not cancelable: a \c void Lock() cannot report failure and must return with the
+                   lock held, so a cancellation (IKernel::CancelTaskWait()) is absorbed and the wait is
+                   retried. This also keeps the mutex re-acquisition at the end of
+                   ConditionVariable::Wait() reliable (the kernel re-locks via this method).
+                   Use \c TimedLockEx() if cancellation must be observed. Panics
+                   (KERNEL_PANIC_ASSERT) on any other failure.
+        \warning   ISR-unsafe.
+    */
+    void Lock() override;
+
+    /*! \brief     Try to acquire the lock without blocking.
+        \warning   ISR-safe.
+        \note      Panics (KERNEL_PANIC_SYNC_DEADLOCK) if the caller already owns the lock.
+        \return    True if lock acquired, false if the lock is owned by another thread.
+    */
+    bool TryLock() override { return TimedLock(NO_WAIT); }
+
+    /*! \brief     Release lock.
+        \note      The lock is freed first, then one waiter (if any) is woken to compete for it.
+                   The woken task does not become the owner.
+        \warning   ISR-safe.
+    */
+    void Unlock() override;
+
+    /*! \brief     Get owner of the mutex.
+        \warning   ISR-safe.
+        \return    Thread id of the owner, or TID_NONE if the mutex is free.
+    */
+    TId GetOwner() const { return m_owner_tid; }
+
+    /*! \brief     Check if the mutex is currently locked.
+        \note      Snapshot only, may be stale immediately for a non-owner.
+        \warning   ISR-safe.
+    */
+    bool IsLocked() const { return (m_owner_tid != TID_NONE); }
+
+private:
+    STK_NONCOPYABLE_CLASS(UnfairFastMutex);
+
+    TId m_owner_tid; //!< thread id of the current owner (TID_NONE if free)
+};
+
+// ---------------------------------------------------------------------------
+// TimedLockEx
+// ---------------------------------------------------------------------------
+
+inline EWaitResult UnfairFastMutex::TimedLockEx(Timeout timeout_ticks)
+{
+    IKernelService *const svc = IKernelService::GetInstance();
+    const TId current_tid = svc->GetTid();
+
+    // NO_WAIT on a busy mutex is reported as an immediately-expired timeout
+    EWaitResult result = WAIT_RESULT_TIMEOUT;
+
+    STK_ASSERT(current_tid != TID_NONE); // API contract: must be called inside STK task
+
+    ScopedCriticalSection cs_;
+
+    const TId owner_tid = m_owner_tid;
+
+    // fast path: mutex is free
+    if (owner_tid == TID_NONE)
+    {
+        m_owner_tid = current_tid;
+        __stk_full_memfence();
+
+        // the lock can be free while tasks are still waiting (taken ahead of them), the new owner
+        // inherits the boost of the highest-priority one (noop for strategies without it)
+        if (!m_wait_list.IsEmpty())
+        {
+            svc->InheritWeight(current_tid, this);
+        }
+
+        result = WAIT_RESULT_SIGNAL;
+    }
+    // self-lock: non-recursive mutex, the caller would dead-lock on itself (or silently continue without
+    // owning a fresh lock): unrecoverable API contract violation, UnfairFastMutex is not recursive
+    else if (owner_tid == current_tid)
+    {
+        STK_KERNEL_PANIC(KERNEL_PANIC_SYNC_DEADLOCK);
+    }
+    // slow path: block until available or timeout expires
+    else if (timeout_ticks != NO_WAIT)
+    {
+        STK_ASSERT(!hw::IsInsideISR()); // API contract: caller must not be in ISR for a blocking call
+
+        // finite timeout: absolute deadline, the remaining time is waited if the lock is lost
+        Ticks   deadline  = 0;
+        Timeout remaining = timeout_ticks;
+        TId     cur_owner = owner_tid;
+
+        if (timeout_ticks != WAIT_INFINITE)
+        {
+            deadline = svc->GetTicks() + timeout_ticks;
+        }
+
+        for (;;)
+        {
+            // boost priority of the owner to avoid priority inversion (strategies with PRIORITY_INHERITANCE_API,
+            // e.g. sched::SwitchStrategyFixedPriority), noop for strategies without it
+            // (the effective weight of the caller is donated: honors SetWeight() and the caller's own inherited boost)
+            svc->InheritWeight(cur_owner, current_tid);
+
+            // mutex owned by another thread (slow path/blocking)
+            result = svc->Wait(this, &cs_, remaining);
+
+            if (result == WAIT_RESULT_DELETED)
+            {
+                // the mutex was destroyed while waiting: 'this' is gone, no member may be read or written
+                // (the owner's inherited weight can not be restored through the object any more)
+                break;
+            }
+
+            if (result != WAIT_RESULT_SIGNAL)
+            {
+                // kernel invariant: a wait that did not end in a signal must not leave this thread as the
+                // owner (the lock is taken only after a signal), otherwise the caller would be told it
+                // failed while owning a lock nobody will release
+                STK_ASSERT(m_owner_tid != current_tid);
+
+                // if owner did not change, undo priority boost to avoid stuck elevated priority: lookup for a
+                // higher weight within existing wait objects, noop for strategies without PRIORITY_INHERITANCE_API
+                if (cur_owner == m_owner_tid)
+                {
+                    svc->RestoreWeight(cur_owner, this);
+                }
+                break;
+            }
+
+            // the signal only says that the lock was released, compete for it
+            if (m_owner_tid == TID_NONE)
+            {
+                m_owner_tid = current_tid;
+                __stk_full_memfence();
+
+                // inherit the boost of the highest-priority task still waiting (noop without the lookup)
+                if (!m_wait_list.IsEmpty())
+                {
+                    svc->InheritWeight(current_tid, this);
+                }
+                break;
+            }
+
+            // lost the race to a running task: wait again for what is left of the timeout
+            cur_owner = m_owner_tid;
+
+            if (timeout_ticks != WAIT_INFINITE)
+            {
+                const Ticks left = deadline - svc->GetTicks();
+                if (left <= 0)
+                {
+                    svc->RestoreWeight(cur_owner, this);
+                    result = WAIT_RESULT_TIMEOUT;
+                    break;
+                }
+
+                remaining = static_cast<Timeout>(left);
+            }
+        }
+    }
+    // try-lock variant: owned by someone else, but no-wait requested
+    else
+    {
+        // result is WAIT_RESULT_TIMEOUT already, noop
+    }
+
+    return result;
+}
+
+// ---------------------------------------------------------------------------
+// Lock
+// ---------------------------------------------------------------------------
+
+inline void UnfairFastMutex::Lock()
+{
+    EWaitResult result;
+
+    do
+    {
+        result = TimedLockEx(WAIT_INFINITE);
+    }
+    while (result == WAIT_RESULT_CANCELED);
+
+    if (result != WAIT_RESULT_SIGNAL)
+    {
+        STK_KERNEL_PANIC(KERNEL_PANIC_ASSERT);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unlock
+// ---------------------------------------------------------------------------
+
+inline void UnfairFastMutex::Unlock()
+{
+    const ScopedCriticalSection cs_;
+
+    STK_ASSERT((m_owner_tid == IKernelService::GetInstance()->GetTid()) &&
+               (m_owner_tid != TID_NONE)); // API contract: caller must own the lock
+
+    IKernelService *const svc = IKernelService::GetInstance();
+
+    // restore priority of the owner (it could have been boosted by waiters of this mutex, or inherited
+    // when it took the lock ahead of the waiters), noop for strategies without PRIORITY_INHERITANCE_API
+    svc->RestoreWeight(m_owner_tid);
+
+    // free the lock first, then wake one waiter (if any) to compete for it. The woken task is not
+    // the owner: a running task (e.g. this one) may take the lock before it runs
+    m_owner_tid = TID_NONE;
+    __stk_full_memfence();
+
+    if (!m_wait_list.IsEmpty())
+    {
+        (void)svc->Wake(this, false);
+    }
+}
+
+} // namespace sync
+} // namespace stk
+
+#endif /* STK_SYNC_UNFAIRFASTMUTEX_H_ */

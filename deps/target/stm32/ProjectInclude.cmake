@@ -24,7 +24,7 @@ else()
 endif()
 
 if (NOT TARGET_CPU_FAMILY)
-    set(TARGET_CPU_FAMILY ${STM32FX_DEFAULT_DEVICE} CACHE STRING "TARGET_CPU_FAMILY" FORCE)
+    set(TARGET_CPU_FAMILY ${STM32FX_DEFAULT_DEVICE})
 endif()
 
 # CMSIS-Core, CMSIS device package and HAL driver are fetched from STMicroelectronics, see deps/scripts/deps.py
@@ -52,9 +52,19 @@ include_directories(
     ${STM32FX_HAL_DIR}/Inc
 )
 
+# Cortex-M7 in QEMU: QEMU has no STM32F7 model, the only Cortex-M7 machine is Arm MPS2-AN500 with its own memory map
+set(STM32FX_LD_DIR stm32${STM32FX_FAMILY})
+if (TARGET_CORTEX_M7)
+    option(STK_QEMU_MPS2 "Build for the QEMU machine mps2-an500 (Cortex-M7) instead of the STM32F7 hardware, see target qemu-<binary>" OFF)
+    if (STK_QEMU_MPS2)
+        set(STM32FX_LD_DIR stm32${STM32FX_FAMILY}-mps2)
+        add_definitions(-DSTK_QEMU_MPS2)
+    endif()
+endif()
+
 # Link directories: memory map of the family, sections
 link_directories(
-    ${ROOT_DIR}/deps/target/stm32/src/ld/stm32${STM32FX_FAMILY}
+    ${ROOT_DIR}/deps/target/stm32/src/ld/${STM32FX_LD_DIR}
     ${ROOT_DIR}/deps/target/stm32/src/ld
 )
 

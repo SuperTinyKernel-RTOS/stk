@@ -147,7 +147,7 @@ private:
         \note      Called exclusively by DListHead::Link(). Assumes the entry is not currently linked.
                    Updates the neighbours' forward/back pointers to splice this entry in.
     */
-    void Link(DLHeadType *head, DLEntryType *next, DLEntryType *prev)
+    __stk_forceinline void Link(DLHeadType *head, DLEntryType *next, DLEntryType *prev)
     {
         m_head = head;
         m_next = next;
@@ -171,7 +171,7 @@ private:
         \note   Does not update DListHead::m_count or m_first / m_last — those are the
                 responsibility of the calling DListHead::Unlink().
     */
-    void Unlink()
+    __stk_forceinline void Unlink()
     {
         if (m_prev != nullptr)
         {
@@ -315,26 +315,62 @@ public:
         \note      Asserts that \a entry is non-NULL, is linked, and belongs to this head.
                    Decrements m_count and calls UpdateEnds() to repair boundary and closed-loop pointers.
     */
-    void Unlink(DLEntryType *entry)
+    __stk_forceinline void Unlink(DLEntryType *entry)
     {
         STK_ASSERT(entry != nullptr);
         STK_ASSERT(entry->IsLinked());
         STK_ASSERT(entry->GetHead() == this);
 
-        if (m_first == entry)
+        bool unlinked = false;
+
+        if __stk_constexpr_cpp17 (TClosedLoop)
         {
-            m_first = entry->GetNext();
+            // fast path: removing from a ring with 2+ entries. Splicing the neighbours together keeps
+            // last->next == first and first->prev == last intact, so UpdateEnds() has nothing to repair
+            if (m_count > 1U)
+            {
+                DLEntryType *const next = entry->m_next;
+                DLEntryType *const prev = entry->m_prev;
+
+                prev->m_next = next;
+                next->m_prev = prev;
+
+                if (m_first == entry)
+                {
+                    m_first = next;
+                }
+
+                if (m_last == entry)
+                {
+                    m_last = prev;
+                }
+
+                entry->m_head = nullptr;
+                entry->m_next = nullptr;
+                entry->m_prev = nullptr;
+                --m_count;
+
+                unlinked = true;
+            }
         }
 
-        if (m_last == entry)
+        if (!unlinked)
         {
-            m_last = entry->GetPrev();
+            if (m_first == entry)
+            {
+                m_first = entry->m_next;
+            }
+
+            if (m_last == entry)
+            {
+                m_last = entry->m_prev;
+            }
+
+            entry->Unlink();
+            --m_count;
+
+            UpdateEnds();
         }
-
-        entry->Unlink();
-        --m_count;
-
-        UpdateEnds();
     }
 
     /*! \brief     Move all entries from this list to the back of \a to, preserving order.
@@ -362,48 +398,72 @@ public:
         \note      Updates m_first and m_last as needed. For closed-loop lists, calls UpdateEnds()
                    to maintain the circular back-link from last to first.
     */
-    void Link(DLEntryType *entry, DLEntryType *next = nullptr, DLEntryType *prev = nullptr)
+    __stk_forceinline void Link(DLEntryType *entry, DLEntryType *next = nullptr, DLEntryType *prev = nullptr)
     {
         STK_ASSERT(entry != nullptr);
         STK_ASSERT(!entry->IsLinked());
 
-        if (prev == nullptr)
-        {
-            next = m_first;
-        }
-
-        ++m_count;
-        entry->Link(this, next, prev);
-        
-        if (m_first == nullptr)
-        {
-            m_first = entry;
-        }
-        else if (m_first == entry->GetNext())
-        {
-            m_first = entry;
-        }        
-        else
-        {
-            // noop
-        }
-
-        if (m_last == nullptr)
-        {
-            m_last = entry;
-        }
-        else if (m_last == entry->GetPrev())
-        {
-            m_last = entry;
-        }
-        else
-        {
-            // noop
-        }
+        bool linked = false;
 
         if __stk_constexpr_cpp17 (TClosedLoop)
         {
-            UpdateEnds();
+            // fast path: append to a non-empty ring (LinkBack). The result is identical to the generic
+            // code below followed by UpdateEnds(), without the redundant compares and pointer rewrites
+            if ((next == nullptr) && (prev != nullptr) && (prev == m_last))
+            {
+                entry->m_head = this;
+                entry->m_prev = prev;
+                entry->m_next = m_first;
+
+                prev->m_next    = entry;
+                m_first->m_prev = entry;
+                m_last          = entry;
+                ++m_count;
+
+                linked = true;
+            }
+        }
+        
+        if (!linked)
+        {
+            if (prev == nullptr)
+            {
+                next = m_first;
+            }
+
+            ++m_count;
+            entry->Link(this, next, prev);
+
+            if (m_first == nullptr)
+            {
+                m_first = entry;
+            }
+            else if (m_first == entry->m_next)
+            {
+                m_first = entry;
+            }
+            else
+            {
+                // noop
+            }
+
+            if (m_last == nullptr)
+            {
+                m_last = entry;
+            }
+            else if (m_last == entry->m_prev)
+            {
+                m_last = entry;
+            }
+            else
+            {
+                // noop
+            }
+
+            if __stk_constexpr_cpp17 (TClosedLoop)
+            {
+                UpdateEnds();
+            }
         }
     }
 
@@ -418,7 +478,7 @@ private:
         \note   For open lists (\c TClosedLoop == false) only the empty-list reset runs;
                 the branch is eliminated at compile time by the constant template parameter.
     */
-    void UpdateEnds()
+    __stk_forceinline void UpdateEnds()
     {
         if (IsEmpty())
         {

@@ -45,6 +45,8 @@ pure C API with no C++ headers required in your source files.
   - [Critical Section](#critical-section)
   - [Mutex](#mutex)
   - [FastMutex](#fastmutex)
+  - [UnfairMutex](#unfairmutex)
+  - [UnfairFastMutex](#unfairfastmutex)
   - [SpinLock](#spinlock)
   - [Condition Variable](#condition-variable)
   - [Semaphore](#semaphore)
@@ -689,7 +691,7 @@ objects (declared only under `__cplusplus`, not part of the C ABI):
 |---|---|
 | `stk_kernel_get_instance(core)` | `stk::IKernel *` |
 | `stk_task_get_instance(tsk)` | `stk::ITask *` |
-| `stk_mutex_get_instance`, `stk_fastmutex_get_instance`, `stk_spinlock_get_instance`, `stk_cv_get_instance`, `stk_event_get_instance`, `stk_ef_get_instance`, `stk_pipe_get_instance`, `stk_msgq_get_instance`, `stk_rwmutex_get_instance`, `stk_barrier_get_instance` | the matching `stk::sync::*` object |
+| `stk_mutex_get_instance`, `stk_fastmutex_get_instance`, `stk_unfairmutex_get_instance`, `stk_unfairfastmutex_get_instance`, `stk_spinlock_get_instance`, `stk_cv_get_instance`, `stk_event_get_instance`, `stk_ef_get_instance`, `stk_pipe_get_instance`, `stk_msgq_get_instance`, `stk_rwmutex_get_instance`, `stk_barrier_get_instance` | the matching `stk::sync::*` object |
 | `stk_sem_get_instance` | `stk::sync::SemaphoreT<stk_sem_val_t> *` |
 | `stk_hires_clock_get_instance` | `stk::hw::HiResClock *` |
 | `stk_blockpool_get_instance`, `stk_bytepool_get_instance` | `stk::memory::BlockMemoryPool` / `BytePool` |
@@ -753,7 +755,7 @@ stk_mutex_destroy(mtx);
 ```
 
 `stk_mutex_timed_lock_ex()` returns a `stk_wait_result_t` instead of a bool, to tell a
-timeout from a cancellation. The same `_ex` form exists for FastMutex, Semaphore, Event,
+timeout from a cancellation. The same `_ex` form exists for FastMutex, UnfairMutex, UnfairFastMutex, Semaphore, Event,
 EventFlags, Reader-Writer Lock, Pipe and Message Queue calls.
 
 ### FastMutex
@@ -781,6 +783,68 @@ bool locked     = stk_fastmutex_is_locked(fmtx);
 
 stk_fastmutex_destroy(fmtx);
 ```
+
+### UnfairMutex
+
+Recursive mutex with "release" unlock semantics, the counterpart of `stk_mutex_t`. `stk_mutex_t` hands the
+ownership directly to the first waiter inside `stk_mutex_unlock()`: this is fair, but a task which
+repeatedly unlocks and locks blocks on every acquisition under contention (a lock convoy). `stk_unfairmutex_unlock()`
+only frees the lock and wakes one waiter (selected by the [wait order](#wait-order)) to *compete* for it.
+The unlocker, or any other running task, may take the lock again before the woken waiter runs; a waiter which
+lost the race blocks again and only the remaining timeout is waited. This is the policy of FreeRTOS and most
+OS mutexes: throughput under contention is close to that of an uncontended mutex.
+
+Trade-offs: no FIFO guarantee and no bound on the waiting time (a waiter can lose the race repeatedly,
+in practice limited by time slicing). Recursion works as in `stk_mutex_t`: the lock is released after
+`stk_unfairmutex_unlock()` has been called as many times as it was locked.
+
+```c
+static stk_unfairmutex_mem_t umtx_mem;
+stk_unfairmutex_t *umtx = stk_unfairmutex_create(&umtx_mem);
+
+stk_unfairmutex_lock(umtx);                        /* blocks until available */
+bool ok = stk_unfairmutex_trylock(umtx);           /* non-blocking */
+bool ok = stk_unfairmutex_timed_lock(umtx, 100);   /* ticks timeout */
+stk_wait_result_t r = stk_unfairmutex_timed_lock_ex(umtx, 100);
+stk_unfairmutex_unlock(umtx);
+
+/* Query (ISR-safe; snapshots, stable only for the owner): */
+stk_tid_t owner = stk_unfairmutex_get_owner(umtx);            /* 0 if free */
+bool locked     = stk_unfairmutex_is_locked(umtx);
+uint16_t depth  = stk_unfairmutex_get_recursion_count(umtx);  /* 0 if free */
+
+stk_unfairmutex_destroy(umtx);
+```
+
+### UnfairFastMutex
+
+Non-recursive (binary) counterpart of `stk_unfairmutex_t`: it combines the small size and speed of
+`stk_fastmutex_t` with the unfair "release" unlock semantics described above (no direct hand-off, no lock
+convoy). The owner must not lock it again: re-locking is an unrecoverable contract violation and the kernel
+panics with `KERNEL_PANIC_SYNC_DEADLOCK` in all build configurations.
+
+```c
+static stk_unfairfastmutex_mem_t ufmtx_mem;
+stk_unfairfastmutex_t *ufmtx = stk_unfairfastmutex_create(&ufmtx_mem);
+
+stk_unfairfastmutex_lock(ufmtx);                        /* blocks until available */
+bool ok = stk_unfairfastmutex_trylock(ufmtx);           /* non-blocking */
+bool ok = stk_unfairfastmutex_timed_lock(ufmtx, 100);   /* ticks timeout */
+stk_wait_result_t r = stk_unfairfastmutex_timed_lock_ex(ufmtx, 100);
+stk_unfairfastmutex_unlock(ufmtx);
+
+/* Query (ISR-safe; snapshots, may be stale for a non-owner): */
+stk_tid_t owner = stk_unfairfastmutex_get_owner(ufmtx);   /* 0 if free */
+bool locked     = stk_unfairfastmutex_is_locked(ufmtx);
+
+stk_unfairfastmutex_destroy(ufmtx);
+```
+
+Choosing a mutex: use `stk_mutex_t` / `stk_fastmutex_t` when the waiters must be served in a defined order
+(fairness, bounded waiting); use `stk_unfairmutex_t` / `stk_unfairfastmutex_t` when throughput under
+contention matters more than the order. The `_create_ex()`, `_set_wait_order()`, `_get_wait_order()` and
+`_get_next_waiter()` functions exist for both, with the same semantics as for the other mutexes; the order
+selects which waiter is woken first, not which one gets the lock.
 
 ### SpinLock
 
@@ -848,6 +912,20 @@ while (!condition_met) {
 stk_fastmutex_unlock(fmtx);
 
 stk_wait_result_t r = stk_cv_wait_ex_fastmutex(cv, fmtx, 100 /* ticks */);
+```
+
+The same applies to `stk_unfairmutex_t` (`stk_cv_wait_unfairmutex()` / `stk_cv_wait_ex_unfairmutex()`) and
+`stk_unfairfastmutex_t` (`stk_cv_wait_unfairfastmutex()` / `stk_cv_wait_ex_unfairfastmutex()`); the
+calling task must own an UnfairFastMutex exactly once:
+
+```c
+stk_unfairmutex_lock(umtx);
+while (!condition_met) {
+    bool ok = stk_cv_wait_unfairmutex(cv, umtx, STK_WAIT_INFINITE);
+}
+stk_unfairmutex_unlock(umtx);
+
+stk_wait_result_t r = stk_cv_wait_ex_unfairfastmutex(cv, ufmtx, 100 /* ticks */);
 ```
 
 > ISR-safe only with `timeout = STK_NO_WAIT`; ISR-unsafe otherwise.
@@ -1219,6 +1297,8 @@ running kernel.
 |-----------|--------------------|---------------------|-------------|
 | Mutex | `stk_mutex_create_ex()` | `stk_mutex_set_wait_order()` / `stk_mutex_get_wait_order()` | `stk_mutex_get_next_waiter()` |
 | FastMutex | `stk_fastmutex_create_ex()` | `stk_fastmutex_set_wait_order()` / `stk_fastmutex_get_wait_order()` | `stk_fastmutex_get_next_waiter()` |
+| UnfairMutex | `stk_unfairmutex_create_ex()` | `stk_unfairmutex_set_wait_order()` / `stk_unfairmutex_get_wait_order()` | `stk_unfairmutex_get_next_waiter()` |
+| UnfairFastMutex | `stk_unfairfastmutex_create_ex()` | `stk_unfairfastmutex_set_wait_order()` / `stk_unfairfastmutex_get_wait_order()` | `stk_unfairfastmutex_get_next_waiter()` |
 | Condition Variable | `stk_cv_create_ex()` | `stk_cv_set_wait_order()` / `stk_cv_get_wait_order()` | `stk_cv_get_next_waiter()` |
 | Semaphore | `stk_sem_create_ex()` | `stk_sem_set_wait_order()` / `stk_sem_get_wait_order()` | `stk_sem_get_next_waiter()` |
 | Event | `stk_event_create_ex()` | `stk_event_set_wait_order()` / `stk_event_get_wait_order()` | `stk_event_get_next_waiter()` |
@@ -1231,6 +1311,7 @@ running kernel.
 
 Notes:
 
+- For UnfairMutex and UnfairFastMutex the order only selects which waiter is woken on unlock; the woken task competes for the lock and is not guaranteed to receive it.
 - The Condition Variable order applies to `stk_cv_notify_one()`; `stk_cv_notify_all()` wakes everyone.
 - The Reader-Writer Lock order applies to waiting writers only. Waiting readers are always released
   together, and the writer preference over readers is the same for every order.

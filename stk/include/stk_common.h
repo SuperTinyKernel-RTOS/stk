@@ -136,6 +136,27 @@ enum EWaitResult : int8_t
                                //!< The object must not be accessed after this result: no resource was acquired or consumed.
 };
 
+/*! \typedef EventFlagsType
+    \brief   Event flags mask type kept by the kernel in the wait object of a task blocked on an event flags object
+             (see IKernelService::WaitEventFlags, IKernelService::WakeSatisfied).
+    \note    Configurable with STK_EVENT_FLAGS_TYPE (default: uint32_t).
+*/
+typedef STK_EVENT_FLAGS_TYPE EventFlagsType;
+
+STK_STATIC_ASSERT_DESC(static_cast<EventFlagsType>(-1) > static_cast<EventFlagsType>(0),
+    "STK_EVENT_FLAGS_TYPE must be an unsigned integer type");
+
+/*! \enum  EEventFlagsOption
+    \brief Options of an event flags wait as understood by the kernel (see IKernelService::WaitEventFlags).
+    \note  Bit-compatible with stk::sync::EventFlagsT::OPT_WAIT_ALL / OPT_NO_CLEAR.
+*/
+enum EEventFlagsOption : uint32_t
+{
+    EVENT_FLAGS_OPT_WAIT_ANY = 0x00U, //!< Wait for any of the flags (OR semantics).
+    EVENT_FLAGS_OPT_WAIT_ALL = 0x01U, //!< Wait for all of the flags (AND semantics).
+    EVENT_FLAGS_OPT_NO_CLEAR = 0x02U  //!< The waiter does not consume (clear) the matched flags.
+};
+
 /*! \enum  EAddResult
     \brief Result of IKernel::AddTask() (both the Soft Real-Time and the Hard Real-Time overloads).
 */
@@ -623,20 +644,20 @@ enum EWaitOrder : uint8_t
                                 //!< periods. Static: the Rate-Monotonic rank. KERNEL_HRT mode only (asserts otherwise).
     WAIT_ORDER_DEADLINE_FIXED,  //!< Shortest configured IKernelTask::GetHrtDeadline() is served first, arrival order among
                                 //!< equal deadlines. Static: the Deadline-Monotonic rank. KERNEL_HRT mode only (asserts otherwise).
-    WAIT_ORDER_AUTO             //!< Resolved when a waiter is selected to IKernelService::GetDefaultWaitOrder(): the order
+    WAIT_ORDER_AUTO             //!< Resolved by the kernel when a waiter is selected: the order
                                 //!< natural for the kernel mode and the scheduling strategy in use. Lazy on purpose: a sync
                                 //!< object may be constructed (statically) before the kernel exists.
 };
 
 /*! \def   STK_SYNC_WAIT_ORDER_DEFAULT
     \brief Default EWaitOrder of the synchronization objects (see SyncObjectBase): WAIT_ORDER_AUTO, i.e. the order
-           which the kernel recommends for its mode and scheduling strategy (see IKernelService::GetDefaultWaitOrder).
+           which the kernel recommends for its mode and scheduling strategy.
            Can be overridden per object via the constructor or SyncObjectBase::SetWaitOrder(), or globally by
            defining this macro (e.g. as stk::WAIT_ORDER_FIFO to keep arrival order everywhere).
     \note  Priority ordering is meaningful only for scheduling strategies with WEIGHT_API, for others all
            tasks have DEFAULT_WEIGHT and WAIT_ORDER_PRIORITY degenerates to WAIT_ORDER_FIFO.
            WAIT_ORDER_DEADLINE requires KERNEL_HRT (weighted strategies are not supported there).
-           WAIT_ORDER_AUTO picks the suitable one, see IKernelService::GetDefaultWaitOrder.
+           WAIT_ORDER_AUTO picks the suitable one (see WAIT_ORDER_HINT of the strategy EConfig).
 */
 #ifndef STK_SYNC_WAIT_ORDER_DEFAULT
     #define STK_SYNC_WAIT_ORDER_DEFAULT stk::WAIT_ORDER_AUTO
@@ -877,8 +898,8 @@ public:
 
     /*! \brief     Select the waiter which is served next.
         \param[in] wlist: Wait list (kept in arrival order).
-        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved via IKernelService::GetDefaultWaitOrder()
-                   (only when there is more than one waiter to choose from).
+        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved by the kernel to the order
+                   recommended for its mode and strategy (only when there is more than one waiter to choose from).
         \return    WAIT_ORDER_FIFO: the first waiter in the list. WAIT_ORDER_PRIORITY: the waiter with
                    the highest current IKernelTask::GetWeight(), the earliest arrival among equal weights.
                    WAIT_ORDER_DEADLINE: the waiter with the least IKernelTask::GetHrtRelativeDeadline(), the
@@ -1584,7 +1605,7 @@ protected:
         PRIORITY_INHERITANCE_API = 0, // (1) if strategy expects OnTaskWeightChange() events to support priority inheritance requests
         NOSLEEP_YIELD_API        = 0, // (1) if strategy implements OnTaskYield() and handles Yield() without putting the task to sleep, (0) otherwise (see \a ITaskSwitchStrategy::OnTaskYield)
         TIMESLICE_API            = 0, // (1) if GetNext() is sticky (does not rotate same-priority peers by itself) and OnTaskTimeSlice() rotates them, (0) otherwise (see \a ITaskSwitchStrategy::OnTaskTimeSlice)
-        WAIT_ORDER_HINT          = WAIT_ORDER_FIFO // (optional) wait order of the synchronization objects which use WAIT_ORDER_AUTO: what "most urgent" means for this strategy (see \a EWaitOrder, \a IKernelService::GetDefaultWaitOrder)
+        WAIT_ORDER_HINT          = WAIT_ORDER_FIFO // (optional) wait order of the synchronization objects which use WAIT_ORDER_AUTO: what "most urgent" means for this strategy (see \a EWaitOrder)
     };
     \endcode
 
@@ -2125,6 +2146,38 @@ public:
     */
     virtual TId Wake(ISyncObject *sobj, bool all) = 0;
 
+    /*! \brief     Put calling process into a waiting state on an event flags object, same as Wait(), recording the
+                   flags condition of the wait in the kernel-side wait object of the task.
+        \details   The condition is kept in kernel memory (not on the stack of the task), so WakeSatisfied() can
+                   evaluate it in MPU (unprivileged task) and ARM TrustZone (Non-Secure caller) builds as well.
+        \param[in] sobj: Synchronization object to wait on (internal object of stk::sync::EventFlagsT).
+        \param[in] mutex: Mutex protecting the state of the synchronization object.
+        \param[in] timeout: Maximum wait time (ticks), \c WAIT_INFINITE to block indefinitely. Must not be \c NO_WAIT.
+        \param[in] flags: Flags mask the task waits for. 0 means no condition: the waiter is woken by every
+                   WakeSatisfied() call (used for waits whose condition does not fit EventFlagsType).
+        \param[in] options: Combination of \c EVENT_FLAGS_OPT_WAIT_ALL and \c EVENT_FLAGS_OPT_NO_CLEAR.
+        \return    Wait result (see \c EWaitResult), as Wait(). \c WAIT_RESULT_SIGNAL means that the condition was
+                   met when the task was woken; the caller must still re-check it (another waiter or Clear() may have
+                   taken the flags in the meantime).
+        \warning   ISR-unsafe. Same scheduler-lock restrictions as Wait().
+        \see       Wait, WakeSatisfied, EventFlagsType
+    */
+    virtual EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+        uint32_t options) = 0;
+
+    /*! \brief     Wake the tasks waiting on an event flags object whose flags condition is met.
+        \details   Walks the wait list of \a sobj in arrival order. A waiter whose condition (recorded by
+                   WaitEventFlags()) is met by the available flags is woken with \c WAIT_RESULT_SIGNAL. A waiter which
+                   will consume its flags (no \c EVENT_FLAGS_OPT_NO_CLEAR) removes them from the available flags, so
+                   that the waiters behind it are not woken for the same flags. A waiter without a condition
+                   (flags mask 0) is always woken and consumes nothing.
+        \param[in] sobj: Synchronization object (internal object of stk::sync::EventFlagsT).
+        \param[in] flags_word: Current flags word of the event flags object.
+        \note      ISR-safe, same requirements as Wake(): must be called inside the critical section.
+        \see       WaitEventFlags, Wake
+    */
+    virtual void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) = 0;
+
     /*! \brief     Wake all tasks waiting on a synchronization object which is being destroyed.
         \param[in] sobj: Synchronization object being destroyed (called from its destructor, see
                    SyncObjectBase::~SyncObjectBase). Its wait list is expected to be non-empty, otherwise noop.
@@ -2176,27 +2229,9 @@ public:
     */
     virtual Weight GetWeight(TId tid) const = 0;
 
-    /*! \brief     Get the wait order which suits the kernel mode and the scheduling strategy in use.
-        \return    Never WAIT_ORDER_AUTO. The order declared by the strategy itself is used (the optional
-                   \c WAIT_ORDER_HINT constant of its EConfig enum, see ITaskSwitchStrategy), because only the
-                   strategy knows what "urgent" means for it: e.g. WAIT_ORDER_PRIORITY for fixed priority,
-                   WAIT_ORDER_DEADLINE for EDF, WAIT_ORDER_PERIOD / WAIT_ORDER_DEADLINE_FIXED for rate- /
-                   deadline-monotonic, WAIT_ORDER_FIFO for round-robin strategies.
-                   A strategy without the hint (e.g. user-defined) is classified by the kernel mode and the
-                   strategy capabilities:
-                   - WAIT_ORDER_DEADLINE in KERNEL_HRT mode (urgency is the remaining deadline),
-                   - WAIT_ORDER_PRIORITY for strategies with WEIGHT_API and PRIORITY_INHERITANCE_API
-                     (weights are priorities there),
-                   - WAIT_ORDER_FIFO otherwise (e.g. weights are CPU shares in weighted round-robin).
-        \note      Resolved at compile time from the kernel's TMode and TStrategy::EConfig.
-        \note      ISR-safe.
-        \see       EWaitOrder, STK_SYNC_WAIT_ORDER_DEFAULT
-    */
-    virtual EWaitOrder GetDefaultWaitOrder() const = 0;
-
     /*! \brief     Select the waiter which is served next (see ISyncObject::FindNextWaiter).
         \param[in] wlist: Wait list (kept in arrival order).
-        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved to GetDefaultWaitOrder().
+        \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved by the kernel to the order recommended for its mode and strategy.
         \return    Waiter to serve, \c NULL if nobody is waiting.
         \note      Implemented by the kernel, which compiles in only the orders that can differ from
                    WAIT_ORDER_FIFO for its scheduling strategy and mode (e.g. none for round-robin).

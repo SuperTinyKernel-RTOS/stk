@@ -151,6 +151,118 @@ TEST(Sync, SyncWait_Wake)
     CHECK_EQUAL(true, mutex.m_locked); // expect locked mutex after Wait return
 }
 
+// ============================================================================ //
+// ====================== AMP: multiple kernel instances ====================== //
+// ============================================================================ //
+
+// Only in a build with STK_ARCH_CPU_COUNT > 1 (see TEST_GENERIC_AMP): every core runs its own Kernel instance and a task
+// is bound to the kernel which hosts it (KernelTask::AmpInfo::m_kernel).
+#if (STK_ARCH_CPU_COUNT > 1)
+
+typedef Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> AmpTestKernel;
+
+static struct AmpWakeContext
+{
+    AmpWakeContext()
+    {
+        Reset();
+    }
+
+    void Reset()
+    {
+        counter    = 0;
+        platform_a = NULL;
+        service_b  = NULL;
+        sobj       = NULL;
+    }
+
+    uint32_t          counter;
+    PlatformTestMock *platform_a; // platform of the kernel which hosts the waiting task
+    IKernelService   *service_b;  // service of the other kernel, which wakes the task
+    ISyncObject      *sobj;
+
+    void Process()
+    {
+        platform_a->ProcessTick();
+        ++counter;
+
+        // the task waits in kernel A, it is woken from kernel B (e.g. a task running on another core)
+        if (counter == 5)
+        {
+            service_b->Wake(sobj, false);
+        }
+    }
+}
+g_AmpWakeContext;
+
+static void AmpWakeRelaxCpu()
+{
+    g_AmpWakeContext.Process();
+}
+
+// a task is woken by the kernel which hosts it, regardless of the kernel instance which has issued Wake()
+TEST(Sync, Amp_WakeByForeignKernel)
+{
+    AmpTestKernel kernel_a;
+    PlatformTestMock *platform_a = static_cast<PlatformTestMock *>(kernel_a.GetPlatform());
+    TaskMock<ACCESS_USER> task_a;
+
+    kernel_a.Initialize();
+    kernel_a.AddTask(&task_a);
+    kernel_a.Start();
+    IKernelService *service_a = IKernelService::GetInstance();
+
+    {
+        AmpTestKernel kernel_b;
+        TaskMock<ACCESS_USER> task_b;
+
+        MutexMock mutex;
+        SyncObjectMock sobj;
+
+        kernel_b.Initialize();
+        kernel_b.AddTask(&task_b);
+        kernel_b.Start();
+        IKernelService *service_b = IKernelService::GetInstance();
+
+        CHECK_TRUE(service_a != service_b);
+
+        g_AmpWakeContext.Reset();
+        g_AmpWakeContext.platform_a = platform_a;
+        g_AmpWakeContext.service_b  = service_b;
+        g_AmpWakeContext.sobj       = &sobj;
+
+        decltype(g_RelaxCpuHandler) prev_handler = g_RelaxCpuHandler;
+        g_RelaxCpuHandler = AmpWakeRelaxCpu;
+
+        // the platform mock keeps a single global service: the waiting task runs on kernel A
+        g_KernelService = service_a;
+
+        EWaitResult wresult;
+        {
+            MutexMock::ScopedLock guard(mutex);
+
+            // wait as a task of kernel A: woken by kernel B on the 5th tick, became active on the 6th
+            wresult = service_a->Wait(&sobj, &mutex, 10);
+
+            CHECK_EQUAL(true, mutex.m_locked); // the mutex is locked again after Wait()
+        }
+
+        g_RelaxCpuHandler = prev_handler;
+
+        CHECK_EQUAL(6, g_AmpWakeContext.counter);
+        CHECK_EQUAL(WAIT_RESULT_SIGNAL, wresult); // no timeout
+
+        g_AmpWakeContext.Reset();
+
+        // ~PlatformTestMock() expects its own service to be the global one
+        g_KernelService = service_b;
+    }
+
+    g_KernelService = service_a;
+}
+
+#endif // STK_ARCH_CPU_COUNT > 1
+
 TEST(Sync, SyncDefaultWaitOrder)
 {
     SyncObjectMock sobj;
@@ -3697,7 +3809,20 @@ struct MtxServiceFake : public KernelServiceMock
         return r;
     }
 
-    // wakes the first waiter of the object, the kernel selection is reduced to FIFO
+    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+            uint32_t options) override
+        {
+            STK_UNUSED(flags);
+            STK_UNUSED(options);
+            return Wait(sobj, mutex, timeout);
+        }
+    
+        void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
+        {
+            STK_UNUSED(flags_word);
+            Wake(sobj, true);
+        }
+
     TId Wake(ISyncObject *sobj, bool all) override
     {
         TId first = TID_NONE;
@@ -3792,8 +3917,22 @@ static void MtxLockAs(MtxFixture &f, M &m, TId tid)
 // runs a body for both mutexes: they share the IMutex logic (ownership, hand-over, wait outcomes)
 #define MTX_TEST(name) \
     template <class M> static void Test_Mtx_##name(); \
-    TEST(Sync, Mutex_##name)     { Test_Mtx_##name<sync::Mutex>(); } \
-    TEST(Sync, FastMutex_##name) { Test_Mtx_##name<sync::FastMutex>(); } \
+    TEST(Sync, Mutex_##name)           { Test_Mtx_##name<sync::Mutex>(); } \
+    TEST(Sync, UnfairMutex_##name)     { Test_Mtx_##name<sync::UnfairMutex>(); } \
+    TEST(Sync, FastMutex_##name)       { Test_Mtx_##name<sync::FastMutex>(); } \
+    TEST(Sync, UnfairFastMutex_##name) { Test_Mtx_##name<sync::UnfairFastMutex>(); } \
+    template <class M> static void Test_Mtx_##name()
+
+#define MTX_TEST_HANDOVER(name) \
+    template <class M> static void Test_Mtx_##name(); \
+    TEST(Sync, Mutex_##name)           { Test_Mtx_##name<sync::Mutex>(); } \
+    TEST(Sync, FastMutex_##name)       { Test_Mtx_##name<sync::FastMutex>(); } \
+    template <class M> static void Test_Mtx_##name()
+
+#define MTX_TEST_RELEASE(name) \
+    template <class M> static void Test_Mtx_##name(); \
+    TEST(Sync, UnfairMutex_##name)     { Test_Mtx_##name<sync::UnfairMutex>(); } \
+    TEST(Sync, UnfairFastMutex_##name) { Test_Mtx_##name<sync::UnfairFastMutex>(); } \
     template <class M> static void Test_Mtx_##name()
 
 #define MTX_SOBJ(m) static_cast<ISyncObject *>(&(m))
@@ -3968,7 +4107,7 @@ MTX_TEST(Lock_PanicsOnFailure)
 }
 
 // a signal without the ownership transfer is an internal defect
-MTX_TEST(Wait_SignalWithoutHandover_Panics)
+MTX_TEST_HANDOVER(Wait_SignalWithoutHandover_Panics)
 {
     MtxFixture f;
     M m;
@@ -3993,7 +4132,7 @@ MTX_TEST(Wait_SignalWithoutHandover_Panics)
 
 // Unlock() with waiters: ownership goes to the first waiter, the owner's boost is restored and the new owner is
 // boosted by the waiters which are still blocked
-MTX_TEST(Unlock_HandsOverToWaiters)
+MTX_TEST_HANDOVER(Unlock_HandsOverToWaiters)
 {
     MtxFixture f;
     M m;
@@ -4033,6 +4172,305 @@ MTX_TEST(Unlock_HandsOverToWaiters)
     CHECK_FALSE(m.IsLocked());
     CHECK_EQUAL(TID_NONE, m.GetOwner());
     CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Release policy (sync::UnfairMutex, sync::UnfairFastMutex): Unlock() only frees the lock and wakes one waiter, which has
+// to compete for it. The lock can be free while tasks are still blocked, and a woken waiter can lose the race.
+// ---------------------------------------------------------------------------------------------------------------------
+
+static const TId MTX_THIEF = TId(0x40); // a running task which takes the lock ahead of a woken waiter
+
+// Unlock() with waiters: the lock is freed (no hand-over), only the first waiter is woken, the owner's boost is restored
+MTX_TEST_RELEASE(Unlock_FreesAndWakesOneWaiter)
+{
+    MtxFixture f;
+    M m;
+
+    const TId W1 = TId(0x31), W2 = TId(0x32);
+
+    CHECK_TRUE(m.TryLock());
+
+    WaitObjectStub *w1 = f.fake.AddWaiter(MTX_SOBJ(m), W1);
+    WaitObjectStub *w2 = f.fake.AddWaiter(MTX_SOBJ(m), W2);
+
+    m.Unlock(); // by MTX_CALLER
+
+    // not handed over: the lock is free and the woken waiter is not the owner
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(TID_NONE, m.GetOwner());
+    CHECK_EQUAL(1, w1->m_wake_count);
+    CHECK_EQUAL(0, w2->m_wake_count);
+
+    CHECK_EQUAL(1, f.fake.restore_calls);
+    CHECK_EQUAL(MTX_CALLER, f.fake.last_restore_tid);
+    CHECK_EQUAL(0, f.fake.inherit_sobj_calls);
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// the lock is free while a task is still blocked (it was woken, but has not run yet or its wake was taken by another
+// waiter): a task which takes the lock ahead of it inherits the boost of the highest-priority waiter
+MTX_TEST_RELEASE(FastPath_WithWaiters_InheritsWeight)
+{
+    MtxFixture f;
+    M m;
+
+    const TId W1 = TId(0x31);
+
+    f.fake.AddWaiter(MTX_SOBJ(m), W1);
+
+    CHECK_FALSE(m.IsLocked());
+
+    CHECK_TRUE(m.TryLock()); // takes the free lock ahead of W1
+
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner());
+    CHECK_EQUAL(0, f.fake.wait_calls);
+
+    CHECK_EQUAL(1, f.fake.inherit_sobj_calls);
+    CHECK_EQUAL(MTX_CALLER, f.fake.last_inherit_sobj_tid);
+    CHECK_TRUE(f.fake.last_inherit_sobj == MTX_SOBJ(m));
+    CHECK_EQUAL(0, f.fake.inherit_calls); // no task to boost through a donor, the owner is the caller
+
+    m.Unlock();
+
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// a woken waiter which acquires the lock while another task is still blocked inherits the boost of that task
+MTX_TEST_RELEASE(WokenWaiter_AcquiresWithWaitersLeft_InheritsWeight)
+{
+    MtxFixture f;
+    M m;
+
+    const TId W2 = TId(0x32);
+
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(WAIT_RESULT_SIGNAL);
+
+    f.fake.on_wait = [&](uint32_t n)
+    {
+        if (n != 1)
+            return;
+
+        // another task blocks after the caller, then the owner releases: the caller is woken, W2 stays blocked
+        f.fake.AddWaiter(MTX_SOBJ(m), W2);
+
+        f.fake.m_tid = MTX_OWNER;
+        m.Unlock();
+        f.fake.m_tid = MTX_CALLER;
+
+        CHECK_FALSE(m.IsLocked()); // released, not handed over
+    };
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, m.TimedLockEx(10));
+
+    CHECK_EQUAL(1, f.fake.wait_calls);
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner());
+    CHECK_TRUE(m.IsLocked());
+
+    // before the wait: the owner was boosted by the caller
+    CHECK_EQUAL(1, f.fake.inherit_calls);
+    CHECK_EQUAL(MTX_OWNER, f.fake.last_inherit_tid);
+    CHECK_EQUAL(MTX_CALLER, f.fake.last_inherit_donor);
+
+    // after the wait: the new owner is boosted by W2 which is still blocked
+    CHECK_EQUAL(1, f.fake.inherit_sobj_calls);
+    CHECK_EQUAL(MTX_CALLER, f.fake.last_inherit_sobj_tid);
+    CHECK_TRUE(f.fake.last_inherit_sobj == MTX_SOBJ(m));
+
+    m.Unlock();
+
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// the owner releases and a running task takes the lock before the woken caller runs: the caller has lost the race
+// and, with a finite timeout, waits again only for what is left of it
+template <class M>
+static void Test_Mtx_LostRace(int64_t elapsed, EWaitResult second_outcome, bool timeout_expected)
+{
+    MtxFixture f;
+    M m;
+
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(WAIT_RESULT_SIGNAL, second_outcome);
+
+    f.fake.on_wait = [&](uint32_t n)
+    {
+        if (n != 1)
+            return;
+
+        f.fake.m_tid = MTX_OWNER;
+        m.Unlock();
+        f.fake.m_tid = MTX_CALLER;
+
+        MtxLockAs(f, m, MTX_THIEF); // runs ahead of the woken caller
+
+        f.fake.m_ticks = elapsed;   // the time spent until the caller runs
+    };
+
+    const EWaitResult r = m.TimedLockEx(10); // deadline: tick 10
+
+    CHECK_EQUAL(MTX_THIEF, m.GetOwner()); // the caller has never become the owner
+    CHECK_TRUE(m.IsLocked());
+
+    if (timeout_expected)
+    {
+        // no time left: no second wait, the boost given to the new owner is rolled back
+        CHECK_EQUAL(WAIT_RESULT_TIMEOUT, r);
+        CHECK_EQUAL(1, f.fake.wait_calls);
+        CHECK_EQUAL(1, f.fake.inherit_calls); // only the boost of the first wait
+        CHECK_EQUAL(2, f.fake.restore_calls); // Unlock() of the owner + the rollback of the boost
+        CHECK_EQUAL(MTX_THIEF, f.fake.last_restore_tid);
+        CHECK_TRUE(f.fake.last_restore_sobj == MTX_SOBJ(m));
+    }
+    else
+    {
+        // the remaining time is waited, the new owner is boosted before blocking again
+        CHECK_EQUAL(second_outcome, r);
+        CHECK_EQUAL(2, f.fake.wait_calls);
+        CHECK_EQUAL(10 - elapsed, f.fake.last_wait_timeout);
+        CHECK_EQUAL(2, f.fake.inherit_calls);
+        CHECK_EQUAL(MTX_THIEF, f.fake.last_inherit_tid);
+        CHECK_EQUAL(MTX_CALLER, f.fake.last_inherit_donor);
+
+        // the second wait failed and the owner is still the same: the boost is rolled back
+        CHECK_EQUAL(2, f.fake.restore_calls); // Unlock() of the owner + the rollback
+        CHECK_EQUAL(MTX_THIEF, f.fake.last_restore_tid);
+        CHECK_TRUE(f.fake.last_restore_sobj == MTX_SOBJ(m));
+    }
+
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+MTX_TEST_RELEASE(LostRace_RemainingTimeWaitedAgain)   { Test_Mtx_LostRace<M>(4, WAIT_RESULT_TIMEOUT, false);  }
+MTX_TEST_RELEASE(LostRace_RemainingTimeWaitedAgain_1) { Test_Mtx_LostRace<M>(9, WAIT_RESULT_CANCELED, false); }
+MTX_TEST_RELEASE(LostRace_DeadlineReached)            { Test_Mtx_LostRace<M>(10, WAIT_RESULT_TIMEOUT, true);  } // left == 0
+MTX_TEST_RELEASE(LostRace_DeadlinePassed)             { Test_Mtx_LostRace<M>(25, WAIT_RESULT_TIMEOUT, true);  } // left < 0
+
+// lost the race, then the lock is released again and the second wait wins it
+MTX_TEST_RELEASE(LostRace_ThenAcquired)
+{
+    MtxFixture f;
+    M m;
+
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(WAIT_RESULT_SIGNAL, WAIT_RESULT_SIGNAL);
+
+    f.fake.on_wait = [&](uint32_t n)
+    {
+        if (n == 1)
+        {
+            f.fake.m_tid = MTX_OWNER;
+            m.Unlock();
+            f.fake.m_tid = MTX_CALLER;
+
+            MtxLockAs(f, m, MTX_THIEF);
+            f.fake.m_ticks = 3;
+        }
+        else
+        {
+            f.fake.m_tid = MTX_THIEF;
+            m.Unlock();
+            f.fake.m_tid = MTX_CALLER;
+        }
+    };
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, m.TimedLockEx(10));
+
+    CHECK_EQUAL(2, f.fake.wait_calls);
+    CHECK_EQUAL(7, f.fake.last_wait_timeout); // 10 - 3
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner());
+    CHECK_EQUAL(0, f.fake.inherit_sobj_calls); // nobody is waiting when the lock is taken
+    CHECK_EQUAL(2, f.fake.restore_calls);      // Unlock() of the owner and of the thief only,
+    CHECK_TRUE(f.fake.last_restore_sobj == NULL); // no rollback of a boost through the mutex
+
+    m.Unlock();
+
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// infinite timeout: there is no deadline, the caller keeps waiting with WAIT_INFINITE until it gets the lock
+MTX_TEST_RELEASE(LostRace_InfiniteTimeout_WaitsAgain)
+{
+    MtxFixture f;
+    M m;
+
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(WAIT_RESULT_SIGNAL, WAIT_RESULT_SIGNAL);
+
+    f.fake.on_wait = [&](uint32_t n)
+    {
+        if (n == 1)
+        {
+            f.fake.m_tid = MTX_OWNER;
+            m.Unlock();
+            f.fake.m_tid = MTX_CALLER;
+
+            MtxLockAs(f, m, MTX_THIEF);
+            f.fake.m_ticks = 1000000; // any amount of time: no deadline to expire
+        }
+        else
+        {
+            f.fake.m_tid = MTX_THIEF;
+            m.Unlock();
+            f.fake.m_tid = MTX_CALLER;
+        }
+    };
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, m.TimedLockEx(WAIT_INFINITE));
+
+    CHECK_EQUAL(2, f.fake.wait_calls);
+    CHECK_EQUAL(WAIT_INFINITE, f.fake.last_wait_timeout);
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner());
+    CHECK_EQUAL(2, f.fake.restore_calls);         // Unlock() of the owner and of the thief only,
+    CHECK_TRUE(f.fake.last_restore_sobj == NULL); // no rollback of a boost through the mutex
+
+    m.Unlock();
+    CHECK_FALSE(m.IsLocked());
+}
+
+// void Lock() has no failure channel: it also survives losing the race
+MTX_TEST_RELEASE(LostRace_Lock_Succeeds)
+{
+    MtxFixture f;
+    M m;
+
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(WAIT_RESULT_SIGNAL, WAIT_RESULT_SIGNAL);
+
+    f.fake.on_wait = [&](uint32_t n)
+    {
+        if (n == 1)
+        {
+            f.fake.m_tid = MTX_OWNER;
+            m.Unlock();
+            f.fake.m_tid = MTX_CALLER;
+
+            MtxLockAs(f, m, MTX_THIEF);
+        }
+        else
+        {
+            f.fake.m_tid = MTX_THIEF;
+            m.Unlock();
+            f.fake.m_tid = MTX_CALLER;
+        }
+    };
+
+    m.Lock();
+
+    CHECK_EQUAL(2, f.fake.wait_calls);
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner());
+
+    m.Unlock();
+    CHECK_FALSE(m.IsLocked());
 }
 
 // Unlock() by a task which does not own the mutex (or of a free mutex) violates the API contract
@@ -4251,6 +4689,159 @@ TEST(Sync, Mutex_Recursive_HandOverResetsDepth)
     f.fake.m_tid = TId(0x31);
     m.Unlock();
     CHECK_EQUAL(0, m.GetRecursionCount());
+}
+
+// ---- sync::UnfairMutex: recursion ----
+
+TEST(Sync, UnfairMutex_Recursive_NestedLocks)
+{
+    MtxFixture f;
+    sync::UnfairMutex m;
+
+    CHECK_EQUAL(0, m.GetRecursionCount());
+
+    m.Lock();
+    CHECK_EQUAL(1, m.GetRecursionCount());
+
+    m.Lock();
+    CHECK_EQUAL(2, m.GetRecursionCount());
+
+    CHECK_TRUE(m.TryLock());
+    CHECK_EQUAL(3, m.GetRecursionCount());
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, m.TimedLockEx(5));
+    CHECK_EQUAL(4, m.GetRecursionCount());
+
+    // recursive acquisition never blocks
+    CHECK_EQUAL(0, f.fake.wait_calls);
+
+    // released only by the matching number of Unlock() calls
+    m.Unlock(); m.Unlock(); m.Unlock();
+    CHECK_TRUE(m.IsLocked());
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner());
+    CHECK_EQUAL(1, m.GetRecursionCount());
+    CHECK_EQUAL(0, f.fake.restore_calls);
+
+    m.Unlock();
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(0, m.GetRecursionCount());
+    CHECK_EQUAL(1, f.fake.restore_calls); // the owner's priority is restored on the final release
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// nesting by the owner does not let other tasks in
+TEST(Sync, UnfairMutex_Recursive_OtherTaskStillExcluded)
+{
+    MtxFixture f;
+    sync::UnfairMutex m;
+
+    f.fake.m_tid = MTX_OWNER;
+    m.Lock();
+    m.Lock();
+    f.fake.m_tid = MTX_CALLER;
+
+    CHECK_EQUAL(2, m.GetRecursionCount());
+    CHECK_EQUAL(WAIT_RESULT_TIMEOUT, m.TimedLockEx(NO_WAIT));
+    CHECK_EQUAL(2, m.GetRecursionCount()); // unchanged
+    CHECK_EQUAL(MTX_OWNER, m.GetOwner());
+}
+
+// a recursive acquisition is decided before the free-lock path: it neither blocks nor touches the priorities,
+// even if other tasks are blocked on the mutex
+TEST(Sync, UnfairMutex_Recursive_WithWaiters_NoWaitNoInherit)
+{
+    MtxFixture f;
+    sync::UnfairMutex m;
+
+    m.Lock();
+
+    WaitObjectStub *w = f.fake.AddWaiter(MTX_SOBJ(m), TId(0x31));
+
+    m.Lock();
+    CHECK_TRUE(m.TryLock());
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, m.TimedLockEx(5));
+
+    CHECK_EQUAL(4, m.GetRecursionCount());
+    CHECK_EQUAL(0, f.fake.wait_calls);
+    CHECK_EQUAL(0, f.fake.inherit_calls);
+    CHECK_EQUAL(0, f.fake.inherit_sobj_calls);
+    CHECK_EQUAL(0, w->m_wake_count); // the waiter is not disturbed
+
+    m.Unlock(); m.Unlock(); m.Unlock();
+    CHECK_EQUAL(1, m.GetRecursionCount());
+    CHECK_EQUAL(0, w->m_wake_count); // nested Unlock() does not wake anybody
+
+    m.Unlock();
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(1, w->m_wake_count); // the final one does
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+TEST(Sync, UnfairMutex_Recursive_DepthLimit_Asserts)
+{
+    MtxFixture f;
+    sync::UnfairMutex m;
+
+    const uint16_t max_depth = sync::UnfairMutex::RECURSION_MAX;
+
+    for (uint16_t i = 0; i < max_depth; ++i)
+        m.Lock();
+
+    CHECK_EQUAL(max_depth, m.GetRecursionCount());
+
+    try
+    {
+        g_TestContext.ExpectAssert(true);
+        STK_UNUSED(m.TryLock());
+        CHECK(false); // should asssert in a DEBUG build
+    }
+    catch (TestAssertPassed &pass)
+    {
+        CHECK(true);
+        g_TestContext.ExpectAssert(false);
+    }
+
+    CHECK_EQUAL(max_depth, m.GetRecursionCount());
+
+    for (uint16_t i = 0; i < max_depth; ++i)
+        m.Unlock();
+
+    CHECK_FALSE(m.IsLocked());
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
+// the final release frees the lock (no hand-over) and the next owner starts with a fresh recursion count
+TEST(Sync, UnfairMutex_Recursive_ReleaseResetsDepth)
+{
+    MtxFixture f;
+    sync::UnfairMutex m;
+
+    const TId W1 = TId(0x31);
+
+    m.Lock();
+    m.Lock();
+
+    WaitObjectStub *w1 = f.fake.AddWaiter(MTX_SOBJ(m), W1);
+
+    m.Unlock();
+    CHECK_EQUAL(1, m.GetRecursionCount());
+    CHECK_EQUAL(MTX_CALLER, m.GetOwner()); // still nested
+    CHECK_EQUAL(0, w1->m_wake_count);
+
+    m.Unlock();
+    CHECK_FALSE(m.IsLocked()); // released, not handed over
+    CHECK_EQUAL(0, m.GetRecursionCount());
+    CHECK_EQUAL(1, w1->m_wake_count);
+
+    // W1 (woken) takes the free lock with a fresh depth
+    f.fake.m_tid = W1;
+    CHECK_TRUE(m.TryLock());
+    CHECK_EQUAL(W1, m.GetOwner());
+    CHECK_EQUAL(1, m.GetRecursionCount());
+
+    m.Unlock();
+    CHECK_EQUAL(0, m.GetRecursionCount());
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
 }
 
 // ---- sync::FastMutex: non-recursive ----

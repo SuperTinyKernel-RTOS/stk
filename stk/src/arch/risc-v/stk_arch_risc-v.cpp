@@ -132,6 +132,26 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
  */
 //#define _STK_RISCV_USE_PENDSV
 
+/*  STK_EXTERNAL_TICK=1: the machine timer belongs to the application, the driver neither provides STK_SYSTICK_HANDLER
+    nor touches mtimecmp/mie.MTIE. The application calls IPlatform::ProcessTick() from an interrupt of its own. As
+    that ISR can not swap the task context itself, the switch is always deferred to STK_MSI_HANDLER, i.e.
+    _STK_RISCV_USE_PENDSV is implied. Requirements for the ISR:
+     - machine mode, not preemptible by MSI (with a preemptive interrupt controller give MSI the same or lower level);
+     - it runs on the stack of the interrupted task (including the sleep trap) unless it switches stacks itself,
+       size the stacks to hold its frame and the scheduler call chain.
+*/
+#if STK_EXTERNAL_TICK
+    #ifdef STK_SYSTICK_HANDLER
+        #error "Bad configuration: both STK_SYSTICK_HANDLER and STK_EXTERNAL_TICK=1 are defined"
+    #endif
+    #if STK_TICKLESS_IDLE
+        #error "STK_EXTERNAL_TICK=1 can not be combined with STK_TICKLESS_IDLE: tickless idle re-programs mtimecmp!"
+    #endif
+    #ifndef _STK_RISCV_USE_PENDSV
+        #define _STK_RISCV_USE_PENDSV
+    #endif
+#endif
+
 // CLINT
 // Details: https://github.com/riscv/riscv-aclint/blob/main/riscv-aclint.adoc
 // RV64 note: addresses are Word-wide. If the CLINT is located above 4 GB, override the defaults below with ULL
@@ -301,7 +321,7 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
             name of the target platform.
             Defaults to riscv_mtvec_mti (see vector_table.h / vector_table.c).
 */
-#ifndef STK_SYSTICK_HANDLER
+#if !defined(STK_SYSTICK_HANDLER) && !STK_EXTERNAL_TICK
     #define STK_SYSTICK_HANDLER riscv_mtvec_mti
 #endif
 
@@ -1907,8 +1927,13 @@ struct Context final : public PlatformContext
         }
     }
 
+    /*! \note  Does nothing with STK_EXTERNAL_TICK=1: the application drives ticks through IPlatform::ProcessTick().
+    */
     void StartTickTimer(Timeout elapsed_ticks)
     {
+    #if STK_EXTERNAL_TICK
+        STK_UNUSED(elapsed_ticks);
+    #else
     #if STK_TICKLESS_IDLE
         // reset sleep ticks if kernel was restarted
         m_sleep_ticks = elapsed_ticks;
@@ -1922,6 +1947,7 @@ struct Context final : public PlatformContext
 
         // enable timer interrupt
         set_csr(mie, MIP_MTIP);
+    #endif // STK_EXTERNAL_TICK
     }
 
     void OnSleepOverride()
@@ -2019,8 +2045,20 @@ void STK_PANIC_HANDLER_DEFAULT(EKernelPanicId id)
 void PlatformRiscV::ProcessTick()
 {
 #ifdef _STK_RISCV_USE_PENDSV
+    #if STK_EXTERNAL_TICK && STK_RISCV_USER_MODE
+    // the application's ISR is M-mode but does not run on the STK's ISR stack (see HW_IsHandlerMode), the flag of an
+    // interrupted U-mode task would route a CriticalSection of the scheduler through ecall: report privileged context
+    const uint8_t hart = HW_GetHartId();
+    const bool npriv = s_StkRiscvNpriv[hart];
+    s_StkRiscvNpriv[hart] = false;
+    #endif
+
     // Context::ProcessTick() masks interrupts itself
     GetContext().ProcessTick();
+
+    #if STK_EXTERNAL_TICK && STK_RISCV_USER_MODE
+    s_StkRiscvNpriv[hart] = npriv;
+    #endif
 #else
     // unsupported scenario
     STK_ASSERT(false);
@@ -2321,6 +2359,7 @@ __stk_forceinline void OnTaskStart()
 } // namespace {
 // ****************************************************************************
 
+#if !STK_EXTERNAL_TICK // called by the tick handler only
 // __stk_attr_used for LTO
 extern "C" STK_RISCV_ISR_SECTION __stk_attr_used void TrySwitchContext()
 {
@@ -2331,6 +2370,7 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_used void TrySwitchContext()
     hw_int::LoadActiveTask(s_StkRiscvStackActive[HW_GetHartId()]);
 #endif
 }
+#endif // !STK_EXTERNAL_TICK
 
 // ############################################################################
 #if STK_RISCV_USER_MODE
@@ -2478,7 +2518,7 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_used Word StkRiscvTrapDispatch(Word 
 // ############################################################################
 
 // ############################################################################
-#ifdef _STK_RISCV_USE_PENDSV
+#if defined(_STK_RISCV_USE_PENDSV) && !STK_EXTERNAL_TICK
 // ############################################################################
 
 extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SYSTICK_HANDLER()
@@ -2539,7 +2579,7 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SYSTICK_HANDLER()
 }
 
 // ############################################################################
-#endif // _STK_RISCV_USE_PENDSV
+#endif // _STK_RISCV_USE_PENDSV && !STK_EXTERNAL_TICK
 // ############################################################################
 
 /*! \brief STK_MSI_HANDLER
@@ -2822,8 +2862,14 @@ void Context::OnStart()
     set_csr(mie, MIP_MSIP);
 }
 
+// ############################################################################
 #if STK_RISCV_USER_MODE
-extern "C" void StkRiscvSvcHandlerC();
+// ############################################################################
+
+/*! \brief   SVC handler.
+    \note    Unmangled name, referenced from asm; __stk_attr_used prevents LTO from discarding it.
+*/
+extern "C" __stk_attr_used void StkRiscvSvcHandlerC();
 
 /* STK_SVC_HANDLER (U-mode build)
 
@@ -2895,10 +2941,18 @@ extern "C" STK_RISCV_ISR_SECTION __stk_attr_naked void STK_SVC_HANDLER()
     : /* inputs:   none */
     : /* clobbers: none */);
 }
+
 #define STK_SVC_HANDLER_BODY StkRiscvSvcHandlerC
-#else
+
+// ############################################################################
+#else // !STK_RISCV_USER_MODE
+// ############################################################################
+
 #define STK_SVC_HANDLER_BODY STK_SVC_HANDLER
-#endif
+
+// ############################################################################
+#endif // STK_RISCV_USER_MODE
+// ############################################################################
 
 STK_RISCV_ISR void STK_SVC_HANDLER_BODY()
 {
@@ -3286,8 +3340,10 @@ void Context::OnStop()
     s_StkRiscvNpriv[HW_GetHartId()] = 0U; // main context is M-mode
 #endif
 
-    // stop timer
+    // stop timer (with STK_EXTERNAL_TICK=1 it is not ours: it can be the tick source of the application)
+#if !STK_EXTERNAL_TICK
     HW_StopMTimer();
+#endif
 
     // clear pending SV exception
     HW_ClearPendingSwitch();
@@ -3502,11 +3558,13 @@ public:
     void SwitchToNext() override;
     stk::EWaitResult Wait(stk::ISyncObject *sobj, stk::IMutex *mutex, stk::Timeout timeout) override;
     stk::TId Wake(stk::ISyncObject *sobj, bool all) override;
+    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+        uint32_t options) override;
+    void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override;
     void WakeDeleted(ISyncObject *sobj) override;
     stk::Timeout Suspend() override;
     void Resume(stk::Timeout elapsed_ticks) override;
     stk::Weight GetWeight(stk::TId tid) const override;
-    stk::EWaitOrder GetDefaultWaitOrder() const override;
     stk::IWaitObject *SelectWaiter(stk::IWaitObject::ListHeadType &wlist, stk::EWaitOrder order) override;
     void InheritWeight(stk::TId tid, stk::TId donor_tid) override;
     void InheritWeight(stk::TId tid, const stk::ISyncObject *sobj) override;
@@ -3628,6 +3686,21 @@ stk::TId KernelServiceSvcProxy::Wake(stk::ISyncObject *sobj, bool all)
 }
 
 STK_MPU_SHARED_CODE_SECTION
+EWaitResult KernelServiceSvcProxy::WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout,
+    EventFlagsType flags, uint32_t options)
+{
+    const ScopedPrivilegeBoost pb;
+    return GetContext().m_service->WaitEventFlags(sobj, mutex, timeout, flags, options);
+}
+
+STK_MPU_SHARED_CODE_SECTION
+void KernelServiceSvcProxy::WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word)
+{
+    const ScopedPrivilegeBoost pb;
+    GetContext().m_service->WakeSatisfied(sobj, flags_word);
+}
+
+STK_MPU_SHARED_CODE_SECTION
 void KernelServiceSvcProxy::WakeDeleted(stk::ISyncObject *sobj)
 {
     const ScopedPrivilegeBoost pb;
@@ -3652,13 +3725,6 @@ stk::Weight KernelServiceSvcProxy::GetWeight(stk::TId tid) const
 {
     const ScopedPrivilegeBoost pb;
     return GetContext().m_service->GetWeight(tid);
-}
-
-STK_MPU_SHARED_CODE_SECTION
-stk::EWaitOrder KernelServiceSvcProxy::GetDefaultWaitOrder() const
-{
-    const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->GetDefaultWaitOrder();
 }
 
 STK_MPU_SHARED_CODE_SECTION

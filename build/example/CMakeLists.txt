@@ -34,6 +34,7 @@ option(EXAMPLE_BLINKY_MPU_HARD           "build example: Blinky MPU Hard"       
 option(EXAMPLE_BLINKY_MPU_TRUSTZONE_NS   "build example: Blinky MPU Trustzone NS"   OFF)
 option(EXAMPLE_BLINKY_MPU_TRUSTZONE_SC   "build example: Blinky MPU Trustzone SC"   OFF)
 option(EXAMPLE_BLINKY_MPU_ARMV8          "build example: Blinky MPU ARMv8"          OFF)
+option(EXAMPLE_BLINKY_MPU_RISCV          "build example: Blinky MPU RISC-V"         OFF)
 option(EXAMPLE_BLINKY_SWRR               "build example: Blinky SWRR"               OFF)
 option(EXAMPLE_BLINKY_TIME_SLICE         "build example: Blinky Time Slice"         OFF)
 option(EXAMPLE_CRITICAL_SECTION          "build example: Critical Section"          OFF)
@@ -132,6 +133,10 @@ endif()
 
 if (EXAMPLE_ALL OR EXAMPLE_BLINKY_MPU_ARMV8)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/blinky_mpu_armv8)
+endif()
+
+if (EXAMPLE_ALL OR EXAMPLE_BLINKY_MPU_RISCV)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/blinky_mpu_riscv)
 endif()
 
 if (EXAMPLE_ALL OR EXAMPLE_BLINKY_SWRR)

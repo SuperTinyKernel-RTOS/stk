@@ -21,6 +21,12 @@ STK_TEST_DECL_ASSERT;
 #define _STK_SWITCH_TEST_TASKS_MAX 3
 #define _STK_SWITCH_TEST_CYCLES_MAX 3
 
+#if defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+#define _STK_SWITCH_STACK_SIZE   512
+#else
+#define _STK_SWITCH_STACK_SIZE   256
+#endif
+
 namespace stk {
 namespace test {
 
@@ -37,7 +43,7 @@ static volatile uint8_t g_Cycles[_STK_SWITCH_TEST_TASKS_MAX] = {};
     \note  Counts __STK_SWITCH_TEST_CYCLES_MAX cycles with _STK_SWITCH_TEST_TASKS_MAX. Succeeds if counter incremented correctly.
 */
 template <EAccessMode _AccessMode>
-class TestTask : public Task<256, _AccessMode>
+class TestTask : public Task<_STK_SWITCH_STACK_SIZE, _AccessMode>
 {
     uint8_t m_task_id;
 

@@ -167,8 +167,20 @@ struct BpServiceFake : public KernelServiceMock
         return detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
     }
 
-    // Free() wakes the waiters of the pool through the kernel service: the selection is reduced to FIFO here
-    // (the pools under test which wake exactly one waiter are created with WAIT_ORDER_FIFO anyway)
+    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+            uint32_t options) override
+        {
+            STK_UNUSED(flags);
+            STK_UNUSED(options);
+            return Wait(sobj, mutex, timeout);
+        }
+    
+        void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
+        {
+            STK_UNUSED(flags_word);
+            Wake(sobj, true);
+        }
+
     TId Wake(ISyncObject *sobj, bool all) override
     {
         IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);

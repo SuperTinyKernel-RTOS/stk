@@ -65,6 +65,21 @@ jobs:
             elf: test-fastmutex.elf
             dir: fastmutex
 
+          - name: sync::UnfairMutex
+            cmake_flag: TEST_UNFAIRMUTEX=ON
+            elf: test-unfairmutex.elf
+            dir: unfairmutex
+
+          - name: sync::UnfairFastMutex
+            cmake_flag: TEST_UNFAIRFASTMUTEX=ON
+            elf: test-unfairfastmutex.elf
+            dir: unfairfastmutex
+
+          - name: sync::Mutex (priority inheritance)
+            cmake_flag: TEST_MUTEXPRIO=ON
+            elf: test-mutexprio.elf
+            dir: mutexprio
+
           - name: sync::Pipe
             cmake_flag: TEST_PIPE=ON
             elf: test-pipe.elf

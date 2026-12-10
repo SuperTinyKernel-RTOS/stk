@@ -40,8 +40,8 @@
 include_guard(GLOBAL)
 
 # BSP (LED driver) selection, "auto" derives it from the target
-set(EXAMPLE_BSP "auto" CACHE STRING "BSP (LED driver) used by the examples: auto, portable, stm32f0xx, stm32f1xx, stm32f4xx, nxpk66, nxpimxrt1050, rp2350w")
-set_property(CACHE EXAMPLE_BSP PROPERTY STRINGS auto portable stm32f0xx stm32f1xx stm32f4xx nxpk66 nxpimxrt1050 rp2350w)
+set(EXAMPLE_BSP "auto" CACHE STRING "BSP (LED driver) used by the examples: auto, portable, stm32f0xx, stm32f1xx, stm32f4xx, nxpk66, nxpimxrt1050, rp2350w, fvpbase")
+set_property(CACHE EXAMPLE_BSP PROPERTY STRINGS auto portable stm32f0xx stm32f1xx stm32f4xx nxpk66 nxpimxrt1050 rp2350w fvpbase)
 
 # Resolve BSP once
 if (EXAMPLE_BSP STREQUAL "auto")
@@ -53,12 +53,13 @@ if (EXAMPLE_BSP STREQUAL "auto")
         else()
             set(_STK_EXAMPLE_BSP stm32f4xx)
         endif()
+    elseif (VENDOR_RPI)
+        set(_STK_EXAMPLE_BSP rp2350w)
+    elseif (VENDOR_FVP)
+        set(_STK_EXAMPLE_BSP fvpbase)
     else()
         # host simulation (printf) or a target without dedicated LED driver (e.g. RISC-V with semihosting)
         set(_STK_EXAMPLE_BSP portable)
-    endif()
-    if (VENDOR_RPI)
-        set(_STK_EXAMPLE_BSP rp2350w)
     endif()
 else()
     set(_STK_EXAMPLE_BSP ${EXAMPLE_BSP})
@@ -78,7 +79,7 @@ macro(stk_add_example _EX_NAME)
     set(_EX_SKIP_REASON "")
 
     # --- platform checks -----------------------------------------------------------------------------------
-    if (NOT VENDOR_STM32 AND NOT VENDOR_RPI AND NOT RISCV AND NOT WIN32)
+    if (NOT VENDOR_STM32 AND NOT VENDOR_RPI AND NOT VENDOR_FVP AND NOT RISCV AND NOT WIN32)
         set(_EX_SKIP_REASON "STK has no scheduling driver for this host (supported: Windows x86 simulation, Arm Cortex-M (-DVENDOR_STM32=ON with arm-gcc toolchain or -DVENDOR_RPI=ON for Raspberry Pi RP2xxx), RISC-V (riscv-none-elf-gcc toolchain))")
     elseif (_EX_EMBEDDED_ONLY AND NOT CMAKE_CROSSCOMPILING)
         set(_EX_SKIP_REASON "needs an embedded target, configure with a cross toolchain, e.g. -DCMAKE_TOOLCHAIN_FILE=build/cmake/toolchain/arm-none-eabi-gcc.cmake -DVENDOR_STM32=ON")

@@ -50,14 +50,17 @@ STK_TEST_DECL_ASSERT;
 #define _STK_SLEEP_TEST_CANCEL_AT_MS 20   // time at which the canceller acts (ms)
 
 #if defined(__ARM_ARCH_6M__)
-    #define _STK_SLEEP_STACK_SIZE    256 // ARM Cortex-M0
-#define STK_TASK
-    #elif defined(_STK_ARCH_RISC_V)
-#define _STK_SLEEP_STACK_SIZE        384
-#define STK_TASK                     static
+    #define _STK_SLEEP_STACK_SIZE    128 // ARM Cortex-M0
+    #define STK_TASK
+#elif defined(_STK_ARCH_RISC_V)
+    #define _STK_SLEEP_STACK_SIZE    384
+    #define STK_TASK                 static
+#elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
+    #define _STK_SLEEP_STACK_SIZE    512
+    #define STK_TASK                 static
 #else
     #define _STK_SLEEP_STACK_SIZE    256
-#define STK_TASK                     static
+    #define STK_TASK                 static
 #endif
 
 namespace stk {

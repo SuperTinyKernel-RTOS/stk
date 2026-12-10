@@ -342,6 +342,20 @@ public:
         return WAIT_RESULT_FAIL;
     }
 
+    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+            uint32_t options) override
+        {
+            STK_UNUSED(flags);
+            STK_UNUSED(options);
+            return Wait(sobj, mutex, timeout);
+        }
+    
+        void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
+        {
+            STK_UNUSED(flags_word);
+            Wake(sobj, true);
+        }
+
     TId Wake(ISyncObject *sobj, bool all) override
     {
         STK_UNUSED(sobj);
@@ -413,11 +427,6 @@ public:
     {
         STK_UNUSED(locked);
         return LOCK_FAIL;
-    }
-
-    EWaitOrder GetDefaultWaitOrder() const override
-    {
-        return WAIT_ORDER_FIFO;
     }
 
     IWaitObject *SelectWaiter(IWaitObject::ListHeadType &wlist, EWaitOrder order) override

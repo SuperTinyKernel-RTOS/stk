@@ -6,7 +6,7 @@ endif()
 include(${ROOT_DIR}/deps/target/risc-v/ProjectCodeModel.cmake)
 
 # Linker script: stk-mpu.ld adds the .stk_mpu_xxx regions for the MPU (PMP) support (STK_MPU), stk.ld otherwise
-if (STK_MPU)
+if (ENABLE_MPU)
     set(LINKER_FLAGS "-T stk-mpu.ld")
 else()
     set(LINKER_FLAGS "-T stk.ld")

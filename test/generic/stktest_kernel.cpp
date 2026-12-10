@@ -3594,6 +3594,29 @@ TEST(Kernel, SyncNotEnabledFailsOnWait)
     CHECK_EQUAL(WAIT_RESULT_FAIL, wresult);
 }
 
+TEST(Kernel, SyncNotEnabledFailsOnWakeSatisfied)
+{
+    Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
+    TaskMock<ACCESS_USER> task;
+    SyncObjectMock sobj;
+
+    kernel.Initialize();
+    kernel.AddTask(&task);
+    kernel.Start();
+
+    try
+    {
+        g_TestContext.ExpectAssert(true);
+        IKernelService::GetInstance()->WakeSatisfied(&sobj, 0U);
+        CHECK_TRUE(false); // kernel does not support waiting (and therefore releasing waiters) without KERNEL_SYNC
+    }
+    catch (TestAssertPassed &pass)
+    {
+        CHECK(true);
+        g_TestContext.ExpectAssert(false);
+    }
+}
+
 TEST(Kernel, SyncNotEnabledFailsOnWakeDeleted)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;

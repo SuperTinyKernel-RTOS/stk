@@ -46,6 +46,8 @@ namespace stk {
     namespace sync {
         class Mutex;
         class FastMutex;
+        class UnfairMutex;
+        class UnfairFastMutex;
         class SpinLock;
         class ConditionVariable;
         template <typename T> class SemaphoreT;
@@ -221,7 +223,8 @@ typedef void (*stk_task_entry_t)(void *arg);
     \note      It is a direct match for stk::EWaitResult.
     \note      Destroying a synchronization object (stk_*_destroy()) while tasks are blocked on it releases all of
                them with \c STK_WAIT_RESULT_DELETED. The void/bool lock and wait calls of such an object cannot
-               report it: stk_mutex_lock(), stk_fastmutex_lock(), stk_rwmutex_read_lock() and stk_rwmutex_lock()
+               report it: stk_mutex_lock(), stk_fastmutex_lock(), stk_unfairmutex_lock(), stk_unfairfastmutex_lock(),
+               stk_rwmutex_read_lock() and stk_rwmutex_lock()
                end in a kernel panic, the bool variants return False. Use the \c *_ex() calls where an object may be
                destroyed under its waiters.
 */
@@ -1744,6 +1747,292 @@ stk_tid_t stk_fastmutex_get_next_waiter(const stk_fastmutex_t *mtx);
 extern "C" stk::sync::FastMutex *stk_fastmutex_get_instance(stk_fastmutex_t *mtx);
 #endif // __cplusplus
 
+// ----- UnfairMutex -----------------------------------------------------------------
+
+/*! \brief     A memory size (multiples of stk_word_t) required for UnfairMutex instance.
+    \note      The size of every synchronization object includes the wait order field of
+               stk::SyncObjectBase. ConstructIn() verifies at compile time that a container is large enough.
+*/
+#define STK_UNFAIRMUTEX_IMPL_SIZE (11U + (STK_SYNC_DEBUG_NAMES ? 1U : 0U))
+
+/*! \brief     Opaque memory container for an UnfairMutex instance.
+*/
+typedef struct stk_unfairmutex_mem_t {
+    stk_word_t data[STK_UNFAIRMUTEX_IMPL_SIZE] __stk_c_aligned;
+} stk_unfairmutex_mem_t;
+
+/*! \brief     Opaque handle to an UnfairMutex instance.
+*/
+typedef struct stk_unfairmutex_t stk_unfairmutex_t;
+
+/*! \brief     Create an UnfairMutex (using provided memory).
+    \param[in] membuf: Pointer to static memory container.
+    \return    UnfairMutex handle.
+*/
+stk_unfairmutex_t *stk_unfairmutex_create(stk_unfairmutex_mem_t *const membuf);
+
+/*! \brief     Create an UnfairMutex with an explicit wait order (using provided memory).
+    \details   Identical to stk_unfairmutex_create(), except the policy used to select which blocked task is woken on unlock
+               (it only competes for the lock, see stk_unfairmutex_unlock()) is given by \a order.
+    \param[in] membuf: Pointer to static memory container.
+    \param[in] order: Wait order, STK_WAIT_ORDER_FIFO (arrival order) or STK_WAIT_ORDER_PRIORITY (highest task
+               weight first, arrival order among equals). stk_unfairmutex_create() uses STK_SYNC_WAIT_ORDER_DEFAULT
+               (STK_WAIT_ORDER_AUTO unless overridden). Can be changed later with stk_unfairmutex_set_wait_order().
+    \return    UnfairMutex handle.
+    \see       stk_unfairmutex_create, stk_wait_order_t
+*/
+stk_unfairmutex_t *stk_unfairmutex_create_ex(stk_unfairmutex_mem_t *const membuf, stk_wait_order_t order);
+
+/*! \brief     Destroy an UnfairMutex.
+    \param[in] mtx: UnfairMutex handle.
+    \note      Tasks still waiting on it are released with \c STK_WAIT_RESULT_DELETED (see \c stk_wait_result_t).
+*/
+void stk_unfairmutex_destroy(stk_unfairmutex_t *mtx);
+
+/*! \brief     Lock the mutex. Blocks until available.
+    \param[in] mtx: UnfairMutex handle.
+*/
+void stk_unfairmutex_lock(stk_unfairmutex_t *mtx);
+
+/*! \brief     Try locking the mutex. Does not block if already locked.
+    \param[in] mtx: UnfairMutex handle.
+    \return    True if locked successfully, False on timeout.
+*/
+bool stk_unfairmutex_trylock(stk_unfairmutex_t *mtx);
+
+/*! \brief     Unlock the mutex.
+    \param[in] mtx: UnfairMutex handle.
+    \note      Release semantic: on the final release the lock is freed first, then one waiter selected by the wait
+               order (see \c stk::EWaitOrder) is woken to compete for it. The woken task does not become the owner,
+               the unlocker or any other running task may take the lock before it runs (no direct hand-off, no lock
+               convoy). A waiter which lost the race blocks again and the remaining timeout is honored.
+*/
+void stk_unfairmutex_unlock(stk_unfairmutex_t *mtx);
+
+/*! \brief     Get the owner of the mutex.
+    \param[in] mtx: UnfairMutex handle.
+    \return    Task id of the owner, or 0 (no task) if the mutex is free.
+    \note      ISR-safe.
+*/
+stk_tid_t stk_unfairmutex_get_owner(const stk_unfairmutex_t *mtx);
+
+/*! \brief     Check whether the mutex is currently locked.
+    \param[in] mtx: UnfairMutex handle.
+    \return    True if the mutex is owned by a task.
+    \note      Snapshot only, may be stale immediately for a non-owner. ISR-safe.
+*/
+bool stk_unfairmutex_is_locked(const stk_unfairmutex_t *mtx);
+
+/*! \brief     Get the current recursion depth of the mutex.
+    \param[in] mtx: UnfairMutex handle.
+    \return    0 if the mutex is free, otherwise the number of nested lock calls made by the owner.
+    \note      Reads the counter without a critical section: stable only for the owner, a snapshot that may
+               be stale immediately for any other caller. ISR-safe.
+*/
+uint16_t stk_unfairmutex_get_recursion_count(const stk_unfairmutex_t *mtx);
+
+/*! \brief     Try to lock the mutex with a timeout.
+    \param[in] mtx: UnfairMutex handle.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    True if locked successfully, False on timeout.
+    \note      If OS tick rate is 1 kHz then 1 tick = 1 ms. Use \c stk_ticks_from_ms()
+               to convert a millisecond value to ticks for best portability across
+               different tick rates.
+*/
+bool stk_unfairmutex_timed_lock(stk_unfairmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Try to lock the mutex with a timeout, preserving the full outcome.
+    \details   Identical to \c stk_unfairmutex_timed_lock(), except the caller gets the raw
+               \c stk_wait_result_t instead of a collapsed bool.
+    \param[in] mtx: UnfairMutex handle.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    \c STK_WAIT_RESULT_SIGNAL, \c STK_WAIT_RESULT_TIMEOUT, \c STK_WAIT_RESULT_CANCELED,
+               or \c STK_WAIT_RESULT_FAIL.
+    \note      \c STK_WAIT_RESULT_SIGNAL means "lock acquired" (including the immediate and
+               recursive paths). A busy mutex with \c STK_NO_WAIT is reported as \c STK_WAIT_RESULT_TIMEOUT.
+    \note      If OS tick rate is 1 kHz then 1 tick = 1 ms. Use \c stk_ticks_from_ms()
+               to convert a millisecond value to ticks for best portability across
+               different tick rates.
+    \note      The timeout is an absolute deadline: if the woken waiter loses the race for the lock, it waits again
+               for what is left of the timeout.
+    \warning   ISR-safe only with timeout = \c STK_NO_WAIT, ISR-unsafe otherwise.
+*/
+stk_wait_result_t stk_unfairmutex_timed_lock_ex(stk_unfairmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Change the policy used by the UnfairMutex to select which blocked task is served next.
+    \param[in] mtx: UnfairMutex handle.
+    \param[in] order: Wait order, see \a stk_wait_order_t. Default is STK_WAIT_ORDER_AUTO.
+    \note      Safe at any time: the wait list is never pre-sorted, the policy is applied at wake time.
+    \see       stk_get_default_wait_order
+*/
+void stk_unfairmutex_set_wait_order(stk_unfairmutex_t *mtx, stk_wait_order_t order);
+
+/*! \brief     Get the wait order configured for the UnfairMutex.
+    \param[in] mtx: UnfairMutex handle.
+    \return    Wait order as configured, which may be STK_WAIT_ORDER_AUTO (resolved when a waiter is selected).
+*/
+stk_wait_order_t stk_unfairmutex_get_wait_order(const stk_unfairmutex_t *mtx);
+
+/*! \brief     Get id of the task which is served next, i.e. the one that would be woken (see stk_unfairmutex_get_wait_order()).
+    \param[in] mtx: UnfairMutex handle.
+    \return    Task id of the next waiter, or 0 (no task) if nobody is waiting.
+    \note      Read-only introspection. The call runs inside a critical section, but the result is a
+               snapshot and may be stale by the time the caller acts on it.
+    \warning   Requires a running kernel if the wait order is STK_WAIT_ORDER_AUTO and more than one task is waiting.
+*/
+stk_tid_t stk_unfairmutex_get_next_waiter(const stk_unfairmutex_t *mtx);
+
+#ifdef __cplusplus
+/*! \brief     Get the underlying C++ \c stk::sync::UnfairMutex object wrapped by a \c stk_unfairmutex_t handle.
+    \param[in] mtx: UnfairMutex handle obtained via \c stk_unfairmutex_create().
+    \return    Pointer to the wrapped \c stk::sync::UnfairMutex instance. Never \c NULL for a valid handle.
+    \note      C++ callers only (guarded by \c __cplusplus); not part of the C ABI.
+*/
+extern "C" stk::sync::UnfairMutex *stk_unfairmutex_get_instance(stk_unfairmutex_t *mtx);
+#endif // __cplusplus
+
+// ----- UnfairFastMutex -------------------------------------------------------------
+
+/*! \brief     A memory size (multiples of stk_word_t) required for UnfairFastMutex instance.
+*/
+#define STK_UNFAIRFASTMUTEX_IMPL_SIZE (10U + (STK_SYNC_DEBUG_NAMES ? 1U : 0U))
+
+/*! \brief     Opaque memory container for an UnfairFastMutex instance.
+*/
+typedef struct stk_unfairfastmutex_mem_t {
+    stk_word_t data[STK_UNFAIRFASTMUTEX_IMPL_SIZE] __stk_c_aligned;
+} stk_unfairfastmutex_mem_t;
+
+/*! \brief     Opaque handle to an UnfairFastMutex instance.
+    \note      Non-recursive (binary) mutex: a task that already owns it must not lock it again.
+               Doing so is an unrecoverable contract violation: the kernel panics with
+               KERNEL_PANIC_SYNC_DEADLOCK in all build configurations. Use stk_mutex_t if
+               recursive locking is needed.
+*/
+typedef struct stk_unfairfastmutex_t stk_unfairfastmutex_t;
+
+/*! \brief     Create an UnfairFastMutex (using provided memory).
+    \param[in] membuf: Pointer to static memory container.
+    \return    UnfairFastMutex handle.
+*/
+stk_unfairfastmutex_t *stk_unfairfastmutex_create(stk_unfairfastmutex_mem_t *const membuf);
+
+/*! \brief     Create an UnfairFastMutex with an explicit wait order (using provided memory).
+    \details   Identical to stk_unfairfastmutex_create(), except the policy used to select which blocked task is woken on unlock
+               (it only competes for the lock, see stk_unfairfastmutex_unlock()) is given by \a order.
+    \param[in] membuf: Pointer to static memory container.
+    \param[in] order: Wait order, STK_WAIT_ORDER_FIFO (arrival order) or STK_WAIT_ORDER_PRIORITY (highest task
+               weight first, arrival order among equals). stk_unfairfastmutex_create() uses STK_SYNC_WAIT_ORDER_DEFAULT
+               (STK_WAIT_ORDER_AUTO unless overridden). Can be changed later with stk_unfairfastmutex_set_wait_order().
+    \return    UnfairFastMutex handle.
+    \see       stk_unfairfastmutex_create, stk_wait_order_t
+*/
+stk_unfairfastmutex_t *stk_unfairfastmutex_create_ex(stk_unfairfastmutex_mem_t *const membuf, stk_wait_order_t order);
+
+/*! \brief     Destroy an UnfairFastMutex.
+    \param[in] mtx: UnfairFastMutex handle.
+    \note      Tasks still waiting on it are released with \c STK_WAIT_RESULT_DELETED (see \c stk_wait_result_t).
+*/
+void stk_unfairfastmutex_destroy(stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Lock the mutex. Blocks until available.
+    \param[in] mtx: UnfairFastMutex handle.
+    \warning   Must not be called by the task that already owns the mutex (kernel panic KERNEL_PANIC_SYNC_DEADLOCK).
+*/
+void stk_unfairfastmutex_lock(stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Try locking the mutex. Does not block if already locked.
+    \param[in] mtx: UnfairFastMutex handle.
+    \return    True if locked successfully, False if locked by another task.
+    \warning   Panics (KERNEL_PANIC_SYNC_DEADLOCK) if the caller already owns the mutex.
+*/
+bool stk_unfairfastmutex_trylock(stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Unlock the mutex.
+    \param[in] mtx: UnfairFastMutex handle.
+    \note      Must be called by the owner. Release semantic: the lock is freed first, then one waiter selected by the
+               wait order (see \c stk::EWaitOrder) is woken to compete for it. The woken task does not become the
+               owner, the unlocker or any other running task may take the lock before it runs (no direct hand-off,
+               no lock convoy). A waiter which lost the race blocks again and the remaining timeout is honored.
+*/
+void stk_unfairfastmutex_unlock(stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Get the owner of the UnfairFastMutex.
+    \param[in] mtx: UnfairFastMutex handle.
+    \return    Task id of the owner, or 0 (no task) if the mutex is free.
+    \note      ISR-safe.
+*/
+stk_tid_t stk_unfairfastmutex_get_owner(const stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Check whether the UnfairFastMutex is currently locked.
+    \param[in] mtx: UnfairFastMutex handle.
+    \return    True if the mutex is owned by a task.
+    \note      Snapshot only, may be stale immediately for a non-owner. ISR-safe.
+*/
+bool stk_unfairfastmutex_is_locked(const stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Try to lock the mutex with a timeout.
+    \param[in] mtx: UnfairFastMutex handle.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    True if locked successfully, False on timeout.
+    \warning   Panics (KERNEL_PANIC_SYNC_DEADLOCK) if the caller already owns the mutex.
+    \note      If OS tick rate is 1 kHz then 1 tick = 1 ms. Use \c stk_ticks_from_ms()
+               to convert a millisecond value to ticks for best portability across
+               different tick rates.
+*/
+bool stk_unfairfastmutex_timed_lock(stk_unfairfastmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Try to lock the UnfairFastMutex with a timeout, preserving the full outcome.
+    \details   Identical to \c stk_unfairfastmutex_timed_lock(), except the caller gets the raw
+               \c stk_wait_result_t instead of a collapsed bool.
+    \param[in] mtx: UnfairFastMutex handle.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    \c STK_WAIT_RESULT_SIGNAL, \c STK_WAIT_RESULT_TIMEOUT, \c STK_WAIT_RESULT_CANCELED,
+               or \c STK_WAIT_RESULT_FAIL.
+    \note      \c STK_WAIT_RESULT_SIGNAL means "lock acquired". A busy mutex with \c STK_NO_WAIT
+               is reported as \c STK_WAIT_RESULT_TIMEOUT.
+    \warning   Panics (KERNEL_PANIC_SYNC_DEADLOCK) if the caller already owns the mutex.
+    \note      If OS tick rate is 1 kHz then 1 tick = 1 ms. Use \c stk_ticks_from_ms()
+               to convert a millisecond value to ticks for best portability across
+               different tick rates.
+    \note      The timeout is an absolute deadline: if the woken waiter loses the race for the lock, it waits again
+               for what is left of the timeout.
+    \warning   ISR-safe only with timeout = \c STK_NO_WAIT, ISR-unsafe otherwise.
+*/
+stk_wait_result_t stk_unfairfastmutex_timed_lock_ex(stk_unfairfastmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Change the policy used by the UnfairFastMutex to select which blocked task is served next.
+    \param[in] mtx: UnfairFastMutex handle.
+    \param[in] order: Wait order, see \a stk_wait_order_t. Default is STK_WAIT_ORDER_AUTO.
+    \note      Safe at any time: the wait list is never pre-sorted, the policy is applied at wake time.
+    \see       stk_get_default_wait_order
+*/
+void stk_unfairfastmutex_set_wait_order(stk_unfairfastmutex_t *mtx, stk_wait_order_t order);
+
+/*! \brief     Get the wait order configured for the UnfairFastMutex.
+    \param[in] mtx: UnfairFastMutex handle.
+    \return    Wait order as configured, which may be STK_WAIT_ORDER_AUTO (resolved when a waiter is selected).
+*/
+stk_wait_order_t stk_unfairfastmutex_get_wait_order(const stk_unfairfastmutex_t *mtx);
+
+/*! \brief     Get id of the task which is served next, i.e. the one that would be woken (see stk_unfairfastmutex_get_wait_order()).
+    \param[in] mtx: UnfairFastMutex handle.
+    \return    Task id of the next waiter, or 0 (no task) if nobody is waiting.
+    \note      Read-only introspection. The call runs inside a critical section, but the result is a
+               snapshot and may be stale by the time the caller acts on it.
+    \warning   Requires a running kernel if the wait order is STK_WAIT_ORDER_AUTO and more than one task is waiting.
+*/
+stk_tid_t stk_unfairfastmutex_get_next_waiter(const stk_unfairfastmutex_t *mtx);
+
+#ifdef __cplusplus
+/*! \brief     Get the underlying C++ \c stk::sync::UnfairFastMutex object wrapped by a \c stk_unfairfastmutex_t handle.
+    \param[in] mtx: UnfairFastMutex handle obtained via \c stk_unfairfastmutex_create().
+    \return    Pointer to the wrapped \c stk::sync::UnfairFastMutex instance. Never \c NULL for a valid handle.
+    \note      C++ callers only (guarded by \c __cplusplus); not part of the C ABI.
+*/
+extern "C" stk::sync::UnfairFastMutex *stk_unfairfastmutex_get_instance(stk_unfairfastmutex_t *mtx);
+#endif // __cplusplus
+
 // ----- SpinLock --------------------------------------------------------------
 
 /*! \brief     A memory size (multiples of stk_word_t) required for SpinLock instance.
@@ -1895,6 +2184,52 @@ bool stk_cv_wait_fastmutex(stk_cv_t *cv, stk_fastmutex_t *mtx, stk_timeout_t tim
     \warning   ISR-safe only with timeout = \c STK_NO_WAIT, ISR-unsafe otherwise.
 */
 stk_wait_result_t stk_cv_wait_ex_fastmutex(stk_cv_t *cv, stk_fastmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Wait for a signal on the condition variable, protected by an UnfairMutex.
+    \details   Same as \c stk_cv_wait(), but the lock protecting the state is a \c stk_unfairmutex_t.
+    \param[in] cv: Condition variable handle.
+    \param[in] mtx: Locked UnfairMutex handle protecting the state.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    True if signalled, False on timeout, cancellation or deletion; use
+               \c stk_cv_wait_ex_unfairmutex() if the caller needs to tell them apart.
+    \note      The calling task may own \a mtx recursively, the lock depth is restored after the wait.
+*/
+bool stk_cv_wait_unfairmutex(stk_cv_t *cv, stk_unfairmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Wait for a signal on the condition variable protected by an UnfairMutex, preserving the full outcome.
+    \details   Identical to \c stk_cv_wait_unfairmutex(), except the caller gets the raw
+               \c stk_wait_result_t instead of a collapsed bool.
+    \param[in] cv: Condition variable handle.
+    \param[in] mtx: Locked UnfairMutex handle protecting the state.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    \c STK_WAIT_RESULT_SIGNAL, \c STK_WAIT_RESULT_TIMEOUT, \c STK_WAIT_RESULT_CANCELED,
+               \c STK_WAIT_RESULT_DELETED or \c STK_WAIT_RESULT_FAIL.
+    \note      After \c STK_WAIT_RESULT_DELETED the mutex is not re-locked.
+*/
+stk_wait_result_t stk_cv_wait_ex_unfairmutex(stk_cv_t *cv, stk_unfairmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Wait for a signal on the condition variable, protected by an UnfairFastMutex.
+    \details   Same as \c stk_cv_wait(), but the lock protecting the state is a \c stk_unfairfastmutex_t.
+    \param[in] cv: Condition variable handle.
+    \param[in] mtx: Locked UnfairFastMutex handle protecting the state.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    True if signalled, False on timeout, cancellation or deletion; use
+               \c stk_cv_wait_ex_unfairfastmutex() if the caller needs to tell them apart.
+    \note      The calling task must own \a mtx exactly once (UnfairFastMutex is not recursive).
+*/
+bool stk_cv_wait_unfairfastmutex(stk_cv_t *cv, stk_unfairfastmutex_t *mtx, stk_timeout_t timeout);
+
+/*! \brief     Wait for a signal on the condition variable protected by an UnfairFastMutex, preserving the full outcome.
+    \details   Identical to \c stk_cv_wait_unfairfastmutex(), except the caller gets the raw
+               \c stk_wait_result_t instead of a collapsed bool.
+    \param[in] cv: Condition variable handle.
+    \param[in] mtx: Locked UnfairFastMutex handle protecting the state.
+    \param[in] timeout: Maximum time to wait in OS ticks or \a STK_WAIT_INFINITE.
+    \return    \c STK_WAIT_RESULT_SIGNAL, \c STK_WAIT_RESULT_TIMEOUT, \c STK_WAIT_RESULT_CANCELED,
+               \c STK_WAIT_RESULT_DELETED or \c STK_WAIT_RESULT_FAIL.
+    \note      After \c STK_WAIT_RESULT_DELETED the mutex is not re-locked.
+*/
+stk_wait_result_t stk_cv_wait_ex_unfairfastmutex(stk_cv_t *cv, stk_unfairfastmutex_t *mtx, stk_timeout_t timeout);
 
 /*! \brief     Wake one task waiting on the condition variable.
     \param[in] cv: CV handle.

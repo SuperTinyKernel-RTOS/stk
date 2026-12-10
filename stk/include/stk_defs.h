@@ -268,6 +268,20 @@
     #define STK_SYNC_DEBUG_NAMES (0U)
 #endif
 
+/*! \def   STK_EVENT_FLAGS_TYPE
+    \brief Unsigned integer type of the event flags mask kept by the kernel in the wait object of a task blocked
+           on stk::sync::EventFlagsT (see stk::EventFlagsType).
+    \note  Lets EventFlagsT::Set() wake only the waiters whose condition is met. An EventFlagsT<T> wait whose
+           flags mask does not fit this type (e.g. bits 32-62 of EventFlagsT<uint64_t> with the default uint32_t)
+           still works, but such a waiter is woken by every Set() to re-evaluate its condition.
+    \note  Define as \c uint64_t to get the selective wake-up for all 63 flags of EventFlagsT<uint64_t>,
+           at the cost of 4 more bytes of RAM per task slot in KERNEL_SYNC mode.
+    \note  Default: \c uint32_t.
+*/
+#ifndef STK_EVENT_FLAGS_TYPE
+    #define STK_EVENT_FLAGS_TYPE uint32_t
+#endif
+
 /*! \def   STK_STACK_GUARD
     \brief If 1, kernel will check stack health on every context switch.
 */

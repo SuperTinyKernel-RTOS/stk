@@ -126,8 +126,7 @@ distinct task class templates simultaneously. Tests 1–7, the cancellation test
 delete-with-waiter tests 20–22 are skipped on M0 and only `StressTest` (test 8) runs. `StressTest` uses a single task
 class template instantiated five times, which fits within the available memory.
 `CancelWaitTask` adds one more template (shared by all eleven cancellation tests) and
-`DeleteWithWaiterTask` another (shared by the three delete-with-waiter tests) to the
-static footprint.
+`DeleteWithWaiterTask` another (shared by the three delete-with-waiter tests) to the static footprint.
 
 Stack sizes differ between platforms because the `sync::Mutex` + `ConditionVariable` +
 `IKernelService::StartWaiting()` call chain is deeper than a bare `SpinLock` acquire:

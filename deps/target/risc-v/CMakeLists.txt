@@ -22,7 +22,7 @@ file(GLOB RISCV_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/init/*.c)
 add_library(${TARGET_NAME} STATIC ${RISCV_SRC})
 
 # MPU (PMP) support: startup code initializes the .stk_mpu_xxx regions of stk-mpu.ld
-if (STK_MPU)
+if (ENABLE_MPU)
     target_compile_definitions(${TARGET_NAME} PRIVATE STK_MPU=1)
 endif()
 

@@ -282,6 +282,241 @@ FastMutex *stk_fastmutex_get_instance(stk_fastmutex_t *mtx)
 }
 
 // -----------------------------------------------------------------------------
+// UnfairMutex
+// -----------------------------------------------------------------------------
+struct stk_unfairmutex_t
+{
+    explicit stk_unfairmutex_t(EWaitOrder order) : handle(order)
+    {}
+
+    UnfairMutex handle;
+};
+
+stk_unfairmutex_t *stk_unfairmutex_create_ex(stk_unfairmutex_mem_t *const membuf, stk_wait_order_t order)
+{
+    STK_ASSERT(membuf != nullptr);
+
+    stk_unfairmutex_t *result = nullptr;
+    if (membuf != nullptr)
+    {
+        result = ConstructIn<stk_unfairmutex_t>(*membuf, static_cast<EWaitOrder>(order));
+    }
+
+    return result;
+}
+
+stk_unfairmutex_t *stk_unfairmutex_create(stk_unfairmutex_mem_t *const membuf)
+{
+    return stk_unfairmutex_create_ex(membuf, static_cast<stk_wait_order_t>(STK_SYNC_WAIT_ORDER_DEFAULT));
+}
+
+void stk_unfairmutex_destroy(stk_unfairmutex_t *mtx)
+{
+    if (mtx != nullptr)
+    {
+        mtx->~stk_unfairmutex_t();
+    }
+}
+
+void stk_unfairmutex_lock(stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    mtx->handle.Lock();
+}
+
+bool stk_unfairmutex_trylock(stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.TryLock();
+}
+
+void stk_unfairmutex_unlock(stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    mtx->handle.Unlock();
+}
+
+stk_tid_t stk_unfairmutex_get_owner(const stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return static_cast<stk_tid_t>(mtx->handle.GetOwner().Value);
+}
+
+bool stk_unfairmutex_is_locked(const stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.IsLocked();
+}
+
+uint16_t stk_unfairmutex_get_recursion_count(const stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.GetRecursionCount();
+}
+
+bool stk_unfairmutex_timed_lock(stk_unfairmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.TimedLock(timeout);
+}
+
+stk_wait_result_t stk_unfairmutex_timed_lock_ex(stk_unfairmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return ToCWaitResult(mtx->handle.TimedLockEx(timeout));
+}
+
+void stk_unfairmutex_set_wait_order(stk_unfairmutex_t *mtx, stk_wait_order_t order)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    mtx->handle.SetWaitOrder(static_cast<EWaitOrder>(order));
+}
+
+stk_wait_order_t stk_unfairmutex_get_wait_order(const stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return static_cast<stk_wait_order_t>(mtx->handle.GetWaitOrder());
+}
+
+stk_tid_t stk_unfairmutex_get_next_waiter(const stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return static_cast<stk_tid_t>(mtx->handle.GetNextWaiter().Value);
+}
+
+UnfairMutex *stk_unfairmutex_get_instance(stk_unfairmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return &mtx->handle;
+}
+
+// -----------------------------------------------------------------------------
+// UnfairFastMutex
+// -----------------------------------------------------------------------------
+struct stk_unfairfastmutex_t
+{
+    explicit stk_unfairfastmutex_t(EWaitOrder order) : handle(order)
+    {}
+
+    UnfairFastMutex handle;
+};
+
+stk_unfairfastmutex_t *stk_unfairfastmutex_create_ex(stk_unfairfastmutex_mem_t *const membuf, stk_wait_order_t order)
+{
+    STK_ASSERT(membuf != nullptr);
+
+    stk_unfairfastmutex_t *result = nullptr;
+    if (membuf != nullptr)
+    {
+        result = ConstructIn<stk_unfairfastmutex_t>(*membuf, static_cast<EWaitOrder>(order));
+    }
+
+    return result;
+}
+
+stk_unfairfastmutex_t *stk_unfairfastmutex_create(stk_unfairfastmutex_mem_t *const membuf)
+{
+    return stk_unfairfastmutex_create_ex(membuf, static_cast<stk_wait_order_t>(STK_SYNC_WAIT_ORDER_DEFAULT));
+}
+
+void stk_unfairfastmutex_destroy(stk_unfairfastmutex_t *mtx)
+{
+    if (mtx != nullptr)
+    {
+        mtx->~stk_unfairfastmutex_t();
+    }
+}
+
+void stk_unfairfastmutex_lock(stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    mtx->handle.Lock();
+}
+
+bool stk_unfairfastmutex_trylock(stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.TryLock();
+}
+
+void stk_unfairfastmutex_unlock(stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    mtx->handle.Unlock();
+}
+
+stk_tid_t stk_unfairfastmutex_get_owner(const stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return static_cast<stk_tid_t>(mtx->handle.GetOwner().Value);
+}
+
+bool stk_unfairfastmutex_is_locked(const stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.IsLocked();
+}
+
+bool stk_unfairfastmutex_timed_lock(stk_unfairfastmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return mtx->handle.TimedLock(timeout);
+}
+
+stk_wait_result_t stk_unfairfastmutex_timed_lock_ex(stk_unfairfastmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return ToCWaitResult(mtx->handle.TimedLockEx(timeout));
+}
+
+void stk_unfairfastmutex_set_wait_order(stk_unfairfastmutex_t *mtx, stk_wait_order_t order)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    mtx->handle.SetWaitOrder(static_cast<EWaitOrder>(order));
+}
+
+stk_wait_order_t stk_unfairfastmutex_get_wait_order(const stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return static_cast<stk_wait_order_t>(mtx->handle.GetWaitOrder());
+}
+
+stk_tid_t stk_unfairfastmutex_get_next_waiter(const stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return static_cast<stk_tid_t>(mtx->handle.GetNextWaiter().Value);
+}
+
+UnfairFastMutex *stk_unfairfastmutex_get_instance(stk_unfairfastmutex_t *mtx)
+{
+    STK_ASSERT(mtx != nullptr);
+
+    return &mtx->handle;
+}
+
+// -----------------------------------------------------------------------------
 // SpinLock
 // -----------------------------------------------------------------------------
 struct stk_spinlock_t
@@ -397,6 +632,38 @@ bool stk_cv_wait_fastmutex(stk_cv_t *cv, stk_fastmutex_t *mtx, stk_timeout_t tim
 }
 
 stk_wait_result_t stk_cv_wait_ex_fastmutex(stk_cv_t *cv, stk_fastmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(cv != nullptr);
+    STK_ASSERT(mtx != nullptr);
+
+    return ToCWaitResult(cv->handle.WaitEx(mtx->handle, timeout));
+}
+
+bool stk_cv_wait_unfairmutex(stk_cv_t *cv, stk_unfairmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(cv != nullptr);
+    STK_ASSERT(mtx != nullptr);
+
+    return cv->handle.Wait(mtx->handle, timeout);
+}
+
+stk_wait_result_t stk_cv_wait_ex_unfairmutex(stk_cv_t *cv, stk_unfairmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(cv != nullptr);
+    STK_ASSERT(mtx != nullptr);
+
+    return ToCWaitResult(cv->handle.WaitEx(mtx->handle, timeout));
+}
+
+bool stk_cv_wait_unfairfastmutex(stk_cv_t *cv, stk_unfairfastmutex_t *mtx, stk_timeout_t timeout)
+{
+    STK_ASSERT(cv != nullptr);
+    STK_ASSERT(mtx != nullptr);
+
+    return cv->handle.Wait(mtx->handle, timeout);
+}
+
+stk_wait_result_t stk_cv_wait_ex_unfairfastmutex(stk_cv_t *cv, stk_unfairfastmutex_t *mtx, stk_timeout_t timeout)
 {
     STK_ASSERT(cv != nullptr);
     STK_ASSERT(mtx != nullptr);

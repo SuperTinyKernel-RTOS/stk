@@ -75,3 +75,26 @@ if (TEST_GENERIC_MEMORY_VARIANTS AND BUILD_TESTS)
         STK_MEMORY_BYTEPOOL_NEXT_FIT=1
         STK_SYNC_DEBUG_NAMES=1)
 endif()
+
+# Extra executable: the whole generic suite built for AMP (STK_ARCH_CPU_COUNT > 1). The number of cores is a compile-time
+# switch (Kernel::IsAmpMode()), therefore the AMP-only code (e.g. binding of a task to its hosting kernel, waking a task by the
+# kernel which owns it) is not compiled in the main executable, and the single-core code (e.g. waking by this kernel) is not
+# compiled in this one. In a coverage build the results of both are accumulated by lcov into a single report.
+option(TEST_GENERIC_AMP "build test: Generic tests with multiple kernel instances (AMP, STK_ARCH_CPU_COUNT=2)" OFF)
+
+if (TEST_GENERIC_AMP AND BUILD_TESTS)
+    set(_amp_name ${TARGET_NAME}-amp)
+    set(_amp_src ${TEST_SRC})
+    list(REMOVE_DUPLICATES _amp_src)
+
+    add_executable(${_amp_name} ${_amp_src})
+    target_compile_definitions(${_amp_name} PRIVATE STK_ARCH_CPU_COUNT=2)
+    add_dependencies(${_amp_name} ${TARGET_DEPS})
+    target_link_libraries(${_amp_name} ${TARGET_LIBS})
+    add_test(NAME ${_amp_name} COMMAND ${_amp_name})
+
+    # note: only the compiler options function (it also adds --coverage to the link line), the linker one is bound to TARGET_BINARY
+    if (ENABLE_COVERAGE AND GCC AND NOT CMAKE_CROSSCOMPILING)
+        target_add_coverage_compiler_options(${_amp_name})
+    endif()
+endif()
