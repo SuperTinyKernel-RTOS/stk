@@ -26,6 +26,8 @@
     - SYNC_BASELINE:    CRC32 only, no synchronization. Reference for the results of all other tests.
     - SYNC_MUTEX:       Lock + Unlock (fair mutex).
     - SYNC_UNFAIRMUTEX: Lock + Unlock (unfair mutex).
+    - SYNC_FASTMUTEX:   Lock + Unlock (fair mutex, non-recursive).
+    - SYNC_UNFAIRFASTMUTEX: Lock + Unlock (unfair mutex, non-recursive).
     - SYNC_EVENT:       Set + Wait (auto-reset event, Wait does not block because the event is signaled).
     - SYNC_EVENTFLAGS:  Set(bit) + Wait(bit) (Wait clears the bit on exit and does not block).
     - SYNC_SEMAPHORE:   Signal + Wait (Wait does not block because the token is available).
@@ -39,6 +41,10 @@
     - SYNC_UNFAIRMUTEX_SHARED: same as SYNC_MUTEX_SHARED but with an unfair mutex (Unlock() only frees the lock and
                          wakes a waiter to compete for it, the unlocker may take it again, no lock convoy).
                          A kernel which has only one kind of the shared mutex marks the other test as skipped.
+    - SYNC_FASTMUTEX_SHARED, SYNC_UNFAIRFASTMUTEX_SHARED: same as above, with non-recursive mutexes.
+
+    Every kernel must mark the tests it has no counterpart for with SyncBench::Skip() (a whitelist in IsSupported()
+    of its main.cpp), otherwise a test which was not run is reported as a zero result.
 
     Hand-off tests (token ring, blocking): worker N waits on its own object, runs CRC32 and signals the object of
     worker N+1. Exactly one task is runnable at any moment, so every CRC32 execution costs one wake-up and one
@@ -54,10 +60,14 @@
 
     | Test               | STK                         | FreeRTOS                          | ThreadX                 |
     |--------------------|-----------------------------|-----------------------------------|-------------------------|
-    | mutex              | sync::Mutex (recursive)     | none (no hand-off), NOT tested    | tx_mutex                |
-    | unfairmutex        | sync::UnfairMutex           | recursive mutex                   | none, NOT tested        |
-    | mutex-shared       | sync::Mutex (fair)          | none (no hand-off), NOT tested    | tx_mutex (hands off)    |
-    | unfairmutex-shared | sync::UnfairMutex           | recursive mutex (competes)        | none, NOT tested        |
+    | mutex                  | sync::Mutex (recursive, fair)    | none (no hand-off), NOT tested | tx_mutex (recursive, fair) |
+    | fastmutex              | sync::FastMutex (non-rec., fair) | none, NOT tested               | none (always recursive), NOT tested |
+    | unfairmutex            | sync::UnfairMutex (recursive)    | recursive mutex                | none, NOT tested        |
+    | unfairfastmutex        | sync::UnfairFastMutex (non-rec.) | mutex (non-recursive)          | none, NOT tested        |
+    | mutex-shared           | sync::Mutex (fair)               | none (no hand-off), NOT tested | tx_mutex (hands off)    |
+    | fastmutex-shared       | sync::FastMutex (fair)           | none, NOT tested               | none, NOT tested        |
+    | unfairmutex-shared     | sync::UnfairMutex                | recursive mutex (competes)     | none, NOT tested        |
+    | unfairfastmutex-shared | sync::UnfairFastMutex            | mutex (competes)               | none, NOT tested        |
     | event              | sync::Event (auto-reset)    | none, NOT tested                  | none, NOT tested        |
     | eventflags         | sync::EventFlags            | event group                       | tx_event_flags          |
     | semaphore          | sync::Semaphore             | counting semaphore                | tx_semaphore            |

@@ -4916,6 +4916,57 @@ TEST(Sync, FastMutex_SelfLock_Panics)
     CHECK_FALSE(m.IsLocked());
 }
 
+// A waiter which has timed out (or was cancelled) is unlinked from the wait list by the kernel at once, but undoes its
+// boost only when it runs again. If the owner unlocks in between, it finds no waiters and a boost still in place, which
+// only Unlock() can remove: after it the mutex has no owner, so the late waiter skips the restore.
+static void FastMutexUnlockBeforeLateWaiter(EWaitResult end)
+{
+    MtxFixture f;
+    sync::FastMutex m;
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(end);
+    f.fake.on_wait = [&](uint32_t)
+    {
+        // the kernel ends the wait: the waiter (the only one) leaves the wait list
+        WaitObjectStub *const w = f.fake.stubs[f.fake.stub_n - 1];
+        w->m_sobj->RemoveWaitObject(w);
+        w->m_sobj = NULL;
+
+        CHECK_EQUAL(1, f.fake.inherit_calls); // the owner is boosted
+        CHECK_EQUAL(0, f.fake.restore_calls);
+
+        // the owner runs before the waiter does
+        f.fake.m_tid = MTX_OWNER;
+        m.Unlock();
+        f.fake.m_tid = MTX_CALLER;
+
+        CHECK_EQUAL(1, f.fake.restore_calls);
+        CHECK_EQUAL(MTX_OWNER, f.fake.last_restore_tid);
+        POINTERS_EQUAL(NULL, f.fake.last_restore_sobj); // full restore, nothing to inherit from
+    };
+
+    CHECK_EQUAL(end, m.TimedLockEx(10));
+    CHECK_EQUAL(1, f.fake.wait_calls);
+    CHECK_EQUAL(1, f.fake.restore_calls); // the late waiter did not restore a second time
+    CHECK_FALSE(m.IsLocked());
+
+    // the boost flag was cleared: an uncontended cycle does not call the kernel
+    CHECK_TRUE(m.TryLock());
+    m.Unlock();
+    CHECK_EQUAL(1, f.fake.restore_calls);
+}
+
+TEST(Sync, FastMutex_Unlock_Boosted_NoWaiters_AfterTimeout)
+{
+    FastMutexUnlockBeforeLateWaiter(WAIT_RESULT_TIMEOUT);
+}
+
+TEST(Sync, FastMutex_Unlock_Boosted_NoWaiters_AfterCancel)
+{
+    FastMutexUnlockBeforeLateWaiter(WAIT_RESULT_CANCELED);
+}
+
 // ============================================================================ //
 // =============================== sync::RWMutex ============================== //
 // ============================================================================ //

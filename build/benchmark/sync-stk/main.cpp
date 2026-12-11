@@ -27,11 +27,12 @@ using namespace stk;
     typedef sched::SwitchStrategyRR_NSY StrategyType;
 #endif
 
-// Convoy diagnostics of SYNC_MUTEX_SHARED and SYNC_UNFAIRMUTEX_SHARED (build with -D_STK_BENCH_MUTEX_STATS=1): counts
+// Convoy diagnostics of the shared mutex tests (build with -D_STK_BENCH_MUTEX_STATS=1). Off by default: it adds a
+// TryLock(), an atomic increment and a division to every Lock() of STK only, which skews the comparison. Counts
 // Lock() calls which had to block (found the mutex taken), in 10 equal slices of the window. A lock convoy shows up
 // as ~100% of locks blocking from some slice onwards, the slice where it starts is where the result is lost.
 #ifndef _STK_BENCH_MUTEX_STATS
-    #define _STK_BENCH_MUTEX_STATS (1)
+    #define _STK_BENCH_MUTEX_STATS (0)
 #endif
 
 using namespace stk;

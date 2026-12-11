@@ -87,7 +87,7 @@ void SyncBench::End(int test)
     }
 
     // only the shared mutex tests update the shared counter, one increment per one CRC32 execution
-    r.check_ok = ((test != SYNC_MUTEX_SHARED) && (test != SYNC_UNFAIRMUTEX_SHARED)) || ((uint64_t)g_Shared == r.sum);
+    r.check_ok = !IsSharedMutexTest(test) || ((uint64_t)g_Shared == r.sum);
 }
 
 void SyncBench::Skip(int test)

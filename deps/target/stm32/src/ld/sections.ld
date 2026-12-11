@@ -58,6 +58,22 @@ SECTIONS
         KEEP(*(.isr_vector))
     } >FLASH
 
+    /*! \brief Optional, empty unless a program uses the .bench_hot.text / .bench_hot.rodata input sections.
+        \note  The benchmarks put the code and the data of their common workload here (BENCHMARK_PIN_HOT_CODE,
+               build/benchmark/CMakeLists.txt), so that it is located at the same flash address in every binary
+               regardless of the size of the kernel: code runs from flash through the ART accelerator (cache,
+               prefetch), the speed of a loop depends on its address. BENCH_HOT_OFFSET (--defsym, bytes) shifts the
+               section to measure how sensitive a result is to the layout. */
+    __bench_hot_offset = DEFINED(BENCH_HOT_OFFSET) ? BENCH_HOT_OFFSET : 0;
+
+    .bench_hot : ALIGN(256)
+    {
+        . = . + __bench_hot_offset;
+        *(.bench_hot.text .bench_hot.text.*)
+        . = ALIGN(16);
+        *(.bench_hot.rodata .bench_hot.rodata.*)
+    } >FLASH
+
     /*! \brief Code. */
     .text : ALIGN(4)
     {

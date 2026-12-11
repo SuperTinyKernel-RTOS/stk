@@ -23,4 +23,11 @@
 /* Sleep with WFI when no thread is ready, as the idle hook of the FreeRTOS benchmark does. */
 #define TX_ENABLE_WFI
 
+/* No run-time checks in any kernel (FreeRTOS counterpart: configASSERT, STK counterpart: STK_STACK_GUARD), see
+   BENCHMARK_NO_CHECKS. STK_BENCH_NO_CHECKS is not defined in the Eclipse projects, which keep the ThreadX defaults. */
+#if defined(STK_BENCH_NO_CHECKS) && STK_BENCH_NO_CHECKS
+#define TX_DISABLE_ERROR_CHECKING
+#define TX_DISABLE_NOTIFY_CALLBACKS
+#endif
+
 #endif /* TX_USER_H */
