@@ -69,7 +69,7 @@ jobs:
 
     - name: Upload coverage artifact
       if: github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: coverage-pr
         path: cov-artifact/
@@ -85,9 +85,29 @@ jobs:
 
     - name: Upload HTML coverage artifact
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: coverage-html-${{ github.event_name }}-${{ github.run_id }}
         path: ${{ github.workspace }}/cov-report/
         retention-days: 7
         if-no-files-found: warn
+        
+    - name: Enforce coverage threshold
+      run: |
+        INFO="${{ github.workspace }}/cov-build/coverage.info"
+        if [ ! -f "$INFO" ]; then
+          echo "Coverage file not found: $INFO"
+          exit 1
+        fi
+
+        PCT=$(lcov --summary "$INFO" 2>&1 | grep -E '^\s*lines' | sed -E 's/.*: *([0-9.]+)%.*/\1/')
+        if ! [[ "$PCT" =~ ^[0-9.]+$ ]]; then
+          echo "Could not parse line coverage percentage from $INFO"
+          exit 1
+        fi
+
+        echo "Line coverage: ${PCT}% (threshold: ${PASS_THRESHOLD}%)"
+        if ! awk "BEGIN{exit !($PCT >= $PASS_THRESHOLD)}"; then
+          echo "Coverage ${PCT}% is below required ${PASS_THRESHOLD}%"
+          exit 1
+        fi

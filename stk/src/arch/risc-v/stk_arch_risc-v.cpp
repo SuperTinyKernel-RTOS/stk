@@ -3566,8 +3566,8 @@ public:
     void Resume(stk::Timeout elapsed_ticks) override;
     stk::Weight GetWeight(stk::TId tid) const override;
     stk::IWaitObject *SelectWaiter(stk::IWaitObject::ListHeadType &wlist, stk::EWaitOrder order) override;
-    void InheritWeight(stk::TId tid, stk::TId donor_tid) override;
-    void InheritWeight(stk::TId tid, const stk::ISyncObject *sobj) override;
+    bool InheritWeight(stk::TId tid, stk::TId donor_tid) override;
+    bool InheritWeight(stk::TId tid, const stk::ISyncObject *sobj) override;
     void RestoreWeight(stk::TId tid, stk::ISyncObject *sobj) override;
     stk::Weight SetWeight(stk::TId tid, stk::Weight weight) override;
     stk::Timeout SetTimeSlice(stk::TId tid, stk::Timeout ticks) override;
@@ -3735,17 +3735,17 @@ stk::IWaitObject *KernelServiceSvcProxy::SelectWaiter(stk::IWaitObject::ListHead
 }
 
 STK_MPU_SHARED_CODE_SECTION
-void KernelServiceSvcProxy::InheritWeight(stk::TId tid, stk::TId donor_tid)
+bool KernelServiceSvcProxy::InheritWeight(stk::TId tid, stk::TId donor_tid)
 {
     const ScopedPrivilegeBoost pb;
-    GetContext().m_service->InheritWeight(tid, donor_tid);
+    return GetContext().m_service->InheritWeight(tid, donor_tid);
 }
 
 STK_MPU_SHARED_CODE_SECTION
-void KernelServiceSvcProxy::InheritWeight(stk::TId tid, const stk::ISyncObject *sobj)
+bool KernelServiceSvcProxy::InheritWeight(stk::TId tid, const stk::ISyncObject *sobj)
 {
     const ScopedPrivilegeBoost pb;
-    GetContext().m_service->InheritWeight(tid, sobj);
+    return GetContext().m_service->InheritWeight(tid, sobj);
 }
 
 STK_MPU_SHARED_CODE_SECTION

@@ -76,6 +76,14 @@ macro(stk_add_benchmark _BM_NAME)
             add_compile_definitions(${_BM_DEFINES})
         endif()
 
+        # Run-time checks: same policy for all kernels (see BENCHMARK_NO_CHECKS in build/benchmark/CMakeLists.txt).
+        # STK_BENCH_NO_CHECKS is evaluated by FreeRTOSConfig.h (configASSERT) and tx_user.h (TX_DISABLE_ERROR_CHECKING).
+        if (BENCHMARK_NO_CHECKS)
+            add_compile_definitions(STK_BENCH_NO_CHECKS=1 STK_STACK_GUARD=0)
+        else()
+            add_compile_definitions(STK_BENCH_NO_CHECKS=0)
+        endif()
+
         # Optimization (comes after CMAKE_<LANG>_FLAGS of the toolchain file, therefore overrides its -O level)
         add_compile_options(-fno-builtin -fno-unwind-tables
             "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-rtti>")
@@ -88,9 +96,25 @@ macro(stk_add_benchmark _BM_NAME)
             add_compile_options(${_BM_OPT} -flto)
             add_link_options(${_BM_OPT} -flto)
         endif()
+        # Same alignment of functions and loops for all kernels (BENCHMARK_ALIGN_CODE). The link options are for LTO,
+        # which generates the code at the link step.
+        if (BENCHMARK_ALIGN_CODE)
+            add_compile_options(-falign-functions=${BENCHMARK_ALIGN_CODE} -falign-loops=${BENCHMARK_ALIGN_CODE})
+            if (NOT CMAKE_BUILD_TYPE MATCHES "Debug")
+                add_link_options(-falign-functions=${BENCHMARK_ALIGN_CODE} -falign-loops=${BENCHMARK_ALIGN_CODE})
+            endif()
+        endif()
         # newlib-nano (the toolchain file adds it itself for ENABLE_SMALL)
         if (NOT ENABLE_SMALL)
             add_link_options(--specs=nano.specs)
+        endif()
+
+        # Fixed flash address of the workload (the .bench_hot section of deps/target/stm32/src/ld/sections.ld)
+        if (BENCHMARK_PIN_HOT_CODE AND VENDOR_STM32)
+            add_compile_definitions(STK_BENCH_PIN_HOT=1)
+            # --defsym goes first (before -T, see mem.ld), the family scripts are appended after it
+            set(CMAKE_CXX_LINK_FLAGS "-Xlinker --defsym=BENCH_HOT_OFFSET=${BENCHMARK_HOT_OFFSET} ${CMAKE_CXX_LINK_FLAGS}")
+            set(CMAKE_C_LINK_FLAGS   "-Xlinker --defsym=BENCH_HOT_OFFSET=${BENCHMARK_HOT_OFFSET} ${CMAKE_C_LINK_FLAGS}")
         endif()
 
         # Sources: benchmark and the common workload

@@ -91,6 +91,25 @@ struct ScopedInsideISR
     ~ScopedInsideISR() { g_InsideISR = false; }
 };
 
+/*! \def   TestExpectAssert
+    \brief Test assert condition.
+*/
+template <class Fn>
+static inline void TestExpectAssert(Fn fn)
+{
+    try
+    {
+        g_TestContext.ExpectAssert(true);
+        fn();
+        CHECK(false); // should asssert in a DEBUG build
+    }
+    catch (TestAssertPassed &pass)
+    {
+        CHECK(true);
+        g_TestContext.ExpectAssert(false);
+    }
+}
+
 /*! \class PlatformTestMock
     \brief IPlatform mock.
 */
@@ -349,7 +368,7 @@ public:
             STK_UNUSED(options);
             return Wait(sobj, mutex, timeout);
         }
-    
+
         void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
         {
             STK_UNUSED(flags_word);
@@ -380,16 +399,18 @@ public:
         (void)elapsed_ticks;
     }
 
-    void InheritWeight(TId tid, TId donor_tid) override
+    bool InheritWeight(TId tid, TId donor_tid) override
     {
         (void)tid;
         (void)donor_tid;
+        return false;
     }
 
-    void InheritWeight(TId tid, const ISyncObject *sobj) override
+    bool InheritWeight(TId tid, const ISyncObject *sobj) override
     {
         (void)tid;
         (void)sobj;
+        return false;
     }
 
     void RestoreWeight(TId tid, ISyncObject *sobj) override

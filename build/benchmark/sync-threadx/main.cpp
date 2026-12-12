@@ -39,10 +39,23 @@ extern "C" void SysTick_Handler()
 
 // ThreadX has no standalone event object (only event flags, which are tested as EventFlags), and no unfair mutex:
 // tx_mutex_put() gives the ownership directly to the first suspended thread, i.e. ThreadX mutex is a fair mutex
-// (SYNC_MUTEX and SYNC_MUTEX_SHARED, not SYNC_UNFAIRMUTEX and SYNC_UNFAIRMUTEX_SHARED)
+// (SYNC_MUTEX and SYNC_MUTEX_SHARED, not SYNC_UNFAIRMUTEX*). ThreadX mutexes are always recursive, therefore
+// the non-recursive variants (SYNC_FASTMUTEX*, SYNC_UNFAIRFASTMUTEX*) have no ThreadX counterpart.
 static bool IsSupported(int32_t test)
 {
-    return (test != SYNC_EVENT) && (test != SYNC_EVENT_HANDOFF) && (test != SYNC_UNFAIRMUTEX) && (test != SYNC_UNFAIRMUTEX_SHARED);
+    switch (test)
+    {
+    case SYNC_BASELINE:
+    case SYNC_MUTEX:
+    case SYNC_EVENTFLAGS:
+    case SYNC_SEMAPHORE:
+    case SYNC_MUTEX_SHARED:
+    case SYNC_EVENTFLAGS_HANDOFF:
+    case SYNC_SEMAPHORE_HANDOFF:
+        return true;
+    default:
+        return false; // whitelist: a test added to sync.h is reported as n/a here, not as a zero result
+    }
 }
 
 // Synchronization objects, each test has its own set

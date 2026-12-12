@@ -16,12 +16,21 @@
 #define _STK_BENCH_STACK_SIZE 256
 #define _STK_BENCH_WINDOW     1000
 
+// With STK_BENCH_PIN_HOT (BENCHMARK_PIN_HOT_CODE) the workload is placed at a fixed flash address, see the .bench_hot section of sections.ld
+#ifdef STK_BENCH_PIN_HOT
+    #define _STK_BENCH_HOT_TEXT   __attribute__((section(".bench_hot.text")))
+    #define _STK_BENCH_HOT_RODATA __attribute__((section(".bench_hot.rodata")))
+#else
+    #define _STK_BENCH_HOT_TEXT
+    #define _STK_BENCH_HOT_RODATA
+#endif
+
 struct Crc32Bench
 {
     Crc32Bench();
 
     void Initialize();
-    __attribute__((noinline)) void Process();
+    __attribute__((noinline)) _STK_BENCH_HOT_TEXT void Process();
     static void ShowResults();
 
     crc32_data_t m_crc;

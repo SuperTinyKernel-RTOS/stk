@@ -7,9 +7,19 @@
 #include <assert.h>
 #include "crc32.h"
 
+// With STK_BENCH_PIN_HOT (BENCHMARK_PIN_HOT_CODE) the table and the functions are placed at a fixed flash address,
+// see the .bench_hot section of sections.ld
+#ifdef STK_BENCH_PIN_HOT
+    #define _HOT_TEXT   __attribute__((section(".bench_hot.text")))
+    #define _HOT_RODATA __attribute__((section(".bench_hot.rodata")))
+#else
+    #define _HOT_TEXT
+    #define _HOT_RODATA
+#endif
+
 //! Table of CRC-32's of all single byte values. The values in
 //! this table are those used in the Ethernet CRC algorithm.
-static const uint32_t s_crc32Table[] = {
+static const uint32_t s_crc32Table[] _HOT_RODATA = {
     0x00000000, 0x04c11db7, 0x09823b6e, 0x0d4326d9, 0x130476dc, 0x17c56b6b, 0x1a864db2, 0x1e475005, 0x2608edb8,
     0x22c9f00f, 0x2f8ad6d6, 0x2b4bcb61, 0x350c9b64, 0x31cd86d3, 0x3c8ea00a, 0x384fbdbd, 0x4c11db70, 0x48d0c6c7,
     0x4593e01e, 0x4152fda9, 0x5f15adac, 0x5bd4b01b, 0x569796c2, 0x52568b75, 0x6a1936c8, 0x6ed82b7f, 0x639b0da6,
@@ -46,7 +56,7 @@ static const uint32_t s_crc32Table[] = {
 ////////////////////////////////////////////////////////////////////////////////
 
 // initialize the members of the allocated crc32_data_t struct
-void crc32_init(crc32_data_t *crc32Config)
+_HOT_TEXT void crc32_init(crc32_data_t *crc32Config)
 {
     // initialize running crc and byte count
     crc32Config->currentCrc = 0xFFFFFFFF;
@@ -54,7 +64,7 @@ void crc32_init(crc32_data_t *crc32Config)
 }
 
 // "running" crc32 calculation
-void crc32_update(crc32_data_t *crc32Config, const uint8_t *src, uint32_t lengthInBytes)
+_HOT_TEXT void crc32_update(crc32_data_t *crc32Config, const uint8_t *src, uint32_t lengthInBytes)
 {
     assert(src);
     uint32_t crc = crc32Config->currentCrc;
@@ -70,7 +80,7 @@ void crc32_update(crc32_data_t *crc32Config, const uint8_t *src, uint32_t length
 }
 
 // finalize the crc32 calculation for non-word-aligned counts
-void crc32_finalize(crc32_data_t *crc32Config, uint32_t *hash)
+_HOT_TEXT void crc32_finalize(crc32_data_t *crc32Config, uint32_t *hash)
 {
     uint32_t crc = crc32Config->currentCrc;
     uint32_t byteCount = crc32Config->byteCountCrc;

@@ -70,7 +70,7 @@ public:
                    PRIORITY_INHERITANCE_API for bounded priority inversion), see EWaitOrder.
     */
     explicit UnfairMutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)
-        : SyncObjectBase(order), m_owner_tid(TID_NONE), m_recursion_count(0U)
+        : SyncObjectBase(order), m_owner_tid(TID_NONE), m_recursion_count(0U), m_boosted(false)
     {}
 
     /*! \brief     Destructor.
@@ -162,6 +162,7 @@ private:
 
     TId      m_owner_tid;       //!< thread id of the current owner
     uint16_t m_recursion_count; //!< recursion depth
+    bool     m_boosted;         //!< the owner may have been boosted by this mutex (a waiter blocked, or the lock was taken ahead of waiters): sticky until Unlock(), which restores the weight only then, no kernel call otherwise
 };
 
 // ---------------------------------------------------------------------------
@@ -207,7 +208,10 @@ inline EWaitResult UnfairMutex::TimedLockEx(Timeout timeout_ticks)
         // inherits the boost of the highest-priority one (noop for strategies without it)
         if (!m_wait_list.IsEmpty())
         {
-            svc->InheritWeight(current_tid, this);
+            if (svc->InheritWeight(current_tid, this))
+            {
+                m_boosted = true;
+            }
         }
 
         result = WAIT_RESULT_SIGNAL;
@@ -232,7 +236,10 @@ inline EWaitResult UnfairMutex::TimedLockEx(Timeout timeout_ticks)
             // boost priority of the owner to avoid priority inversion (strategies with PRIORITY_INHERITANCE_API,
             // e.g. sched::SwitchStrategyFixedPriority), noop for strategies without it
             // (the effective weight of the caller is donated: honors SetWeight() and the caller's own inherited boost)
-            svc->InheritWeight(cur_owner, current_tid);
+            if (svc->InheritWeight(cur_owner, current_tid))
+            {
+                m_boosted = true;
+            }
 
             // mutex owned by another thread (slow path/blocking)
             result = svc->Wait(this, &cs_, remaining);
@@ -253,10 +260,16 @@ inline EWaitResult UnfairMutex::TimedLockEx(Timeout timeout_ticks)
 
                 // if owner did not change, undo priority boost to avoid stuck elevated priority: lookup for a
                 // higher weight within existing wait objects, noop for strategies without PRIORITY_INHERITANCE_API
-                if (cur_owner == m_owner_tid)
+                if (m_boosted && (cur_owner == m_owner_tid))
                 {
                     svc->RestoreWeight(cur_owner, this);
+
+                    if (m_wait_list.IsEmpty())
+                    {
+                        m_boosted = false; // nobody left to donate a boost
+                    }
                 }
+
                 break;
             }
 
@@ -275,8 +288,12 @@ inline EWaitResult UnfairMutex::TimedLockEx(Timeout timeout_ticks)
                 // inherit the boost of the highest-priority task still waiting (noop without the lookup)
                 if (!m_wait_list.IsEmpty())
                 {
-                    svc->InheritWeight(current_tid, this);
+                    if (svc->InheritWeight(current_tid, this))
+                    {
+                        m_boosted = true;
+                    }
                 }
+
                 break;
             }
 
@@ -289,6 +306,7 @@ inline EWaitResult UnfairMutex::TimedLockEx(Timeout timeout_ticks)
                 if (left <= 0)
                 {
                     svc->RestoreWeight(cur_owner, this);
+
                     result = WAIT_RESULT_TIMEOUT;
                     break;
                 }
@@ -344,8 +362,13 @@ inline void UnfairMutex::Unlock()
     {
         IKernelService *const svc = IKernelService::GetInstance();
 
-        // restore priority of the owner, noop for strategies without PRIORITY_INHERITANCE_API
-        svc->RestoreWeight(m_owner_tid);
+        // restore priority of the owner if it could have been boosted by this mutex (no kernel call otherwise),
+        // noop for strategies without PRIORITY_INHERITANCE_API
+        if (m_boosted)
+        {
+            m_boosted = false;
+            svc->RestoreWeight(m_owner_tid);
+        }
 
         // free the lock first, then wake one waiter (if any) to compete for it. The woken task is not
         // the owner: a running task (e.g. this one) may take the lock before it runs
@@ -354,7 +377,7 @@ inline void UnfairMutex::Unlock()
 
         if (!m_wait_list.IsEmpty())
         {
-            (void)svc->Wake(this, false);
+            STK_UNUSED(svc->Wake(this, false));
         }
     }
 }

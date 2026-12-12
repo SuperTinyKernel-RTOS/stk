@@ -14,11 +14,25 @@
 #include <sync/stk_sync.h>
 #include "sync.h"
 
-// Convoy diagnostics of SYNC_MUTEX_SHARED and SYNC_UNFAIRMUTEX_SHARED (build with -D_STK_BENCH_MUTEX_STATS=1): counts
+using namespace stk;
+
+#define STK_BENCH_USE_PT32 (0)
+#define STK_BENCH_USE_FP32 (1)
+
+#if STK_BENCH_USE_PT32
+    typedef sched::SwitchStrategyPT32_TS StrategyType;
+#elif STK_BENCH_USE_FP32
+    typedef sched::SwitchStrategyFP32_NSY StrategyType;
+#else
+    typedef sched::SwitchStrategyRR_NSY StrategyType;
+#endif
+
+// Convoy diagnostics of the shared mutex tests (build with -D_STK_BENCH_MUTEX_STATS=1). Off by default: it adds a
+// TryLock(), an atomic increment and a division to every Lock() of STK only, which skews the comparison. Counts
 // Lock() calls which had to block (found the mutex taken), in 10 equal slices of the window. A lock convoy shows up
 // as ~100% of locks blocking from some slice onwards, the slice where it starts is where the result is lost.
 #ifndef _STK_BENCH_MUTEX_STATS
-    #define _STK_BENCH_MUTEX_STATS (1)
+    #define _STK_BENCH_MUTEX_STATS (0)
 #endif
 
 using namespace stk;
@@ -31,9 +45,12 @@ const uint8_t KernelMode =
 #if STK_TICKLESS_IDLE
     | KERNEL_TICKLESS
 #endif
+#if STK_BENCH_USE_PT32
+    | KERNEL_TIMESLICE
+#endif
 ;
 
-static Kernel<KernelMode, _STK_BENCH_TASK_MAX + 1, sched::SwitchStrategyRR_NSY, PlatformDefault> g_Kernel;
+static Kernel<KernelMode, _STK_BENCH_TASK_MAX + 1, StrategyType, PlatformDefault> g_Kernel;
 static volatile uint32_t g_Ticks  = 0;
 static volatile uint32_t g_Done   = 0;  // number of workers which have finished the current test
 static volatile int32_t  g_Phase  = -1; // current test (ESyncTest), set by the controller
@@ -49,14 +66,18 @@ extern "C" void SysTick_Handler()
 }
 
 // Synchronization objects, each test has its own set
-static sync::Mutex      g_MutexFast[_STK_BENCH_TASK_MAX];  // private, SYNC_MUTEX
-static sync::Event      g_EventFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVENT (auto-reset)
-static sync::EventFlags g_FlagsFast[_STK_BENCH_TASK_MAX];  // private, SYNC_EVENTFLAGS
-static sync::Semaphore  g_SemFast[_STK_BENCH_TASK_MAX];    // private, SYNC_SEMAPHORE
+static sync::Mutex      g_MutexFast[_STK_BENCH_TASK_MAX];       // private, SYNC_MUTEX
+static sync::FastMutex  g_FastMutexFast[_STK_BENCH_TASK_MAX];   // private, SYNC_FASTMUTEX
+static sync::Event      g_EventFast[_STK_BENCH_TASK_MAX];       // private, SYNC_EVENT (auto-reset)
+static sync::EventFlags g_FlagsFast[_STK_BENCH_TASK_MAX];       // private, SYNC_EVENTFLAGS
+static sync::Semaphore  g_SemFast[_STK_BENCH_TASK_MAX];         // private, SYNC_SEMAPHORE
 
 static sync::UnfairMutex g_UnfairMutexFast[_STK_BENCH_TASK_MAX]; // private, SYNC_UNFAIRMUTEX
+static sync::UnfairFastMutex g_UnfairFastMutexFast[_STK_BENCH_TASK_MAX]; // private, SYNC_UNFAIRFASTMUTEX
 static sync::Mutex       g_MutexShared;                          // SYNC_MUTEX_SHARED (fair: direct hand-off on Unlock())
+static sync::FastMutex   g_MutexFastShared;                      // SYNC_MUTEX_SHARED (fair: direct hand-off on Unlock())
 static sync::UnfairMutex g_UnfairMutexShared;                    // SYNC_UNFAIRMUTEX_SHARED (Unlock() only frees the lock)
+static sync::UnfairFastMutex g_UnfairFastMutexShared;            // SYNC_UNFAIRFASTMUTEX_SHARED (Unlock() only frees the lock)
 static sync::Event       g_EventRing[_STK_BENCH_TASK_MAX];       // SYNC_EVENT_HANDOFF (auto-reset)
 static sync::EventFlags  g_FlagsRing;                            // SYNC_EVENTFLAGS_HANDOFF, bit N is for the worker N
 static sync::Semaphore   g_SemRing[_STK_BENCH_TASK_MAX];         // SYNC_SEMAPHORE_HANDOFF
@@ -99,6 +120,38 @@ static void RunMutex(uint32_t index)
 static void RunUnfairMutex(uint32_t index)
 {
     sync::UnfairMutex &m = g_UnfairMutexFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        m.Lock();
+
+        g_Bench[index].Process();
+
+        m.Unlock();
+    }
+}
+
+static void RunFastMutex(uint32_t index)
+{
+    sync::FastMutex &m = g_FastMutexFast[index];
+
+    g_Enable = true;
+
+    while (g_Ticks < _STK_BENCH_WINDOW)
+    {
+        m.Lock();
+
+        g_Bench[index].Process();
+
+        m.Unlock();
+    }
+}
+
+static void RunUnfairFastMutex(uint32_t index)
+{
+    sync::UnfairFastMutex &m = g_UnfairFastMutexFast[index];
 
     g_Enable = true;
 
@@ -323,6 +376,24 @@ static void Prime(int32_t test)
 
 class WorkerTask final : public Task<_STK_BENCH_STACK_SIZE, ACCESS_PRIVILEGED>
 {
+    Timeout GetWeight() const override
+    {
+        constexpr stk::Weight weight = 31;
+
+    #if STK_BENCH_USE_PT32
+        return stk::sched::SwitchStrategyPT32_TS::MakeWeight(weight, weight);
+    #else
+        return static_cast<stk::Weight>(weight);
+    #endif
+    }
+
+#if STK_BENCH_USE_PT32
+    stk::Timeout GetTimeSlice() const override
+    {
+        return static_cast<stk::Timeout>(stk::GetTicksFromMs(1));
+    }
+#endif
+
 public:
     WorkerTask() : m_id(~0U) {}
 
@@ -341,17 +412,21 @@ private:
 
             switch (test)
             {
-            case SYNC_BASELINE:           RunBaseline(m_id);         break;
-            case SYNC_MUTEX:              RunMutex(m_id);            break;
-            case SYNC_UNFAIRMUTEX:        RunUnfairMutex(m_id);      break;
-            case SYNC_EVENT:              RunEvent(m_id);            break;
-            case SYNC_EVENTFLAGS:         RunEventFlags(m_id);       break;
-            case SYNC_SEMAPHORE:          RunSemaphore(m_id);        break;
-            case SYNC_MUTEX_SHARED:       RunMutexShared(m_id, g_MutexShared);       break;
-            case SYNC_UNFAIRMUTEX_SHARED: RunMutexShared(m_id, g_UnfairMutexShared); break;
-            case SYNC_EVENT_HANDOFF:      RunEventHandoff(m_id);     break;
-            case SYNC_EVENTFLAGS_HANDOFF: RunEventFlagsHandoff(m_id);break;
-            case SYNC_SEMAPHORE_HANDOFF:  RunSemaphoreHandoff(m_id); break;
+            case SYNC_BASELINE:               RunBaseline(m_id);                             break;
+            case SYNC_MUTEX:                  RunMutex(m_id);                                break;
+            case SYNC_FASTMUTEX:              RunFastMutex(m_id);                            break;
+            case SYNC_UNFAIRMUTEX:            RunUnfairMutex(m_id);                          break;
+            case SYNC_UNFAIRFASTMUTEX:        RunUnfairFastMutex(m_id);                      break;
+            case SYNC_EVENT:                  RunEvent(m_id);                                break;
+            case SYNC_EVENTFLAGS:             RunEventFlags(m_id);                           break;
+            case SYNC_SEMAPHORE:              RunSemaphore(m_id);                            break;
+            case SYNC_MUTEX_SHARED:           RunMutexShared(m_id, g_MutexShared);           break;
+            case SYNC_FASTMUTEX_SHARED:       RunMutexShared(m_id, g_MutexFastShared);       break;
+            case SYNC_UNFAIRMUTEX_SHARED:     RunMutexShared(m_id, g_UnfairMutexShared);     break;
+            case SYNC_UNFAIRFASTMUTEX_SHARED: RunMutexShared(m_id, g_UnfairFastMutexShared); break;
+            case SYNC_EVENT_HANDOFF:          RunEventHandoff(m_id);                         break;
+            case SYNC_EVENTFLAGS_HANDOFF:     RunEventFlagsHandoff(m_id);                    break;
+            case SYNC_SEMAPHORE_HANDOFF:      RunSemaphoreHandoff(m_id);                     break;
             default: break;
             }
 
@@ -365,13 +440,31 @@ static WorkerTask g_Workers[_STK_BENCH_TASK_MAX];
 
 class ControllerTask final : public Task<_STK_BENCH_STACK_SIZE, ACCESS_PRIVILEGED>
 {
+    Timeout GetWeight() const override
+    {
+        constexpr stk::Weight weight = 30;
+
+    #if STK_BENCH_USE_PT32
+        return stk::sched::SwitchStrategyPT32_TS::MakeWeight(weight, weight);
+    #else
+        return static_cast<stk::Weight>(weight);
+    #endif
+    }
+
+#if STK_BENCH_USE_PT32
+    stk::Timeout GetTimeSlice() const override
+    {
+        return static_cast<stk::Timeout>(stk::GetTicksFromMs(1));
+    }
+#endif
+
 private:
     void Run() override
     {
         for (int32_t test = 0; test < SYNC_COUNT; ++test)
         {
             SyncBench::Begin(test);
-            if ((test == SYNC_MUTEX_SHARED) || (test == SYNC_UNFAIRMUTEX_SHARED))
+            if (IsSharedMutexTest(test))
                 MutexSharedStatsReset();
             Prime(test);
 
@@ -388,7 +481,7 @@ private:
             }
 
             SyncBench::End(test);
-            if ((test == SYNC_MUTEX_SHARED) || (test == SYNC_UNFAIRMUTEX_SHARED))
+            if (IsSharedMutexTest(test))
                 MutexSharedStatsShow(SyncBench::Name(test));
         }
 

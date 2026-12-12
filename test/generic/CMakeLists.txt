@@ -11,6 +11,12 @@ set(TARGET_NAME test-generic)
 project(${TARGET_NAME})
 message(STATUS "- " ${TARGET_NAME})
 
+# CppUTest for generic test library and coverage only
+add_subdirectory(
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../deps/cpputest
+    ${CMAKE_CURRENT_BINARY_DIR}/deps/cpputest
+)
+
 # Definitions
 # Note: Exclude memory leak detection as we do not allocated memory dynamically in STK.
 add_definitions(
@@ -18,7 +24,8 @@ add_definitions(
     -DCPPUTEST_MEM_LEAK_DETECTION_DISABLED 
     -DCPPUTEST_STD_CPP_LIB_DISABLED
     -D_STK_UNDER_TEST
-    -DSTK_TICKLESS_IDLE=1)
+    -DSTK_TICKLESS_IDLE=1
+    -DSTK_TLS=1)
 
 # Proect root dir
 set(ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../..)

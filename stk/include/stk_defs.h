@@ -395,6 +395,16 @@
     #define __stk_attr_noinline
 #endif
 
+/*! \def   __stk_attr_cold
+    \brief Marks a rarely executed function (function prefix): the compiler optimizes it for size and does not
+           inline its callees into it as aggressively.
+*/
+#if defined(__GNUC__) && !defined(__ICCARM__)
+    #define __stk_attr_cold __attribute__((cold))
+#else
+    #define __stk_attr_cold
+#endif
+
 /*! \def   __stk_attr_deprecated
     \brief Marks a function, class, variable, or typedef as deprecated (declaration prefix).
     \note  The compiler will emit a warning at every call site or use of the decorated symbol,

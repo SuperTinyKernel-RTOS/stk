@@ -113,6 +113,7 @@ bool stk::hw::SpinLock::TryLock()
     return true;
 }
 
+#if STK_TLS
 uintptr_t stk::hw::GetTls()
 {
     return g_Tls;
@@ -121,6 +122,7 @@ void stk::hw::SetTls(uintptr_t tp)
 {
     g_Tls = tp;
 }
+#endif
 
 bool stk::hw::IsInsideISR()
 {

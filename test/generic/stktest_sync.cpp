@@ -3816,7 +3816,7 @@ struct MtxServiceFake : public KernelServiceMock
             STK_UNUSED(options);
             return Wait(sobj, mutex, timeout);
         }
-    
+
         void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
         {
             STK_UNUSED(flags_word);
@@ -3844,18 +3844,20 @@ struct MtxServiceFake : public KernelServiceMock
         return first;
     }
 
-    void InheritWeight(TId tid, TId donor_tid) override
+    bool InheritWeight(TId tid, TId donor_tid) override
     {
         ++inherit_calls;
         last_inherit_tid   = tid;
         last_inherit_donor = donor_tid;
+        return true;
     }
 
-    void InheritWeight(TId tid, const ISyncObject *sobj) override
+    bool InheritWeight(TId tid, const ISyncObject *sobj) override
     {
         ++inherit_sobj_calls;
         last_inherit_sobj_tid = tid;
         last_inherit_sobj     = sobj;
+        return true;
     }
 
     void RestoreWeight(TId tid, ISyncObject *sobj) override
@@ -4015,6 +4017,34 @@ MTX_TEST(Contested_Blocked_OwnershipHandedOver)
     CHECK_EQUAL(0, test::g_CriticalSectionState);
 }
 
+// the weight is restored only when this mutex could have boosted the owner: the contended hand-over restores the
+// boost made by the blocked caller (once), the uncontended lock/unlock pairs which follow make no kernel call
+MTX_TEST(Unlock_RestoresOnlyWhenBoosted)
+{
+    MtxFixture f;
+    M m;
+
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.unlocker = &m;
+    f.fake.Script(WAIT_RESULT_SIGNAL);
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, m.TimedLockEx(10));
+    m.Unlock();
+
+    const uint32_t after_contended = f.fake.restore_calls;
+    CHECK_TRUE(after_contended >= 1);
+
+    for (int32_t i = 0; i < 3; ++i)
+    {
+        CHECK_TRUE(m.TryLock());
+        m.Unlock();
+    }
+
+    CHECK_EQUAL(after_contended, f.fake.restore_calls);
+    CHECK_EQUAL(0, test::g_CriticalSectionState);
+}
+
 // a wait which did not end with a signal: not the owner, the boost of the owner is undone
 template <class M>
 static void Test_Mtx_WaitFailure(EWaitResult outcome)
@@ -4151,8 +4181,8 @@ MTX_TEST_HANDOVER(Unlock_HandsOverToWaiters)
     CHECK_EQUAL(1, w1->m_wake_count);
     CHECK_EQUAL(0, w2->m_wake_count);
 
-    CHECK_EQUAL(1, f.fake.restore_calls);
-    CHECK_EQUAL(MTX_CALLER, f.fake.last_restore_tid);
+    CHECK_EQUAL(0, f.fake.restore_calls);
+    CHECK_EQUAL(TID_NONE, f.fake.last_restore_tid);
 
     // W2 is still waiting: the new owner inherits its weight
     CHECK_EQUAL(1, f.fake.inherit_sobj_calls);
@@ -4202,8 +4232,8 @@ MTX_TEST_RELEASE(Unlock_FreesAndWakesOneWaiter)
     CHECK_EQUAL(1, w1->m_wake_count);
     CHECK_EQUAL(0, w2->m_wake_count);
 
-    CHECK_EQUAL(1, f.fake.restore_calls);
-    CHECK_EQUAL(MTX_CALLER, f.fake.last_restore_tid);
+    CHECK_EQUAL(0, f.fake.restore_calls);
+    CHECK_EQUAL(TID_NONE, f.fake.last_restore_tid);
     CHECK_EQUAL(0, f.fake.inherit_sobj_calls);
     CHECK_EQUAL(0, test::g_CriticalSectionState);
 }
@@ -4332,7 +4362,7 @@ static void Test_Mtx_LostRace(int64_t elapsed, EWaitResult second_outcome, bool 
         // the remaining time is waited, the new owner is boosted before blocking again
         CHECK_EQUAL(second_outcome, r);
         CHECK_EQUAL(2, f.fake.wait_calls);
-        CHECK_EQUAL(10 - elapsed, f.fake.last_wait_timeout);
+        CHECK_EQUAL(static_cast<Timeout>(10 - elapsed), f.fake.last_wait_timeout);
         CHECK_EQUAL(2, f.fake.inherit_calls);
         CHECK_EQUAL(MTX_THIEF, f.fake.last_inherit_tid);
         CHECK_EQUAL(MTX_CALLER, f.fake.last_inherit_donor);
@@ -4615,7 +4645,7 @@ TEST(Sync, Mutex_Recursive_NestedLocks)
     m.Unlock();
     CHECK_FALSE(m.IsLocked());
     CHECK_EQUAL(0, m.GetRecursionCount());
-    CHECK_EQUAL(1, f.fake.restore_calls); // the owner's priority is restored on the final release
+    CHECK_EQUAL(0, f.fake.restore_calls); // uncontended: nothing was boosted, no kernel call on the final release
 }
 
 // nesting by the owner does not let other tasks in
@@ -4725,7 +4755,7 @@ TEST(Sync, UnfairMutex_Recursive_NestedLocks)
     m.Unlock();
     CHECK_FALSE(m.IsLocked());
     CHECK_EQUAL(0, m.GetRecursionCount());
-    CHECK_EQUAL(1, f.fake.restore_calls); // the owner's priority is restored on the final release
+    CHECK_EQUAL(0, f.fake.restore_calls); // uncontended: nothing was boosted, no kernel call on the final release
     CHECK_EQUAL(0, test::g_CriticalSectionState);
 }
 
@@ -4884,6 +4914,57 @@ TEST(Sync, FastMutex_SelfLock_Panics)
 
     m.Unlock();
     CHECK_FALSE(m.IsLocked());
+}
+
+// A waiter which has timed out (or was cancelled) is unlinked from the wait list by the kernel at once, but undoes its
+// boost only when it runs again. If the owner unlocks in between, it finds no waiters and a boost still in place, which
+// only Unlock() can remove: after it the mutex has no owner, so the late waiter skips the restore.
+static void FastMutexUnlockBeforeLateWaiter(EWaitResult end)
+{
+    MtxFixture f;
+    sync::FastMutex m;
+    MtxLockAs(f, m, MTX_OWNER);
+
+    f.fake.Script(end);
+    f.fake.on_wait = [&](uint32_t)
+    {
+        // the kernel ends the wait: the waiter (the only one) leaves the wait list
+        WaitObjectStub *const w = f.fake.stubs[f.fake.stub_n - 1];
+        w->m_sobj->RemoveWaitObject(w);
+        w->m_sobj = NULL;
+
+        CHECK_EQUAL(1, f.fake.inherit_calls); // the owner is boosted
+        CHECK_EQUAL(0, f.fake.restore_calls);
+
+        // the owner runs before the waiter does
+        f.fake.m_tid = MTX_OWNER;
+        m.Unlock();
+        f.fake.m_tid = MTX_CALLER;
+
+        CHECK_EQUAL(1, f.fake.restore_calls);
+        CHECK_EQUAL(MTX_OWNER, f.fake.last_restore_tid);
+        POINTERS_EQUAL(NULL, f.fake.last_restore_sobj); // full restore, nothing to inherit from
+    };
+
+    CHECK_EQUAL(end, m.TimedLockEx(10));
+    CHECK_EQUAL(1, f.fake.wait_calls);
+    CHECK_EQUAL(1, f.fake.restore_calls); // the late waiter did not restore a second time
+    CHECK_FALSE(m.IsLocked());
+
+    // the boost flag was cleared: an uncontended cycle does not call the kernel
+    CHECK_TRUE(m.TryLock());
+    m.Unlock();
+    CHECK_EQUAL(1, f.fake.restore_calls);
+}
+
+TEST(Sync, FastMutex_Unlock_Boosted_NoWaiters_AfterTimeout)
+{
+    FastMutexUnlockBeforeLateWaiter(WAIT_RESULT_TIMEOUT);
+}
+
+TEST(Sync, FastMutex_Unlock_Boosted_NoWaiters_AfterCancel)
+{
+    FastMutexUnlockBeforeLateWaiter(WAIT_RESULT_CANCELED);
 }
 
 // ============================================================================ //

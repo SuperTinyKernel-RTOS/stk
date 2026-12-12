@@ -18,8 +18,3 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/port)
 if (ENABLE_SEGGER_SYSVIEW)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/segger)
 endif()
-
-# CppUTest for generic test library and coverage only
-if (BUILD_TESTS AND TEST_GENERIC)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/cpputest)
-endif()

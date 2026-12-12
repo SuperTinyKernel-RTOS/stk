@@ -61,7 +61,7 @@ public:
                    PRIORITY_INHERITANCE_API for bounded priority inversion), see EWaitOrder.
     */
     explicit FastMutex(EWaitOrder order = STK_SYNC_WAIT_ORDER_DEFAULT)
-        : SyncObjectBase(order), m_owner_tid(TID_NONE)
+        : SyncObjectBase(order), m_owner_tid(TID_NONE), m_boosted(false)
     {}
 
     /*! \brief     Destructor.
@@ -139,7 +139,8 @@ public:
 private:
     STK_NONCOPYABLE_CLASS(FastMutex);
 
-    TId m_owner_tid; //!< thread id of the current owner (TID_NONE if free)
+    TId  m_owner_tid; //!< thread id of the current owner (TID_NONE if free)
+    bool m_boosted;   //!< the owner may have been boosted by this mutex (a waiter blocked, or the lock was taken ahead of waiters): sticky until Unlock(), which restores the weight only then, no kernel call otherwise
 };
 
 // ---------------------------------------------------------------------------
@@ -182,7 +183,10 @@ inline EWaitResult FastMutex::TimedLockEx(Timeout timeout_ticks)
         // boost priority of the owner to avoid priority inversion (strategies with PRIORITY_INHERITANCE_API,
         // e.g. sched::SwitchStrategyFixedPriority), noop for strategies without it
         // (the effective weight of the caller is donated: honors SetWeight() and the caller's own inherited boost)
-        svc->InheritWeight(owner_tid, current_tid);
+        if (svc->InheritWeight(owner_tid, current_tid))
+        {
+            m_boosted = true;
+        }
 
         // mutex owned by another thread (slow path/blocking)
         result = svc->Wait(this, &cs_, timeout_ticks);
@@ -201,9 +205,14 @@ inline EWaitResult FastMutex::TimedLockEx(Timeout timeout_ticks)
 
             // if owner did not change, undo priority boost to avoid stuck elevated priority: lookup for a
             // higher weight within existing wait objects, noop for strategies without PRIORITY_INHERITANCE_API
-            if (owner_tid == m_owner_tid)
+            if (m_boosted && (owner_tid == m_owner_tid))
             {
                 svc->RestoreWeight(owner_tid, this);
+
+                if (m_wait_list.IsEmpty())
+                {
+                    m_boosted = false; // nobody left to donate a boost
+                }
             }
         }
         else
@@ -256,16 +265,16 @@ inline void FastMutex::Unlock()
     STK_ASSERT((m_owner_tid == IKernelService::GetInstance()->GetTid()) &&
                (m_owner_tid != TID_NONE)); // API contract: caller must own the lock
 
+    // slow path: contended unlock, hand over to the next waiter
     if (!m_wait_list.IsEmpty())
     {
-        // slow path: contended unlock, hand over to the next waiter
         IKernelService *const svc = IKernelService::GetInstance();
 
-        // restore priority of the owner (it could have been boosted by waiters of this mutex),
-        // noop for strategies without PRIORITY_INHERITANCE_API; not needed if there are no waiters
-        // because a boost is undone by the waiter itself on timeout/cancellation
-        if (m_owner_tid != TID_NONE)
+        // restore priority of the owner if it could have been boosted by this mutex (no kernel call otherwise),
+        // noop for strategies without PRIORITY_INHERITANCE_API
+        if (m_boosted)
         {
+            m_boosted = false;
             svc->RestoreWeight(m_owner_tid);
         }
 
@@ -284,12 +293,22 @@ inline void FastMutex::Unlock()
         // noop for strategies without PRIORITY_INHERITANCE_API (the lookup is done by the kernel)
         if (!m_wait_list.IsEmpty())
         {
-            svc->InheritWeight(m_owner_tid, this);
+            if (svc->InheritWeight(m_owner_tid, this))
+            {
+                m_boosted = true;
+            }
         }
     }
     else
     {
-        // fast path: free completely if there are no waiters
+        // fast path: free completely if there are no waiters; a boost left behind by a waiter which has
+        // just timed out (and has not run yet to undo it) is undone here
+        if (m_boosted)
+        {
+            m_boosted = false;
+            IKernelService::GetInstance()->RestoreWeight(m_owner_tid);
+        }
+
         m_owner_tid = TID_NONE;
         __stk_full_memfence();
     }

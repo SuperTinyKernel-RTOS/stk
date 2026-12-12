@@ -2244,22 +2244,24 @@ public:
         \param[in] tid: Id of the task which inherits (e.g. the owner of a mutex).
         \param[in] donor_tid: Id of the task which donates its effective weight (see GetWeight), e.g. a task which is
                    about to block on the mutex owned by \a tid.
+        \return    true of inherited, false otherwise.
         \note      The weight is applied only if it is higher than the current weight of \a tid, otherwise noop.
         \note      ISR-safe.
         \see       RestoreWeight, GetWeight
     */
-    virtual void InheritWeight(TId tid, TId donor_tid) = 0;
+    virtual bool InheritWeight(TId tid, TId donor_tid) = 0;
 
     /*! \brief     Inherit the highest weight among the tasks waiting for the synchronization object.
         \param[in] tid: Id of the task which inherits (e.g. the new owner of a mutex after the ownership handover).
         \param[in] sobj: Synchronization object whose wait list is searched for the highest weight.
         \note      The weight is applied only if the highest waiter weight is higher than the current weight of \a tid
                    (see ISyncObject::FindWeightHigherThan), otherwise noop (also if nobody is waiting).
+        \return    true of inherited, false otherwise.
         \note      Done by the kernel, wait objects are never accessed by the caller.
         \note      Must be called inside the critical section (see \a hw::CriticalSection).
         \see       RestoreWeight, GetWeight
     */
-    virtual void InheritWeight(TId tid, const ISyncObject *sobj) = 0;
+    virtual bool InheritWeight(TId tid, const ISyncObject *sobj) = 0;
 
     /*! \brief     Restore weight of the task to the original value.
         \param[in] tid: Task id.

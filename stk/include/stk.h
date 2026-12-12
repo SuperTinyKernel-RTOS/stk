@@ -199,14 +199,24 @@ protected:
         bool IsBusy() const { return (m_user != nullptr); }
 
         /*! \brief  Check whether this task is currently sleeping (waiting for a tick or a wake event).
+            \return \c true if time_sleep < 0 (negative value encodes remaining sleep ticks).
+        */
+        static inline bool IsSleeping(Timeout time_sleep) { return (time_sleep < 0); }
+
+        /*! \brief  Check whether this task is currently sleeping (waiting for a tick or a wake event).
             \return \c true if m_time_sleep < 0 (negative value encodes remaining sleep ticks).
         */
-        bool IsSleeping() const override { return (m_time_sleep < 0); }
+        bool IsSleeping() const override { return IsSleeping(m_time_sleep); }
+
+        /*! \brief  Check whether this task is currently sleeping infinitely.
+            \return \c true if time_sleep == -WAIT_INFINITE.
+        */
+        static inline bool IsSleepInfinite(Timeout time_sleep) { return (time_sleep == -WAIT_INFINITE); }
 
         /*! \brief  Check whether this task is currently sleeping infinitely.
             \return \c true if m_time_sleep == -WAIT_INFINITE.
         */
-        bool IsSleepInfinite() const { return (m_time_sleep == -WAIT_INFINITE); }
+        bool IsSleepInfinite() const { return IsSleepInfinite(m_time_sleep); }
 
         /*! \brief  Check whether this task is blocked in a synchronization object wait.
             \return \c true if the task is registered in a sync object's wait list (always \c false without KERNEL_SYNC).
@@ -254,7 +264,7 @@ protected:
         */
         void CommitSuspend()
         {
-            m_state = ((m_state & ~STATE_SUSPEND_PENDING) | STATE_SUSPENDED);
+            m_state      = ((m_state & ~STATE_SUSPEND_PENDING) | STATE_SUSPENDED);
             m_time_sleep = -WAIT_INFINITE;
 
             __stk_full_memfence();
@@ -1106,6 +1116,38 @@ protected:
             return (duration > m_hrt[0].deadline);
         }
 
+        /*! \brief     Update task's duration.
+            \note      Related to stk::KERNEL_HRT mode only.
+        */
+        void HrtUpdateDuration(Kernel *const kernel, const Timeout elapsed_ticks)
+        {
+            // in HRT mode we trace how long task spent in active state (doing some work)
+            if (IsBusy())
+            {
+                typename KernelTask::HrtInfo &hrt = m_hrt[0];
+
+                hrt.duration += elapsed_ticks;
+
+                // check if deadline is missed (HRT failure)
+                if (HrtIsDeadlineMissed(hrt.duration))
+                {
+                    // report deadline overrun to the strategy which supports overrun recovery
+                    if __stk_constexpr_cpp17 (TStrategy::DEADLINE_MISSED_API)
+                    {
+                        if (!kernel->m_strategy.OnTaskDeadlineMissed(this))
+                        {
+                            // report failure if it could not be recovered by the scheduling strategy
+                            HrtHardFailDeadline(&kernel->m_platform);
+                        }
+                    }
+                    else
+                    {
+                        HrtHardFailDeadline(&kernel->m_platform);
+                    }
+                }
+            }
+        }
+
         /*! \brief     Put the task into a sleeping state for the specified number of ticks.
             \param[in] ticks: Number of ticks to sleep. Must be > 0.
             \note      Stores \c -ticks in m_time_sleep (negative values indicate sleeping;
@@ -1591,23 +1633,43 @@ protected:
             return result;
         }
 
-        void InheritWeight(TId tid, TId donor_tid) override
+        bool InheritWeight(TId tid, TId donor_tid) override
         {
+            bool inherited;
+
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API)
             {
+                const Weight donor_weight = m_kernel->OnGetWeight(donor_tid);
+
                 // effective weight of the donor: honors SetWeight() and the donor's own inherited boost
-                m_kernel->OnInheritWeight(tid, m_kernel->OnGetWeight(donor_tid));
+                inherited = m_kernel->OnInheritWeight(tid, donor_weight);
             }
+            else
+            {
+                inherited = false;
+            }
+
+            return inherited;
         }
 
-        void InheritWeight(TId tid, const ISyncObject *sobj) override
+        bool InheritWeight(TId tid, const ISyncObject *sobj) override
         {
+            bool inherited;
+
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API)
             {
+                const Weight boost_weight = sobj->FindWeightHigherThan(m_kernel->OnGetWeight(tid));
+
                 // the highest weight of the remaining waiters if it is higher than the effective weight of the
                 // inheriting task (NO_WEIGHT otherwise, which is ignored)
-                m_kernel->OnInheritWeight(tid, sobj->FindWeightHigherThan(m_kernel->OnGetWeight(tid)));
+                inherited = m_kernel->OnInheritWeight(tid, boost_weight);
             }
+            else
+            {
+                inherited = false;
+            }
+
+            return inherited;
         }
 
         void RestoreWeight(TId tid, ISyncObject *sobj) override
@@ -1720,7 +1782,7 @@ protected:
         /*! \brief     Increment counter by value.
             \param[in] advance: Number of ticks to add to the counter.
         */
-        void IncrementTicks(Ticks advance)
+        __stk_forceinline void IncrementTicks(Ticks advance)
         {
             // using WriteVolatile64() to guarantee correct lockless reading order by ReadVolatile64
             hw::WriteVolatile64(&m_ticks, m_ticks + advance);
@@ -1730,7 +1792,7 @@ protected:
             \note      Valid for a Thread process only.
             \return    Current value of the Stack Pointer (SP) of the calling process.
         */
-        Word GetCallerSP() const
+        __stk_forceinline Word GetCallerSP() const
         {
             return m_kernel->m_platform.GetCallerSP();
         }
@@ -2241,7 +2303,7 @@ public:
                     {
                         const Timeout time_sleep = task->m_time_sleep;
 
-                        if (time_sleep < 0)
+                        if (KernelTask::IsSleeping(time_sleep))
                         {
                             info.state     = TASK_STATE_SLEEPING;
                             info.remaining = -time_sleep; // -(-WAIT_INFINITE) == WAIT_INFINITE for an infinite sleep
@@ -3242,10 +3304,12 @@ protected:
         return task->GetWeight(); // effective: inherited weight while boosted, otherwise base
     }
 
-    void OnInheritWeight(TId tid, Weight weight)
+    bool OnInheritWeight(TId tid, Weight weight)
     {
         STK_ASSERT(tid != TID_NONE);
         STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
+
+        bool inherited = false;
 
         if (weight != NO_WEIGHT)
         {
@@ -3258,8 +3322,11 @@ protected:
             {
                 task->SetCurrentWeight(weight);
                 m_strategy.OnTaskWeightChange(task, prev_weight);
+                inherited = true;
             }
         }
+
+        return inherited;
     }
 
     Weight OnSetWeight(TId tid, Weight weight)
@@ -3441,6 +3508,69 @@ protected:
         }
     }
 
+    __stk_forceinline void AdvanceTaskSleep(KernelTask *const task, const Timeout time_sleep)
+    {
+        task->m_time_sleep = time_sleep;
+
+        if __stk_constexpr_cpp17 (TStrategy::SLEEP_EVENT_API)
+        {
+            if (!KernelTask::IsSleeping(time_sleep))
+            {
+                m_strategy.OnTaskWake(task);
+            }
+        }
+    }
+
+    // rare transitions: removal, sleep entry, deferred suspension
+    __stk_attr_noinline bool UpdatePendingTaskState(KernelTask *const task, const uint32_t state,
+        const Timeout time_sleep, const Timeout elapsed_ticks)
+    {
+        bool result = true;
+        bool advance_sleep = true;
+
+        if __stk_constexpr_cpp17 (IsDynamicMode())
+        {
+            if (((state & KernelTask::STATE_REMOVE_PENDING) != 0U) &&
+                ((task != m_task_now) ||
+                 ((m_strategy.GetSize() == 1U) && (m_fsm_state == FSM_STATE_SLEEPING))))
+            {
+                RemoveTask(task);
+
+                result = false;
+                advance_sleep = false;
+            }
+        }
+
+        if (advance_sleep && ((state & KernelTask::STATE_SLEEP_PENDING) != 0U))
+        {
+            STK_ASSERT((elapsed_ticks == 0) || (elapsed_ticks == 1));
+
+            ProcessTaskPendingSleep(task);
+
+            if ((state & KernelTask::STATE_WAKE_PENDING) == 0U)
+            {
+                // Entry tick: do not advance sleep
+                advance_sleep = false;
+            }
+        }
+
+        if (advance_sleep && !KernelTask::IsSleepInfinite(time_sleep))
+        {
+            const Timeout updated_sleep = time_sleep + elapsed_ticks;
+
+            if (((state & KernelTask::STATE_SUSPEND_PENDING) != 0U) && (updated_sleep >= 0))
+            {
+                task->CommitSuspend();
+            }
+            else
+            {
+                AdvanceTaskSleep(task, updated_sleep);
+            }
+        }
+
+        return result;
+    }
+
     /*! \brief     Update task state: process removals, deliver sleep/wake notifications, advance
                    sleep timers, and track HRT durations.
         \param[in] elapsed_ticks: Number of ticks elapsed since the previous call.
@@ -3473,106 +3603,40 @@ protected:
             if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
             {
                 // a pending yield is consumed by this tick (the strategy already moved its cursor)
-                if ((task->m_state & KernelTask::STATE_YIELD_PENDING) != 0U)
+                const uint32_t state = task->m_state;
+                if ((state & KernelTask::STATE_YIELD_PENDING) != 0U)
                 {
-                    task->m_state &= ~KernelTask::STATE_YIELD_PENDING;
+                    task->m_state = (state & ~KernelTask::STATE_YIELD_PENDING);
                 }
             }
 
-            if (task->IsSleeping())
+            // read volatile members once: the caller holds off every other writer for the whole tick
+            const Timeout time_sleep = task->m_time_sleep;
+
+            if (KernelTask::IsSleeping(time_sleep))
             {
-                if __stk_constexpr_cpp17 (IsDynamicMode())
-                {
-                    // task is pending removal, wait until it is switched out
-                    if (task->IsPendingRemoval())
-                    {
-                        const size_t tasks_left = m_strategy.GetSize();
+                const uint32_t state = task->m_state;
 
-                        if ((task != m_task_now) ||
-                            ((tasks_left == 1U) && (m_fsm_state == FSM_STATE_SLEEPING)))
-                        {
-                            RemoveTask(task);
-                            continue;
-                        }
+                // fast path: plain sleep with nothing pending
+                if ((state & (KernelTask::STATE_REMOVE_PENDING | KernelTask::STATE_SLEEP_PENDING |
+                              KernelTask::STATE_SUSPEND_PENDING)) == 0U)
+                {
+                    if (!KernelTask::IsSleepInfinite(time_sleep))
+                    {
+                        AdvanceTaskSleep(task, time_sleep + elapsed_ticks);
                     }
                 }
-
-                bool just_entered_sleep = false;
-
-                // note: only currently scheduled task can be pending to sleep
-                if ((task->m_state & KernelTask::STATE_SLEEP_PENDING) != 0U)
+                else
+                if (!UpdatePendingTaskState(task, state, time_sleep, elapsed_ticks))
                 {
-                    // entry tick must be a single, uncoalesced tick, 0 is allowed - see Suspend()
-                    STK_ASSERT((elapsed_ticks == 0) || (elapsed_ticks == 1));
-
-                    // if Wake() raced in before this entry tick ran, STATE_WAKE_PENDING is set:
-                    // deliver OnTaskSleep() below as usual, then fall through to the advance block
-                    // in this same pass instead of waiting an extra tick, so the paired OnTaskWake()
-                    // still fires on schedule.
-                    const bool wake_pending = ((task->m_state & KernelTask::STATE_WAKE_PENDING) != 0U);
-
-                    ProcessTaskPendingSleep(task);
-
-                    just_entered_sleep = !wake_pending;
-                }
-
-                if (!just_entered_sleep && !task->IsSleepInfinite())
-                {
-                    if (((task->m_state & KernelTask::STATE_SUSPEND_PENDING) != 0U) &&
-                        ((task->m_time_sleep + elapsed_ticks) >= 0))
-                    {
-                        // sleep/wait is over (timeout, signal, cancel or Wake) but a deferred suspension is
-                        // pending: park the task instead of waking it. The strategy has already removed the
-                        // task on OnTaskSleep(), therefore OnTaskWake() is not delivered. The check precedes
-                        // the advance so the task is never observed awake (m_time_sleep >= 0) in between.
-                        task->CommitSuspend();
-                    }
-                    else
-                    {
-                        // advance sleep time by number of elapsed ticks (always 1 if non-Tickless)
-                        task->m_time_sleep += elapsed_ticks;
-
-                        // deliver sleep event to the strategy
-                        if __stk_constexpr_cpp17 (TStrategy::SLEEP_EVENT_API)
-                        {
-                            // notify strategy that the task woke up
-                            if (!task->IsSleeping())
-                            {
-                                m_strategy.OnTaskWake(task);
-                            }
-                        }
-                    }
+                    continue; // task was removed
                 }
             }
             else
             {
                 if __stk_constexpr_cpp17 (IsHrtMode())
                 {
-                    // in HRT mode we trace how long task spent in active state (doing some work)
-                    if (task->IsBusy())
-                    {
-                        typename KernelTask::HrtInfo &hrt = task->m_hrt[0];
-
-                        hrt.duration += elapsed_ticks;
-
-                        // check if deadline is missed (HRT failure)
-                        if (task->HrtIsDeadlineMissed(hrt.duration))
-                        {
-                            // report deadline overrun to the strategy which supports overrun recovery
-                            if __stk_constexpr_cpp17 (TStrategy::DEADLINE_MISSED_API)
-                            {
-                                if (!m_strategy.OnTaskDeadlineMissed(task))
-                                {
-                                    // report failure if it could not be recovered by the scheduling strategy
-                                    task->HrtHardFailDeadline(&m_platform);
-                                }
-                            }
-                            else
-                            {
-                                task->HrtHardFailDeadline(&m_platform);
-                            }
-                        }
-                    }
+                    task->HrtUpdateDuration(this, elapsed_ticks);
                 }
             }
 
@@ -3962,7 +4026,7 @@ protected:
     volatile EKernelState m_kstate;     //!< Current kernel state.
     SyncObjectList   m_sync_list[ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value]; //!< List of active sync objects. Zero-size (no memory) if KERNEL_SYNC is not set.
 
-    const EFsmState  m_fsm[FSM_STATE_MAX][FSM_EVENT_MAX] = {
+    static constexpr EFsmState m_fsm[FSM_STATE_MAX][FSM_EVENT_MAX] = {
     //    FSM_EVENT_SWITCH     FSM_EVENT_SLEEP     FSM_EVENT_WAKE    FSM_EVENT_EXIT
         { FSM_STATE_SWITCHING, FSM_STATE_SLEEPING, FSM_STATE_NONE,   FSM_STATE_EXITING }, // FSM_STATE_SWITCHING
         { FSM_STATE_NONE,      FSM_STATE_NONE,     FSM_STATE_WAKING, FSM_STATE_EXITING }, // FSM_STATE_SLEEPING
@@ -3972,6 +4036,10 @@ protected:
        //!< FSM_STATE_NONE as a next-state means "no transition": the FSM stays in the current state.
        //!< Updated by UpdateFsmState() each tick via GetNewFsmState() -> FetchNextEvent().
 };
+
+template <uint8_t TMode, uint32_t TSize, class TStrategy, class TPlatform>
+constexpr typename Kernel<TMode, TSize, TStrategy, TPlatform>::EFsmState
+    Kernel<TMode, TSize, TStrategy, TPlatform>::m_fsm[][Kernel<TMode, TSize, TStrategy, TPlatform>::FSM_EVENT_MAX];
 
 } // namespace stk
 

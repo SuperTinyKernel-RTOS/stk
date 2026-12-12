@@ -50,7 +50,7 @@ namespace stk
                 STK_UNUSED(options);
                 return Wait(sobj, mutex, timeout);
             }
-        
+
             void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
             {
                 STK_UNUSED(flags_word);
@@ -66,15 +66,17 @@ namespace stk
         }
         Timeout Suspend() override { return 1; }
         void Resume(Timeout elapsed_ticks) override { (void)elapsed_ticks; }
-        void InheritWeight(TId tid, TId donor_tid) override
+        bool InheritWeight(TId tid, TId donor_tid) override
         {
             (void)tid;
             (void)donor_tid;
+            return false;
         }
-        void InheritWeight(TId tid, const ISyncObject *sobj) override
+        bool InheritWeight(TId tid, const ISyncObject *sobj) override
         {
             (void)tid;
             (void)sobj;
+            return false;
         }
         void RestoreWeight(TId tid, ISyncObject *sobj) override { (void)tid; (void)sobj; }
         Weight SetWeight(TId tid, Weight weight) override
@@ -251,7 +253,7 @@ TEST(Stopwatch, UpdateWithoutStartReturnsZero)
     time::Stopwatch sw;
 
     s_MockCycles = 1000;
-    CHECK_EQUAL(0, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(0, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, UpdateWithoutStartBecomesReferencePoint)
@@ -259,10 +261,10 @@ TEST(Stopwatch, UpdateWithoutStartBecomesReferencePoint)
     time::Stopwatch sw;
 
     s_MockCycles = 1000;
-    CHECK_EQUAL(0, (int64_t)sw.Update(MockNow)); // implicit start at 1000
+    CHECK_EQUAL(0, (int)sw.Update(MockNow)); // implicit start at 1000
 
     s_MockCycles = 1250;
-    CHECK_EQUAL(250, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(250, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, MeasuresElapsedSinceStart)
@@ -273,7 +275,7 @@ TEST(Stopwatch, MeasuresElapsedSinceStart)
     sw.Start(MockNow);
 
     s_MockCycles = 175;
-    CHECK_EQUAL(75, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(75, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, SuccessiveUpdatesMeasureIntervals)
@@ -284,13 +286,13 @@ TEST(Stopwatch, SuccessiveUpdatesMeasureIntervals)
     sw.Start(MockNow);
 
     s_MockCycles = 150;
-    CHECK_EQUAL(50, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(50, (int)sw.Update(MockNow));
 
     s_MockCycles = 170;
-    CHECK_EQUAL(20, (int64_t)sw.Update(MockNow)); // since previous Update(), not Start()
+    CHECK_EQUAL(20, (int)sw.Update(MockNow)); // since previous Update(), not Start()
 
     s_MockCycles = 400;
-    CHECK_EQUAL(230, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(230, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, NoTimeElapsedReturnsZero)
@@ -300,8 +302,8 @@ TEST(Stopwatch, NoTimeElapsedReturnsZero)
     s_MockCycles = 500;
     sw.Start(MockNow);
 
-    CHECK_EQUAL(0, (int64_t)sw.Update(MockNow));
-    CHECK_EQUAL(0, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(0, (int)sw.Update(MockNow));
+    CHECK_EQUAL(0, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, StartResetsReferencePoint)
@@ -312,14 +314,14 @@ TEST(Stopwatch, StartResetsReferencePoint)
     sw.Start(MockNow);
 
     s_MockCycles = 200;
-    CHECK_EQUAL(100, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(100, (int)sw.Update(MockNow));
 
     // Restart at a later moment: elapsed time must be measured from the new start.
     s_MockCycles = 1000;
     sw.Start(MockNow);
 
     s_MockCycles = 1030;
-    CHECK_EQUAL(30, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(30, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, StartWithoutUpdateDiscardsPreviousReference)
@@ -333,7 +335,7 @@ TEST(Stopwatch, StartWithoutUpdateDiscardsPreviousReference)
     sw.Start(MockNow); // no Update() in between
 
     s_MockCycles = 5010;
-    CHECK_EQUAL(10, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(10, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, StartAtZeroCounterIsTreatedAsNotStarted)
@@ -345,10 +347,10 @@ TEST(Stopwatch, StartAtZeroCounterIsTreatedAsNotStarted)
     sw.Start(MockNow);
 
     s_MockCycles = 100;
-    CHECK_EQUAL(0, (int64_t)sw.Update(MockNow)); // acts as the start point
+    CHECK_EQUAL(0, (int)sw.Update(MockNow)); // acts as the start point
 
     s_MockCycles = 130;
-    CHECK_EQUAL(30, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(30, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, ZeroReadingInUpdateReArmsStartPoint)
@@ -365,7 +367,7 @@ TEST(Stopwatch, ZeroReadingInUpdateReArmsStartPoint)
     (void)sw.Update(MockNow);
 
     s_MockCycles = 50;
-    CHECK_EQUAL(0, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(0, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, HandlesCounterWrapAround)
@@ -377,7 +379,7 @@ TEST(Stopwatch, HandlesCounterWrapAround)
     sw.Start(MockNow);
 
     s_MockCycles = 5;
-    CHECK_EQUAL(15, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(15, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, WrapAroundThenContinuesNormally)
@@ -388,10 +390,10 @@ TEST(Stopwatch, WrapAroundThenContinuesNormally)
     sw.Start(MockNow);
 
     s_MockCycles = 5;
-    CHECK_EQUAL(15, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(15, (int)sw.Update(MockNow));
 
     s_MockCycles = 25;
-    CHECK_EQUAL(20, (int64_t)sw.Update(MockNow));
+    CHECK_EQUAL(20, (int)sw.Update(MockNow));
 }
 
 TEST(Stopwatch, AcceptsLambdaTimeSource)
@@ -403,7 +405,7 @@ TEST(Stopwatch, AcceptsLambdaTimeSource)
     sw.Start(now);
 
     counter = 60;
-    CHECK_EQUAL(50, (int64_t)sw.Update(now));
+    CHECK_EQUAL(50, (int)sw.Update(now));
 }
 
 TEST(Stopwatch, AcceptsFunctorTimeSource)
@@ -415,7 +417,7 @@ TEST(Stopwatch, AcceptsFunctorTimeSource)
     sw.Start(now);
 
     s_MockCycles = 100;
-    CHECK_EQUAL(60, (int64_t)sw.Update(now));
+    CHECK_EQUAL(60, (int)sw.Update(now));
 }
 
 TEST(Stopwatch, AcceptsFunctionPointerTimeSource)
@@ -427,7 +429,7 @@ TEST(Stopwatch, AcceptsFunctionPointerTimeSource)
     sw.Start(now);
 
     s_MockCycles = 107;
-    CHECK_EQUAL(100, (int64_t)sw.Update(now));
+    CHECK_EQUAL(100, (int)sw.Update(now));
 }
 
 TEST(Stopwatch, TimeSourceCalledOncePerCall)
@@ -439,10 +441,10 @@ TEST(Stopwatch, TimeSourceCalledOncePerCall)
     sw.Start(now);
     CHECK_EQUAL(1, calls);
 
-    CHECK_EQUAL(10, (int64_t)sw.Update(now));
+    CHECK_EQUAL(10, (int)sw.Update(now));
     CHECK_EQUAL(2, calls);
 
-    CHECK_EQUAL(10, (int64_t)sw.Update(now));
+    CHECK_EQUAL(10, (int)sw.Update(now));
     CHECK_EQUAL(3, calls);
 }
 
@@ -457,8 +459,8 @@ TEST(Stopwatch, IndependentInstances)
     b.Start(MockNow);
 
     s_MockCycles = 200;
-    CHECK_EQUAL(100, (int64_t)a.Update(MockNow));
-    CHECK_EQUAL(50, (int64_t)b.Update(MockNow));
+    CHECK_EQUAL(100, (int)a.Update(MockNow));
+    CHECK_EQUAL(50, (int)b.Update(MockNow));
 }
 
 // ============================================================================ //
@@ -536,22 +538,6 @@ struct PolledHost
 
 static void At(int64_t now) { stk::SetTimeNowMsec(now); }
 
-template <class Fn>
-static void TimerExpectAssert(Fn fn)
-{
-    try
-    {
-        g_TestContext.ExpectAssert(true);
-        fn();
-        CHECK(false); // should asssert in a DEBUG build
-    }
-    catch (TestAssertPassed &pass)
-    {
-        CHECK(true);
-        g_TestContext.ExpectAssert(false);
-    }
-}
-
 TEST_GROUP(TimerHost)
 {
     void setup()
@@ -573,8 +559,8 @@ TEST(TimerHost, Timer_InitialState)
     TestTimer t;
 
     CHECK_FALSE(t.IsActive());
-    CHECK_EQUAL(0, t.GetDeadline());
-    CHECK_EQUAL(0, t.GetTimestamp());
+    CHECK_EQUAL(0, (int)t.GetDeadline());
+    CHECK_EQUAL(0, (int)t.GetTimestamp());
     CHECK_EQUAL(0U, t.GetPeriod());
     CHECK_EQUAL(0U, t.GetDelay());
     CHECK_EQUAL(0U, t.GetRemainingTicks());
@@ -618,7 +604,7 @@ TEST(TimerHost, Process_RequiresPolledMode)
 {
     TH host;
 
-    TimerExpectAssert([&]() { STK_UNUSED(host.Process()); });
+    TestExpectAssert([&]() { STK_UNUSED(host.Process()); });
 }
 
 TEST(TimerHost, InvalidArguments_Assert)
@@ -628,14 +614,14 @@ TEST(TimerHost, InvalidArguments_Assert)
 
     const uint32_t too_big = static_cast<uint32_t>(WAIT_INFINITE) + 1U;
 
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.Start(t, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.Start(t, 10, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.Restart(t, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.Restart(t, 10, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.StartOrReset(t, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.StartOrReset(t, 10, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.StartSync(t, too_big)); });
-    TimerExpectAssert([&]() { STK_UNUSED(p.host.RestartSync(t, 10, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.Start(t, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.Start(t, 10, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.Restart(t, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.Restart(t, 10, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.StartOrReset(t, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.StartOrReset(t, 10, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.StartSync(t, too_big)); });
+    TestExpectAssert([&]() { STK_UNUSED(p.host.RestartSync(t, 10, too_big)); });
 }
 
 // ---- polled mode: one-shot and periodic timers ----
@@ -660,7 +646,7 @@ TEST(TimerHost, Polled_OneShot)
 
     CHECK_EQUAL(50, p.host.Process()); // executes the command, the deadline is 50 ticks away
     CHECK_TRUE(t.IsActive());
-    CHECK_EQUAL(50, t.GetDeadline());
+    CHECK_EQUAL(50, (int)t.GetDeadline());
     CHECK_EQUAL(50U, t.GetDelay());
     CHECK_EQUAL(0U, t.GetPeriod());
     CHECK_EQUAL(50U, t.GetRemainingTicks());
@@ -675,9 +661,9 @@ TEST(TimerHost, Polled_OneShot)
     CHECK_EQUAL(WAIT_INFINITE, p.host.Process()); // a one-shot timer does not keep the host busy
     CHECK_EQUAL(1, t.count);
     CHECK_TRUE(t.last_host == &p.host);
-    CHECK_EQUAL(50, t.last_now);
-    CHECK_EQUAL(50, t.GetTimestamp());
-    CHECK_EQUAL(50, p.host.GetTimeNow());
+    CHECK_EQUAL(50, (int)t.last_now);
+    CHECK_EQUAL(50, (int)t.GetTimestamp());
+    CHECK_EQUAL(50, (int)p.host.GetTimeNow());
     CHECK_FALSE(t.IsActive());
     CHECK_EQUAL(0U, t.GetRemainingTicks());
     CHECK_TRUE(p.host.IsEmpty());
@@ -702,7 +688,7 @@ TEST(TimerHost, Polled_Periodic)
     CHECK_EQUAL(20, p.host.Process()); // fired, reloaded: next deadline is 30
     CHECK_EQUAL(1, t.count);
     CHECK_TRUE(t.IsActive());
-    CHECK_EQUAL(30, t.GetDeadline());
+    CHECK_EQUAL(30, (int)t.GetDeadline());
 
     At(30);
     CHECK_EQUAL(20, p.host.Process());
@@ -733,7 +719,7 @@ TEST(TimerHost, Polled_Periodic_Overdue_CatchesUp)
 
     CHECK_EQUAL(15, p.host.Process()); // 4th and last one, 90 - 75
     CHECK_EQUAL(4, t.count);
-    CHECK_EQUAL(90, t.GetDeadline());
+    CHECK_EQUAL(90, (int)t.GetDeadline());
 }
 
 TEST(TimerHost, Polled_MultipleTimers_OrderAndNextSleep)
@@ -774,7 +760,7 @@ TEST(TimerHost, Polled_Start_ActiveTimer)
 
     CHECK_RES(TH::RES_ACTIVE, p.host.Start(t, 10)); // nothing is queued
     CHECK_EQUAL(50, p.host.Process());
-    CHECK_EQUAL(50, t.GetDeadline());
+    CHECK_EQUAL(50, (int)t.GetDeadline());
 }
 
 // two Start() calls before the tick: the second one is dropped by the tick task (the timer is active by then)
@@ -787,7 +773,7 @@ TEST(TimerHost, Polled_Start_Twice_FirstWins)
     CHECK_RES(TH::RES_OK, p.host.Start(t, 10));
 
     CHECK_EQUAL(50, p.host.Process());
-    CHECK_EQUAL(50, t.GetDeadline());
+    CHECK_EQUAL(50, (int)t.GetDeadline());
 }
 
 TEST(TimerHost, Polled_Stop)
@@ -834,7 +820,7 @@ TEST(TimerHost, Polled_Reset)
     At(30);
     CHECK_RES(TH::RES_OK, p.host.Reset(periodic));
     CHECK_EQUAL(70, p.host.Process()); // one-shot: 100 - 30
-    CHECK_EQUAL(130, periodic.GetDeadline()); // restarted from the call time with the period
+    CHECK_EQUAL(130, (int)periodic.GetDeadline()); // restarted from the call time with the period
 }
 
 TEST(TimerHost, Polled_Restart)
@@ -853,7 +839,7 @@ TEST(TimerHost, Polled_Restart)
     At(10);
     CHECK_RES(TH::RES_OK, p.host.Restart(t, 100));
     CHECK_EQUAL(100, p.host.Process());
-    CHECK_EQUAL(110, t.GetDeadline());
+    CHECK_EQUAL(110, (int)t.GetDeadline());
     CHECK_EQUAL(0U, t.GetPeriod());
     CHECK_EQUAL(0, t.count);
 }
@@ -870,7 +856,7 @@ TEST(TimerHost, Polled_Restart_Coalesced_LatestCallWins)
     CHECK_RES(TH::RES_OK, p.host.Restart(t, 30, 7));
 
     CHECK_EQUAL(30, p.host.Process());
-    CHECK_EQUAL(35, t.GetDeadline()); // call time and arguments of the last call
+    CHECK_EQUAL(35, (int)t.GetDeadline()); // call time and arguments of the last call
     CHECK_EQUAL(30U, t.GetDelay());
     CHECK_EQUAL(7U, t.GetPeriod());
 }
@@ -902,19 +888,19 @@ TEST(TimerHost, Polled_StartOrReset)
     At(5);
     CHECK_RES(TH::RES_OK, p.host.StartOrReset(t, 99, 99));
     CHECK_EQUAL(10, p.host.Process());
-    CHECK_EQUAL(15, t.GetDeadline());
+    CHECK_EQUAL(15, (int)t.GetDeadline());
     CHECK_EQUAL(20U, t.GetDelay());
     CHECK_EQUAL(10U, t.GetPeriod());
 
     // active one-shot: nothing happens (started at tick 5, so its deadline is 55)
     CHECK_RES(TH::RES_OK, p.host.Start(one_shot, 50));
     p.host.Process();
-    CHECK_EQUAL(55, one_shot.GetDeadline());
+    CHECK_EQUAL(55, (int)one_shot.GetDeadline());
 
     At(8);
     CHECK_RES(TH::RES_OK, p.host.StartOrReset(one_shot, 10));
     p.host.Process();
-    CHECK_EQUAL(55, one_shot.GetDeadline());
+    CHECK_EQUAL(55, (int)one_shot.GetDeadline());
 
     // calls of the same timer are merged like Restart()
     CHECK_RES(TH::RES_OK, p.host.StartOrReset(t, 5, 5));
@@ -944,13 +930,13 @@ TEST(TimerHost, Polled_SetPeriod)
     // the new period is used from the next reload: the current deadline is not changed
     CHECK_RES(TH::RES_OK, p.host.SetPeriod(t, 50));
     CHECK_EQUAL(20, p.host.Process());
-    CHECK_EQUAL(30, t.GetDeadline());
+    CHECK_EQUAL(30, (int)t.GetDeadline());
     CHECK_EQUAL(50U, t.GetPeriod());
 
     At(30);
     p.host.Process();
     CHECK_EQUAL(2, t.count);
-    CHECK_EQUAL(80, t.GetDeadline());
+    CHECK_EQUAL(80, (int)t.GetDeadline());
 }
 
 // ---- synchronous API: a polled host can not wait, the commands are queued ----
@@ -969,7 +955,7 @@ TEST(TimerHost, Polled_SyncCommands_AreQueued)
     At(10);
     CHECK_RES(TH::RES_QUEUED, p.host.ResetSync(t));
     p.host.Process();
-    CHECK_EQUAL(25, t.GetDeadline()); // 10 + period
+    CHECK_EQUAL(25, (int)t.GetDeadline()); // 10 + period
 
     At(12);
     CHECK_RES(TH::RES_QUEUED, p.host.SetPeriodSync(t, 40));
@@ -979,7 +965,7 @@ TEST(TimerHost, Polled_SyncCommands_AreQueued)
     At(14);
     CHECK_RES(TH::RES_QUEUED, p.host.RestartSync(t, 100));
     p.host.Process();
-    CHECK_EQUAL(114, t.GetDeadline());
+    CHECK_EQUAL(114, (int)t.GetDeadline());
     CHECK_EQUAL(0U, t.GetPeriod());
 
     CHECK_RES(TH::RES_QUEUED, p.host.StopSync(t));
@@ -1005,7 +991,7 @@ TEST(TimerHost, Polled_ChangeAndActivateSync)
     CHECK_RES(TH::RES_QUEUED, p.host.ActivateSync(t));
     CHECK_EQUAL(5, p.host.Process());
     CHECK_TRUE(t.IsActive());
-    CHECK_EQUAL(105, t.GetDeadline());
+    CHECK_EQUAL(105, (int)t.GetDeadline());
 
     // an active timer is not changed (and the command is dropped)
     CHECK_RES(TH::RES_QUEUED, p.host.ChangeSync(t, 1, 1));
@@ -1013,7 +999,7 @@ TEST(TimerHost, Polled_ChangeAndActivateSync)
     p.host.Process();
     CHECK_EQUAL(5U, t.GetDelay());
     CHECK_EQUAL(9U, t.GetPeriod());
-    CHECK_EQUAL(105, t.GetDeadline());
+    CHECK_EQUAL(105, (int)t.GetDeadline());
 }
 
 TEST(TimerHost, Polled_SyncCommands_NotCoalesced)
@@ -1094,7 +1080,7 @@ TEST(TimerHost, Polled_Callback_RearmsItsTimer)
 
     CHECK_EQUAL(10, p.host.Process());
     CHECK_TRUE(t.IsActive());
-    CHECK_EQUAL(20, t.GetDeadline());
+    CHECK_EQUAL(20, (int)t.GetDeadline());
 
     At(20);
     p.host.Process();
@@ -1327,15 +1313,15 @@ TEST(TimerHost, TaskMode_Initialize_InvalidArguments_Assert)
 
     kernel.Initialize();
 
-    TimerExpectAssert([&]() { STK_UNUSED(host.Initialize(NULL, ACCESS_USER)); });
+    TestExpectAssert([&]() { STK_UNUSED(host.Initialize(NULL, ACCESS_USER)); });
 
     TH::Config no_tick;
     no_tick.tick_weight = NO_WEIGHT;
-    TimerExpectAssert([&]() { STK_UNUSED(host.Initialize(&kernel, ACCESS_USER, no_tick)); });
+    TestExpectAssert([&]() { STK_UNUSED(host.Initialize(&kernel, ACCESS_USER, no_tick)); });
 
     TH::Config no_handler;
     no_handler.handler_weight = NO_WEIGHT;
-    TimerExpectAssert([&]() { STK_UNUSED(host.Initialize(&kernel, ACCESS_USER, no_handler)); });
+    TestExpectAssert([&]() { STK_UNUSED(host.Initialize(&kernel, ACCESS_USER, no_handler)); });
 }
 
 // ---- task mode: the bodies of the tick task and of the handler task ----
@@ -2241,7 +2227,7 @@ TEST(TimerHost, Polled_Reset_TimerBecameOneShotBeforeExecution_IsNotReset)
     CHECK_EQUAL(50, (int)p.host.Process()); // Restart() first, Reset() finds an active one-shot (RES_NOT_PERIODIC)
     CHECK_TRUE(t.IsActive());
     CHECK_EQUAL(0U, t.GetPeriod());
-    CHECK_EQUAL(55, t.GetDeadline()); // not moved by Reset()
+    CHECK_EQUAL(55, (int)t.GetDeadline()); // not moved by Reset()
 }
 
 TEST(TimerHost, Polled_SetPeriod_TimerStoppedBeforeExecution_IsNotChanged)
