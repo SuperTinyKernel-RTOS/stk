@@ -73,7 +73,7 @@
 #ifndef STK_EXTERNAL_TICK
     #define STK_EXTERNAL_TICK (0U)
 #endif
-      
+
 /*! \def   STK_STRICT_COMPLIANCY
     \brief Allow the use of workarounds to make binary smaller and faster.
     \note  Applied workarounds will break safety-critical rules (MISRA, etc).
@@ -451,8 +451,8 @@
 #elif defined(__ICCARM__)
     static __stk_forceinline void __stk_full_memfence() { __DMB(); }
 #elif defined(_MSC_VER)
-    static __stk_forceinline void __stk_full_memfence() 
-    { 
+    static __stk_forceinline void __stk_full_memfence()
+    {
     #if defined(_M_ARM64) || defined(_M_ARM64EC)
         __dmb(_ARM64_BARRIER_SY);
     #elif defined(_M_AMD64) || defined(_M_IX86)
@@ -700,34 +700,26 @@
 */
 #ifndef STK_STACK_SIZE_MIN
     #ifdef __riscv
+        #if defined(__riscv_flen) && (__riscv_flen != 0)
+            // 32 FP registers * (__riscv_flen / 8) bytes / sizeof(Word) + 4 words margin (fcsr/alignment)
+            #define STK_FP_STACK_WORDS (((32U * (__riscv_flen / 8U)) + sizeof(uintptr_t) - 1U) / sizeof(uintptr_t) + 4U)
+        #else
+            #define STK_FP_STACK_WORDS (0U)
+        #endif
+
         #if defined(__riscv_32e) && (__riscv_32e == 1)
             // RISC-V RV32E (Embedded): Small 16-register file.
-            #if !defined(__riscv_flen) || (__riscv_flen == 0)
-                #define STK_STACK_SIZE_MIN (36U)
-            #else
-                // FPU present: Requires additional space for 32 FP registers.
-                #define STK_STACK_SIZE_MIN (36U + (__riscv_flen * 2))
-            #endif
+            #define STK_STACK_SIZE_MIN (64U + STK_FP_STACK_WORDS)
         #else
             // Standard RISC-V (RV32I/RV64I): Large 32-register file.
-            // Higher minimum to prevent memory corruption on platforms like RP2350.
-            #if !defined(__riscv_flen) || (__riscv_flen == 0)
-                #define STK_STACK_SIZE_MIN (256U)
-            #else
-                // Standard RISC-V with FPU: Maximum frame allocation.
-                #define STK_STACK_SIZE_MIN (512U + (__riscv_flen * 2))
-            #endif
+            #define STK_STACK_SIZE_MIN (384U + STK_FP_STACK_WORDS)
         #endif
     #elif (defined(_STK_ARCH_ARM_CORTEX_R) || defined(_STK_ARCH_ARM_CORTEX_A)) && defined(__ARM_FP)
         // ARM Cortex-R and Cortex-A with FPU: the task context holds all FPU registers (up to 82 elements).
         #define STK_STACK_SIZE_MIN 128U
     #else
         // ARM Cortex-M and other architectures
-        #if STK_SEGGER_SYSVIEW
-            #define STK_STACK_SIZE_MIN 64U
-        #else
-            #define STK_STACK_SIZE_MIN 64U
-        #endif
+        #define STK_STACK_SIZE_MIN 64U
     #endif
 #endif
 

@@ -30,7 +30,7 @@ STK_TEST_DECL_ASSERT;
     #define STK_TASK
 #elif defined(_STK_ARCH_RISC_V)
     #define _STK_TIMER_TEST_TASKS_MAX 5
-    #define _STK_TIMER_STACK_SIZE     384
+    #define _STK_TIMER_STACK_SIZE     Max<uint32_t>(384U, STK_STACK_SIZE_MIN)
     #define STK_TASK                  static
 #elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
     #define _STK_TIMER_TEST_TASKS_MAX 5
@@ -358,7 +358,9 @@ class RestartTimerTask : public Task<_STK_TIMER_STACK_SIZE, _AccessMode>
 
 public:
     RestartTimerTask(uint8_t task_id, int32_t) : m_task_id(task_id)
-    {}
+    {
+        g_SharedCounter = -1;
+    }
 
 private:
     void Run()
@@ -389,14 +391,24 @@ private:
 
             // Verify: timer fired after restart, elapsed ~50ms, timer inactive (one-shot)
             if (restarted && (g_ExpiredCount == (count_before_restart + 1)) && (elapsed >= 45) && (elapsed <= 65) && !timer.IsActive())
+            {
                 g_SharedCounter = 1;
+            }
+            else
+            {
+                printf("restart timer: failed g_SharedCounter - restarted=%d expired=%d count=%d elapsed=%d active=%d\n",
+                    (int)restarted, (int)g_ExpiredCount, (int)g_SharedCounter, (int)elapsed, (int)timer.IsActive());
+
+                g_SharedCounter = 0;
+            }
         }
         else
         if (m_task_id == 0)
         {
-            stk::Sleep(200);
+            while (g_SharedCounter < 0)
+                stk::Sleep(_STK_TIMER_TEST_SHORT_SLEEP);
 
-            printf("restart timer: count=%d (expected 2)\n", (int)g_ExpiredCount);
+            printf("restart timer: count=%d (expected 2) shared=%d\n", (int)g_ExpiredCount, (int)g_SharedCounter);
 
             if (g_SharedCounter == 1)
                 g_TestResult = 1;

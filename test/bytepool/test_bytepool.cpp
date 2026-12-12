@@ -27,13 +27,19 @@ STK_TEST_DECL_ASSERT;
 #define _STK_POOL_TEST_SHORT_SLEEP 10
 #define _STK_POOL_TEST_LONG_SLEEP  100
 
-// Main test pool: 512 bytes = 8 uniform blocks of 64 bytes (56 payload + 8 header) when all allocations
+// Main test pool: 512 bytes = 8 uniform blocks of 64 bytes (payload + header) when all allocations
 // use _STK_POOL_BLK_PAYLOAD, which makes exhaustion, adjacency and fragmentation easy to reason about.
 #define _STK_POOL_STORAGE_SIZE     512U
 // Overrun guard word cost per allocation (STK_MEMORY_BYTEPOOL_GUARD=1), 0 otherwise. Request sizes below are
 // reduced by it so every block keeps the same total size (payload + guard + header) in both configurations.
+// Header size and block alignment are target dependent (8 bytes on ARM, 16 bytes on RISC-V, where
+// alignof(std::max_align_t) is 16), therefore payload sizes are derived from them.
 #define _STK_POOL_GUARD            ((STK_MEMORY_BYTEPOOL_GUARD != 0) ? 4U : 0U)
-#define _STK_POOL_BLK_PAYLOAD      (56U - _STK_POOL_GUARD)
+#define _STK_POOL_ALIGN            (stk::memory::BytePool::BLOCK_ALIGN)
+#define _STK_POOL_HEADER           (stk::memory::BytePool::HEADER_SIZE)
+#define _STK_POOL_BLK_SIZE         64U
+#define _STK_POOL_BLK_PAYLOAD      (_STK_POOL_BLK_SIZE - _STK_POOL_HEADER - _STK_POOL_GUARD)
+#define _STK_POOL_TWO_BLK_PAYLOAD  ((2U * _STK_POOL_BLK_SIZE) - _STK_POOL_HEADER - _STK_POOL_GUARD)
 #define _STK_POOL_BLK_COUNT        8U
 
 #ifdef __ARM_ARCH_6M__
@@ -71,10 +77,10 @@ static Kernel<KERNEL_DYNAMIC | KERNEL_SYNC | (STK_TICKLESS_IDLE ? KERNEL_TICKLES
     _STK_POOL_TEST_TASKS_MAX, sched::SwitchStrategyRR, PlatformDefault> g_Kernel;
 
 // Shared pool + external-storage buffer used by most tests
-alignas(8) static uint8_t g_PoolStorage[_STK_POOL_STORAGE_SIZE];
+alignas(_STK_POOL_ALIGN) static uint8_t g_PoolStorage[_STK_POOL_STORAGE_SIZE];
 
 // Small pool storage used by SplitCoalesce / StorageMode
-alignas(8) static uint8_t g_SmallStorage[128];
+alignas(_STK_POOL_ALIGN) static uint8_t g_SmallStorage[128];
 
 static stk::memory::BytePool *g_Pool = nullptr;
 
@@ -102,7 +108,7 @@ static volatile int32_t g_CancelParam            = 0;
 // the waits on the destroyed pool is reported through g_VictimResult[] / g_VictimGotBlock[] / g_VictimElapsed[] above
 // (index 0: task 1, index 1: task 2).
 alignas(stk::memory::BytePool) static uint8_t g_DeletePoolObj[sizeof(stk::memory::BytePool)];
-alignas(8) static uint8_t                     g_DeleteStorage[2U * 64U];
+alignas(_STK_POOL_ALIGN) static uint8_t      g_DeleteStorage[2U * _STK_POOL_BLK_SIZE];
 static stk::memory::BytePool * volatile       g_DeletePool          = nullptr;
 static const uint8_t                          DELETED_FILL          = 0xDD;
 static ITask * volatile                       g_DeleteVictim2       = nullptr;      // second waiter (task 2), published right before it blocks
@@ -176,9 +182,9 @@ static void ReleaseAll(void **blocks)
     }
 }
 
-static bool IsAligned8(const void *ptr)
+static bool IsAligned(const void *ptr)
 {
-    return ((reinterpret_cast<uintptr_t>(ptr) & 7U) == 0U);
+    return ((reinterpret_cast<uintptr_t>(ptr) & (_STK_POOL_ALIGN - 1U)) == 0U);
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +220,7 @@ private:
             // Allocate one block non-blocking
             void *blk = g_Pool->TryAlloc(64U);
             ok &= (blk != nullptr);
-            ok &= IsAligned8(blk);
+            ok &= IsAligned(blk);
 
             // 64-byte payload + header taken from the single free fragment
             size_t available, largest, fragments;
@@ -277,7 +283,7 @@ private:
             for (size_t i = 0; i < _STK_POOL_BLK_COUNT; ++i)
             {
                 ok &= (blocks[i] != nullptr);
-                ok &= IsAligned8(blocks[i]);
+                ok &= IsAligned(blocks[i]);
 
                 if (blocks[i] != nullptr)
                     memset(blocks[i], (int)(0x10 + i), _STK_POOL_BLK_PAYLOAD);
@@ -353,9 +359,11 @@ private:
 
             // --- part 1: adjacent frees are merged, first-fit reuses the merged hole ---
 
-            uint8_t *a = static_cast<uint8_t *>(g_Pool->TryAlloc(24U - _STK_POOL_GUARD)); // 32-byte block
-            uint8_t *b = static_cast<uint8_t *>(g_Pool->TryAlloc(24U - _STK_POOL_GUARD));
-            uint8_t *c = static_cast<uint8_t *>(g_Pool->TryAlloc(24U - _STK_POOL_GUARD));
+            const size_t quarter_payload = (32U - _STK_POOL_HEADER - _STK_POOL_GUARD);
+
+            uint8_t *a = static_cast<uint8_t *>(g_Pool->TryAlloc(quarter_payload)); // 32-byte block
+            uint8_t *b = static_cast<uint8_t *>(g_Pool->TryAlloc(quarter_payload));
+            uint8_t *c = static_cast<uint8_t *>(g_Pool->TryAlloc(quarter_payload));
 
             ok &= (a != nullptr) && (b != nullptr) && (c != nullptr);
 
@@ -391,8 +399,9 @@ private:
 
             stk::memory::BytePool small_pool(g_SmallStorage, sizeof(g_SmallStorage)); // 2 x 64-byte blocks
 
-            uint8_t *p1 = static_cast<uint8_t *>(small_pool.TryAlloc(56U - _STK_POOL_GUARD)); // 64-byte block, 64 bytes remain
-            uint8_t *p2 = static_cast<uint8_t *>(small_pool.TryAlloc(48U - _STK_POOL_GUARD)); // needs 56: remainder 8 < 16, no split
+            uint8_t *p1 = static_cast<uint8_t *>(small_pool.TryAlloc(_STK_POOL_BLK_PAYLOAD)); // 64-byte block, 64 bytes remain
+            // needs 64 - BLOCK_ALIGN bytes: the remainder is smaller than a minimal block (header + BLOCK_ALIGN), no split
+            uint8_t *p2 = static_cast<uint8_t *>(small_pool.TryAlloc(_STK_POOL_BLK_PAYLOAD - _STK_POOL_ALIGN));
 
             ok &= (p1 != nullptr) && (p2 != nullptr);
 
@@ -402,12 +411,12 @@ private:
 
             if (p2 != nullptr)
             {
-                memset(p2, 0xCD, 56U - _STK_POOL_GUARD); // the full 56-byte payload must be usable
+                memset(p2, 0xCD, _STK_POOL_BLK_PAYLOAD); // the full payload of the block must be usable
                 ok &= small_pool.Free(p2);
             }
 
             small_pool.GetInfo(sa, sl, sf);
-            ok &= (sa == (56U - _STK_POOL_GUARD)) && (sl == sa) && (sf == 1U);
+            ok &= (sa == _STK_POOL_BLK_PAYLOAD) && (sl == sa) && (sf == 1U);
 
             if (p1 != nullptr)
                 ok &= small_pool.Free(p1); // merges forward with the free second block
@@ -521,7 +530,7 @@ private:
 
             stk::Sleep(_STK_POOL_TEST_SHORT_SLEEP * 2); // task 1 is blocked by now
 
-            // one 64-byte block is not enough for 120 bytes (needs 128 incl. header)
+            // one 64-byte block is not enough for a two-block request (needs 128 incl. header)
             g_Pool->Free(blocks[3]);
             blocks[3] = nullptr;
             stk::Sleep(_STK_POOL_TEST_SHORT_SLEEP * 2);
@@ -542,11 +551,11 @@ private:
         {
             stk::Sleep(_STK_POOL_TEST_SHORT_SLEEP); // let task 0 fill pool first
 
-            uint8_t *blk = static_cast<uint8_t *>(g_Pool->Alloc(120U - _STK_POOL_GUARD)); // blocking
+            uint8_t *blk = static_cast<uint8_t *>(g_Pool->Alloc(_STK_POOL_TWO_BLK_PAYLOAD)); // blocking
 
             if (blk != nullptr)
             {
-                memset(blk, 0x5A, 120U - _STK_POOL_GUARD);
+                memset(blk, 0x5A, _STK_POOL_TWO_BLK_PAYLOAD);
                 g_SharedCounter = 1;
                 g_Pool->Free(blk);
             }
@@ -623,7 +632,7 @@ private:
         {
             stk::Sleep(_STK_POOL_TEST_SHORT_SLEEP);
 
-            // 248 bytes payload + header = 4 blocks
+            // payload + header = 4 blocks
             void *blk = g_Pool->Alloc((4U * stk::memory::BytePool::RequiredSize(_STK_POOL_BLK_PAYLOAD)) -
                                       stk::memory::BytePool::HEADER_SIZE - _STK_POOL_GUARD);
             if (blk != nullptr)
@@ -822,7 +831,7 @@ private:
 
             void   *blk     = nullptr;
             int64_t start   = GetTimeNowMs();
-            EWaitResult r   = g_Pool->TimedAllocEx(&blk, 120U - _STK_POOL_GUARD, 100); // needs 2 adjacent blocks
+            EWaitResult r   = g_Pool->TimedAllocEx(&blk, _STK_POOL_TWO_BLK_PAYLOAD, 100); // needs 2 adjacent blocks
             int64_t elapsed = GetTimeNowMs() - start;
 
             // restarting the timeout on every wake-up would give ~170 ms
@@ -880,7 +889,7 @@ private:
 
             if (blk)
             {
-                if (!IsAligned8(blk))
+                if (!IsAligned(blk))
                     ++g_Errors;
 
                 memset(blk, pat, size);
@@ -959,7 +968,7 @@ private:
             ok &= (rec != nullptr);
             if (rec)
             {
-                ok &= IsAligned8(rec);
+                ok &= IsAligned(rec);
                 rec->id    = 42U;
                 rec->value = 0xDEADBEEFU;
                 ok &= (rec->id == 42U) && (rec->value == 0xDEADBEEFU);
@@ -1118,17 +1127,19 @@ private:
 
             typedef stk::memory::BytePool BP;
 
-            ok &= (BP::HEADER_SIZE == 8U);
+            const size_t align = BP::BLOCK_ALIGN;
 
-            ok &= (BP::AlignSize(0U)  == 0U);
-            ok &= (BP::AlignSize(1U)  == 8U);
-            ok &= (BP::AlignSize(8U)  == 8U);
-            ok &= (BP::AlignSize(9U)  == 16U);
-            ok &= (BP::AlignSize(24U) == 24U);
+            ok &= (BP::HEADER_SIZE == ((align > 8U) ? align : 8U));
 
-            ok &= (BP::RequiredSize(1U)  == 16U);
-            ok &= (BP::RequiredSize(8U)  == ((_STK_POOL_GUARD != 0U) ? 24U : 16U));
-            ok &= (BP::RequiredSize(9U)  == 24U);
+            ok &= (BP::AlignSize(0U)         == 0U);
+            ok &= (BP::AlignSize(1U)         == align);
+            ok &= (BP::AlignSize(align)      == align);
+            ok &= (BP::AlignSize(align + 1U) == (2U * align));
+            ok &= (BP::AlignSize(3U * align) == (3U * align));
+
+            ok &= (BP::RequiredSize(1U)         == (align + BP::HEADER_SIZE));
+            ok &= (BP::RequiredSize(align)      == (((_STK_POOL_GUARD != 0U) ? (2U * align) : align) + BP::HEADER_SIZE));
+            ok &= (BP::RequiredSize(align + 1U) == ((2U * align) + BP::HEADER_SIZE));
             ok &= (BP::RequiredSize(_STK_POOL_BLK_PAYLOAD) == (_STK_POOL_BLK_PAYLOAD + _STK_POOL_GUARD + BP::HEADER_SIZE));
 
             ok &= (g_Pool->GetSize() == _STK_POOL_STORAGE_SIZE);
@@ -1149,7 +1160,7 @@ private:
 
 /*! \class StorageModeTask
     \brief Verifies accessors and basic operation for external storage, heap storage, the smallest
-           valid external buffer, and an external buffer that is not 8-byte aligned.
+           valid external buffer, and an external buffer that is not BLOCK_ALIGN aligned.
 */
 template <EAccessMode _AccessMode>
 class StorageModeTask : public Task<_STK_POOL_STACK_SIZE, _AccessMode>
@@ -1177,7 +1188,7 @@ private:
                 stk::memory::BytePool heap_pool(heap_size);
 
                 ok &= heap_pool.IsStorageValid();
-                ok &= (heap_pool.GetSize() >= (heap_size - 7U)) && (heap_pool.GetSize() <= heap_size);
+                ok &= (heap_pool.GetSize() >= (heap_size - (_STK_POOL_ALIGN - 1U))) && (heap_pool.GetSize() <= heap_size);
 
                 void *blk = heap_pool.TryAlloc(100U - _STK_POOL_GUARD);
                 ok &= (blk != nullptr);
@@ -1192,15 +1203,15 @@ private:
                 ok &= (f == 1U) && (a == heap_pool.GetMaxRequest()) && (l == a);
             }
 
-            // Smallest valid external buffer: one header + 8 bytes payload
-            alignas(8) static uint8_t tiny[16];
+            // Smallest valid external buffer: one header + BLOCK_ALIGN bytes of payload
+            alignas(_STK_POOL_ALIGN) static uint8_t tiny[_STK_POOL_HEADER + _STK_POOL_ALIGN];
             {
                 stk::memory::BytePool tiny_pool(tiny, sizeof(tiny));
 
                 ok &= tiny_pool.IsStorageValid();
-                ok &= (tiny_pool.GetMaxRequest() == (8U - _STK_POOL_GUARD));
+                ok &= (tiny_pool.GetMaxRequest() == (_STK_POOL_ALIGN - _STK_POOL_GUARD));
 
-                void *blk = tiny_pool.TryAlloc(8U - _STK_POOL_GUARD);
+                void *blk = tiny_pool.TryAlloc(_STK_POOL_ALIGN - _STK_POOL_GUARD);
                 ok &= (blk != nullptr);
                 ok &= (tiny_pool.TryAlloc(1U) == nullptr); // nothing left
                 if (blk != nullptr)
@@ -1208,21 +1219,21 @@ private:
             }
 
             // Misaligned external buffer: the unusable head/tail bytes are trimmed
-            alignas(8) static uint8_t raw[72];
+            alignas(_STK_POOL_ALIGN) static uint8_t raw[_STK_POOL_BLK_SIZE + _STK_POOL_ALIGN];
             {
-                stk::memory::BytePool mis_pool(raw + 1, (sizeof(raw) - 1U)); // 71 bytes, start is off by one
+                stk::memory::BytePool mis_pool(raw + 1, (sizeof(raw) - 1U)); // start is off by one
 
                 ok &= mis_pool.IsStorageValid();
-                ok &= (mis_pool.GetSize() == 64U);       // 7 head bytes skipped, 64 bytes usable
-                ok &= (mis_pool.GetMaxRequest() == (56U - _STK_POOL_GUARD));
+                ok &= (mis_pool.GetSize() == _STK_POOL_BLK_SIZE); // BLOCK_ALIGN - 1 head bytes skipped
+                ok &= (mis_pool.GetMaxRequest() == _STK_POOL_BLK_PAYLOAD);
 
-                void *blk = mis_pool.TryAlloc(56U - _STK_POOL_GUARD);
+                void *blk = mis_pool.TryAlloc(_STK_POOL_BLK_PAYLOAD);
                 ok &= (blk != nullptr);
-                ok &= IsAligned8(blk);
-                ok &= (static_cast<uint8_t *>(blk) >= (raw + 8)) && (static_cast<uint8_t *>(blk) < (raw + sizeof(raw)));
+                ok &= IsAligned(blk);
+                ok &= (static_cast<uint8_t *>(blk) >= (raw + _STK_POOL_ALIGN)) && (static_cast<uint8_t *>(blk) < (raw + sizeof(raw)));
                 if (blk != nullptr)
                 {
-                    memset(blk, 0x77, 56U - _STK_POOL_GUARD);
+                    memset(blk, 0x77, _STK_POOL_BLK_PAYLOAD);
                     ok &= mis_pool.Free(blk);
                 }
             }
@@ -1738,7 +1749,7 @@ private:
             ok &= (o1 != nullptr);
             if (o1 != nullptr)
             {
-                ok &= IsAligned8(o1);
+                ok &= IsAligned(o1);
                 ok &= (o1->a == 0x11U) && (o1->b == 0x22U) && (o1->canary == TrackedObj::CANARY);
             }
             ok &= (g_ObjCtors == 1) && (g_ObjDtors == 0);
@@ -1907,7 +1918,7 @@ private:
             ok &= (whole != nullptr);
             if (whole != nullptr)
             {
-                ok &= IsAligned8(whole);
+                ok &= IsAligned(whole);
                 ok &= (sp.TryAlloc(1U) == nullptr);
 
                 // the storage is private to this pool, the shared test pool is not involved
@@ -1927,7 +1938,7 @@ private:
             g_ObjDtors = 0;
             {
                 stk::memory::PoolPtr<TrackedObj, BP> obj = sp.TryMakeT<TrackedObj>(21U, 42U);
-                ok &= static_cast<bool>(obj) && (obj->a == 21U) && (obj->b == 42U) && IsAligned8(obj.Get());
+                ok &= static_cast<bool>(obj) && (obj->a == 21U) && (obj->b == 42U) && IsAligned(obj.Get());
                 ok &= (sp.GetStats().allocated > 0U);
             }
             ok &= (g_ObjCtors == 1) && (g_ObjDtors == 1);
@@ -2066,7 +2077,7 @@ private:
         const int64_t start = GetTimeNowMs();
 
         if (pool != nullptr)
-            r = pool->TimedAllocEx(&blk, 120U - _STK_POOL_GUARD, WAIT_INFINITE); // both blocks: the largest valid request
+            r = pool->TimedAllocEx(&blk, _STK_POOL_TWO_BLK_PAYLOAD, WAIT_INFINITE); // both blocks: the largest valid request
 
         g_VictimElapsed[1]  = GetTimeNowMs() - start;
         g_VictimResult[1]   = static_cast<int32_t>(r);

@@ -14,6 +14,11 @@
 #include <time.h>
 #include <sys/time.h>
 #include <errno.h>
+#include <string.h>
+
+#if !defined(STK_TRACE_SEMIHOSTING_DEBUG) && !defined(STK_TRACE_SEMIHOSTING)
+    #define STK_TRACE_SEMIHOSTING_DEBUG
+#endif
 
 /*! \file  semihosting.c
     \brief RISC-V semihosting back-end of the C library (console output and input through the debugger).
@@ -44,7 +49,8 @@ extern time_t time(time_t *_timer);
 
 /*! \name  Semihosting operations.
     \see   https://wiki.segger.com/Semihosting
-*/#define SEMIHOSTING_SYS_OPEN            (0x01)
+*/
+#define SEMIHOSTING_SYS_OPEN            (0x01)
 #define SEMIHOSTING_SYS_CLOSE           (0x02)
 #define SEMIHOSTING_SYS_WRITEC          (0x03)
 #define SEMIHOSTING_SYS_WRITE0          (0x04)
@@ -66,8 +72,11 @@ extern time_t time(time_t *_timer);
 #define SEMIHOSTING_SYS_HEAPINFO        (0x16)
 #define SEMIHOSTING_EnterSVC            (0x17)
 #define SEMIHOSTING_ReportException     (0x18)
+#define SEMIHOSTING_SYS_EXIT_EXTENDED   (0x20)
 #define SEMIHOSTING_SYS_ELAPSED         (0x30)
 #define SEMIHOSTING_SYS_TICKFREQ        (0x31)
+
+#define SEMIHOSTING_APPLICATION_EXIT    (0x20026U)
 
 /*! \def   SEMIHOSTING_UNIMPLEMENTED
     \brief Stops the CPU (idle state) in a call which is not implemented yet.
@@ -82,7 +91,7 @@ extern time_t time(time_t *_timer);
     \see       https://github.com/riscv-software-src/riscv-semihosting/blob/main/riscv-semihosting-spec.adoc
     \return    Return value of the call.
 */
-static inline __attribute__((always_inline)) int32_t smh_call_host(int32_t reason, const void *arg)
+static inline __attribute__((always_inline)) int32_t stk_semihosting_call(int32_t reason, const void *arg)
 {
     register int32_t value __asm("a0") = reason;
     register const void *parg __asm("a1") = arg;
@@ -104,12 +113,82 @@ static inline __attribute__((always_inline)) int32_t smh_call_host(int32_t reaso
     return value;
 }
 
+__attribute__((noreturn)) void stk_semihosting_exit(int code)
+{
+    const uintptr_t args[2] = { SEMIHOSTING_APPLICATION_EXIT, (uintptr_t)code };
+    (void)stk_semihosting_call(SEMIHOSTING_SYS_EXIT_EXTENDED, args);
+
+    for (;;) { __asm volatile("wfi"); }
+}
+
 /*! \brief     Write a null-terminated string to the host console.
     \param[in] buf: String.
 */
-static inline void smh_write0(const char *buf)
+ssize_t stk_semihosting_puts(const char *buf, size_t nbyte)
 {
-    smh_call_host(SEMIHOSTING_SYS_WRITE0, buf);
+#if defined(STK_TRACE_SEMIHOSTING_DEBUG)
+
+    // SYS_WRITE0 takes a null-terminated string: send the data in chunks with a terminator appended.
+    // Not all debuggers show it (SEGGER J-Link GDB server does not), use the default STDOUT channel then.
+    char chunk[32];
+    size_t left = nbyte;
+
+    while (left != 0U)
+    {
+        const size_t n = (left < (sizeof(chunk) - 1U)) ? left : (sizeof(chunk) - 1U);
+
+        memcpy(chunk, buf, n);
+        chunk[n] = '\0';
+        stk_semihosting_call(SEMIHOSTING_SYS_WRITE0, chunk);
+
+        buf  += n;
+        left -= n;
+    }
+
+    return (ssize_t)nbyte;
+
+#elif defined(STK_TRACE_SEMIHOSTING)
+
+    // Semihosting STDOUT: the special file ":tt" is opened once and written with SYS_WRITE. The host forwards it
+    // to the console of the debugger (Eclipse console with SEGGER J-Link and OpenOCD), the output is shown per line.
+    static int handle = 0;
+    const void *block[3];
+    int ret;
+
+    if (handle == 0)
+    {
+        block[0] = ":tt";
+        block[1] = (const void *)4U;                          // mode "w"
+        block[2] = (const void *)(sizeof(":tt") - 1U);        // length without the terminator
+
+        ret = stk_semihosting_call(SEMIHOSTING_SYS_OPEN, block);
+        if (ret == -1)
+            return -1;
+        handle = ret;
+    }
+
+    block[0] = (const void *)(intptr_t)handle;
+    block[1] = buf;
+    block[2] = (const void *)nbyte;
+
+    ret = stk_semihosting_call(SEMIHOSTING_SYS_WRITE, block); // returns the number of bytes NOT written
+    if ((ret == -1) || (ret == (int)nbyte)) // SEGGER may return -1, a full miss is an error as well
+        return -1;
+
+    return (ssize_t)nbyte - (ssize_t)ret;
+
+#endif
+}
+
+void stk_semihosting_put_hex(const char *label, uint32_t value)
+{
+    char text[9];
+    for (int i = 0; i < 8; ++i)
+        text[i] = "0123456789abcdef"[(value >> (28 - (4 * i))) & 0xFU];
+    text[8] = '\0';
+
+    stk_semihosting_puts(label, strlen(label));
+    stk_semihosting_puts(text, strlen(label));
 }
 
 /*! \brief     Write a character to the host console.
@@ -117,7 +196,7 @@ static inline void smh_write0(const char *buf)
 */
 static inline void smh_writec(char c)
 {
-    smh_call_host(SEMIHOSTING_SYS_WRITEC, &c);
+    stk_semihosting_call(SEMIHOSTING_SYS_WRITEC, &c);
 }
 
 /*! \brief  Read a character from the host console.
@@ -125,7 +204,7 @@ static inline void smh_writec(char c)
 */
 static inline int32_t smh_readc(void)
 {
-    return smh_call_host(SEMIHOSTING_SYS_READC, NULL);
+    return stk_semihosting_call(SEMIHOSTING_SYS_READC, NULL);
 }
 
 int _open(const char *path, int oflag, ...)
@@ -233,14 +312,21 @@ int _gettimeofday(struct timeval *tv, void *tz)
 int printf(const char *fmt, ...)
 {
     char buffer[SEMIHOSTING_PRINTF_BUFFER] = {};
+    int32_t n;
 
     va_list va;
     va_start(va, fmt);
-    int32_t ret = vsnprintf(buffer, sizeof(buffer) - 1, fmt, va);
+    n = vsnprintf(buffer, (sizeof(buffer) - 1U), fmt, va);
     va_end(va);
     
-    smh_write0(buffer);
-    return ret;
+    if (n > 0)
+    {
+        // vsnprintf reports the untruncated length
+        const size_t len = ((size_t)n < sizeof(buffer)) ? (size_t)n : (sizeof(buffer) - 1U);
+        stk_semihosting_puts(buffer, len);
+    }
+
+    return n;
 }
 
 /*! \brief     Write a character to the host console.
@@ -267,5 +353,5 @@ int getchar(void)
 */
 time_t time(time_t *_timer)
 {
-    return smh_call_host(SEMIHOSTING_SYS_TIME, _timer);
+    return stk_semihosting_call(SEMIHOSTING_SYS_TIME, _timer);
 }

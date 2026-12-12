@@ -29,7 +29,7 @@ STK_TEST_DECL_ASSERT;
     #define _STK_RWMUTEX_STACK_SIZE   128 // ARM Cortex-M0
     #define STK_TASK
 #elif defined(_STK_ARCH_RISC_V)
-    #define _STK_RWMUTEX_STACK_SIZE   384
+    #define _STK_RWMUTEX_STACK_SIZE   Max<uint32_t>(384U, STK_STACK_SIZE_MIN)
     #define STK_TASK                  static
 #elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
     #define _STK_RWMUTEX_STACK_SIZE   512
@@ -1234,7 +1234,7 @@ private:
             if (victim2 != nullptr)
                 g_Kernel.CancelTaskWait(victim2);
 
-            stk::Sleep(_STK_RWMUTEX_TEST_SHORT_SLEEP * 5);
+            stk::Sleep(_STK_RWMUTEX_TEST_SHORT_SLEEP * 8);
         }
 
         const bool pristine  = IsLockPristine();

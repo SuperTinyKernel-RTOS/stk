@@ -12,6 +12,9 @@
 #include <errno.h>
 #include <sys/types.h>
 
+#include "stk_system.h"
+#include "stk_semihosting.h"
+
 /*! \file  system.c
     \brief Minimal system calls of the STK RISC-V target (newlib/libnosys stubs): abort, assert and sbrk.
     \see   stk.ld (\c __heap_start, \c __heap_end)
@@ -35,14 +38,17 @@ extern void __assert_func(const char *file, int line, const char *func, const ch
 */
 extern caddr_t _sbrk(int incr) __attribute__ ((used));
 
+void _exit(int code)
+{
+    stk_semihosting_exit(code);
+}
+
+void abort(void) __attribute__ ((weak, used, noreturn));
+
 void abort(void)
 {
-    for (;;)
-    {
-        __asm volatile(
-        "wfi                \n"
-        "nop                \n");
-    }
+    printf("abort(), exiting...");
+    _exit(1);
 }
 
 void __assert_func(const char *file, int line, const char *func, const char *expr)

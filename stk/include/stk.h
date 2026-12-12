@@ -1203,6 +1203,8 @@ protected:
         {
             if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
             {
+                // OnForceContextSwitch will check if caller matches m_task_now, so the race is acceptable
+                // at cost of service call inside the driver
                 kernel->m_platform.ForceContextSwitch(GetTid());
 
                 while ((m_state & STATE_YIELD_PENDING) != 0U)
@@ -1216,6 +1218,8 @@ protected:
         */
         __stk_forceinline void BusyWaitWhileSleeping(Kernel *kernel) const
         {
+            // OnForceContextSwitch will check if caller matches m_task_now, so the race is acceptable
+            // at cost of service call inside the driver
             kernel->m_platform.ForceContextSwitch(GetTid());
 
             while (IsSleeping())
@@ -3600,22 +3604,30 @@ protected:
         {
             KernelTask *const task = &m_task_storage[i];
 
+            // read volatile members once: the caller holds off every other writer for the whole tick
+            const Timeout time_sleep = task->m_time_sleep;
+            uint32_t state = 0U;
+
             if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
             {
+                // single load, the non NSY mode loads it inside IsSleeping branch
+                state = task->m_state;
+
                 // a pending yield is consumed by this tick (the strategy already moved its cursor)
-                const uint32_t state = task->m_state;
                 if ((state & KernelTask::STATE_YIELD_PENDING) != 0U)
                 {
-                    task->m_state = (state & ~KernelTask::STATE_YIELD_PENDING);
+                    state &= ~KernelTask::STATE_YIELD_PENDING;
+                    task->m_state = state;
                 }
             }
 
-            // read volatile members once: the caller holds off every other writer for the whole tick
-            const Timeout time_sleep = task->m_time_sleep;
-
             if (KernelTask::IsSleeping(time_sleep))
             {
-                const uint32_t state = task->m_state;
+                // when NSY mode is available the state is already read
+                if __stk_constexpr_cpp17 (!TStrategy::NOSLEEP_YIELD_API)
+                {
+                    state = task->m_state;
+                }
 
                 // fast path: plain sleep with nothing pending
                 if ((state & (KernelTask::STATE_REMOVE_PENDING | KernelTask::STATE_SLEEP_PENDING |

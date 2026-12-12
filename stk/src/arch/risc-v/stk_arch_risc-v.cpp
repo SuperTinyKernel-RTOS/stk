@@ -1623,7 +1623,7 @@ __stk_forceinline void LoadActiveTask(const Stack *st)
 struct Context final : public PlatformContext
 {
     constexpr Context() : PlatformContext(), m_stack_main({}), m_stack_isr({}), m_stack_isr_mem(),
-        m_exit_buf(), m_overrider(nullptr), m_specific(nullptr), m_tick_period(0), m_last_mtime(0ULL),
+        m_exit_buf(), m_overrider(nullptr), m_specific(nullptr), m_tick_period(0), m_last_mtime(0ULL), m_next_mtime(0ULL),
     #if STK_TICKLESS_IDLE
         m_sleep_ticks(0),
     #endif
@@ -1661,6 +1661,7 @@ struct Context final : public PlatformContext
         m_csu_nesting = 0U;
         m_tick_period = ConvertTimeUsToClockCycles(STK_TIMER_CLOCK_FREQUENCY, resolution_us);
         m_last_mtime  = 0ULL;
+        m_next_mtime  = 0ULL;
         m_starting    = false;
         m_started     = false;
         m_exiting     = false;
@@ -1856,43 +1857,45 @@ struct Context final : public PlatformContext
     }
 #endif // STK_MPU
 
-    uint64_t GetSleepTicksPrev()
-    {
-    #if STK_TICKLESS_IDLE
-        const uint64_t ticks = (static_cast<uint64_t>(m_sleep_ticks) * static_cast<uint64_t>(m_tick_period));
-    #else
-        const uint64_t ticks = (1U * static_cast<uint64_t>(m_tick_period));
-    #endif
-        return ticks;
-    }
-
-    uint64_t GetTimeNow(uint64_t &error)
+    /*! \brief     Get the nominal instant of the tick being served.
+        \note      Ticks stay on the grid started by StartTickTimer(), so the ISR latency does not accumulate.
+                   If the ISR is late by whole periods, the missed ticks are dropped (as with ARM SysTick).
+        \return    Value of mtime at the last grid point which is not in the future.
+    */
+    uint64_t GetTickTime()
     {
         const uint64_t mtime_now = HW_GetMtime();
-        error = (mtime_now - m_last_mtime) - GetSleepTicksPrev();
-        return mtime_now;
+
+        // how late this ISR is relative to the value programmed into mtimecmp
+        uint64_t late = mtime_now - m_next_mtime;
+        if (late >= m_tick_period)
+        {
+            late %= m_tick_period; // rare: avoid 64-bit division on the normal path
+        }
+
+        return mtime_now - late;
     }
 
-    void RearmTimer(const uint64_t mtime_now, const uint64_t error)
+    void RearmTimer(const uint64_t tick_mtime)
     {
     #if STK_TICKLESS_IDLE
         // guard against overflow (theoretical at normal tick periods and CPU frequencies)
-        STK_ASSERT((static_cast<uint64_t>(m_sleep_ticks) * static_cast<uint64_t>(m_tick_period)) <= (UINT64_MAX - mtime_now));
+        STK_ASSERT((static_cast<uint64_t>(m_sleep_ticks) * static_cast<uint64_t>(m_tick_period)) <= (UINT64_MAX - tick_mtime));
         const uint64_t next_time = (static_cast<uint64_t>(m_sleep_ticks) * static_cast<uint64_t>(m_tick_period));
     #else
         const uint64_t next_time = (1U * static_cast<uint64_t>(m_tick_period));
     #endif
-        HW_SetMtimecmp(mtime_now + next_time - error);
-        m_last_mtime = mtime_now;
+        m_next_mtime = tick_mtime + next_time;
+        m_last_mtime = tick_mtime;
+        HW_SetMtimecmp(m_next_mtime);
     }
 
     __stk_forceinline void OnSwitchContext()
     {
-        // capture mtime at ISR entry as the absolute base for the next period;
-        // this eliminates drift from time spent inside OnTick regardless of how
+        // capture the nominal tick instant at ISR entry as the absolute base for the next
+        // period; this eliminates drift from time spent inside OnTick regardless of how
         // long the scheduler takes to run
-        uint64_t error = 0U;
-        const uint64_t mtime_now = GetTimeNow(error);
+        const uint64_t tick_mtime = GetTickTime();
         __stk_compiler_barrier(); // avoid compiler reordering, we count ticks from this point
 
         // make sure timer is enabled by the Kernel::Start(), disable its start anywhere else
@@ -1902,9 +1905,9 @@ struct Context final : public PlatformContext
         // process tick - scheduler may update m_stack_active and m_sleep_ticks
         ProcessTick();
 
-        // rearm timer: use the ISR-entry mtime snapshot as the absolute base so
-        // any CPU cycles consumed by OnTick do not accumulate as period drift
-        RearmTimer(mtime_now, error);
+        // rearm timer: use the nominal tick instant as the absolute base so neither the
+        // ISR latency nor the CPU cycles consumed by OnTick accumulate as period drift
+        RearmTimer(tick_mtime);
     }
 
     __stk_forceinline void OnForceContextSwitch(TId id)
@@ -1943,7 +1946,8 @@ struct Context final : public PlatformContext
 
         // start timer with default periodicity
         m_last_mtime = HW_GetMtime();
-        HW_SetMtimecmp(m_last_mtime + m_tick_period);
+        m_next_mtime = m_last_mtime + m_tick_period;
+        HW_SetMtimecmp(m_next_mtime);
 
         // enable timer interrupt
         set_csr(mie, MIP_MTIP);
@@ -2003,7 +2007,8 @@ struct Context final : public PlatformContext
     eovrd_t      *m_overrider;     //!< platform events overrider
     sehndl_t     *m_specific;      //!< platform-specific event handler
     uint32_t      m_tick_period;   //!< system tick periodicity (microseconds, ticks)
-    uint64_t      m_last_mtime;    //!< mtime captured at previous OnTick entry
+    uint64_t      m_last_mtime;    //!< nominal mtime of the previous tick
+    uint64_t      m_next_mtime;    //!< value programmed into mtimecmp
 #if STK_TICKLESS_IDLE
     Timeout       m_sleep_ticks;   //!< tick count programmed for the current/last period
 #endif

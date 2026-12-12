@@ -191,11 +191,8 @@
       "relationship": "DEPENDS_ON",
       "comment": "startup.c, vector_table.c, vector_table.h and linker script of the RISC-V target support library.",
       "paths": [
-        "deps/target/risc-v/src/init/startup.c",
-        "deps/target/risc-v/src/init/vector_table.c",
-        "deps/target/risc-v/src/init/vector_table.h",
-        "deps/target/risc-v/src/ld/stk.ld",
-        "deps/target/risc-v/src/ld/stk-mpu.ld"
+        "deps/target/risc-v/src/init",
+        "deps/target/risc-v/src/ld"
       ],
       "when": {
         "all": [ "RISCV" ],

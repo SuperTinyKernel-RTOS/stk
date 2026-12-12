@@ -7,7 +7,7 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
-#include "vector_table.h"
+#include "stk_vector_table.h"
 
 /*! \file  vector_table.c
     \brief Trap vector tables and default interrupt handlers of the STK RISC-V target, see vector_table.h.

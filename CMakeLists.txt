@@ -16,6 +16,7 @@ project(global)
 # ==============================================================================
 option(VENDOR_STM32                   "Target ST STM32 devices"               OFF)
 option(VENDOR_RPI                     "Target Raspberry Pi RP2040/RP2350 devices (Pico SDK)" OFF)
+option(VENDOR_QEMU                    "Target QEMU"                           OFF)
 option(VENDOR_FVP                     "ARM FVP emulator"                      OFF)
 
 # ==============================================================================
@@ -148,15 +149,16 @@ endif()
 message(STATUS "System: ${CMAKE_SYSTEM_NAME}")
 message(STATUS "C compiler: ${CMAKE_C_COMPILER}")
 message(STATUS "C++ compiler: ${CMAKE_CXX_COMPILER}")
-# Enforce C11 standard
-if (GCC AND NOT VENDOR_RPI)
-	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c11")
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
-elseif (VENDOR_RPI)
+
+# Enforce C11 standard globally
+if (VENDOR_RPI)
 	# Pico SDK sources need GNU dialects (e.g. "asm" keyword), let CMake choose gnu11 / gnu++11
 	set(CMAKE_C_STANDARD 11)
 	set(CMAKE_CXX_STANDARD 11)
     add_definitions(-DPICO_CXX_DISABLE_ALLOCATION_OVERRIDES=1 -DPICO_CMSIS_RENAME_EXCEPTIONS=0)
+elseif (GCC)
+	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c11")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
 endif()
 if (MSVC)
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /std:c20")
@@ -167,6 +169,12 @@ if (MSVC)
 
     # Dependencies
 	link_libraries("Winmm") # for CppUTest
+endif()
+
+# Vendor specific, global
+if (VENDOR_QEMU)
+    # QEMU RISC-V virt machine mtime counter runs at 10 MHz
+    add_definitions(-DSTK_TIMER_CLOCK_FREQUENCY=10000000U -DSTK_TRACE_SEMIHOSTING_DEBUG=1)
 endif()
 
 # Output binaries path
