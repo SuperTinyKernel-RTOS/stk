@@ -1643,10 +1643,10 @@ protected:
 
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API)
             {
-                const Weight donor_weight = m_kernel->OnGetWeight(donor_tid);
+                KernelTask *const task = m_kernel->ResolveBoostTarget(tid);
 
                 // effective weight of the donor: honors SetWeight() and the donor's own inherited boost
-                inherited = m_kernel->OnInheritWeight(tid, donor_weight);
+                inherited = ((task != nullptr) && m_kernel->OnInheritWeight(task, m_kernel->OnGetWeight(donor_tid)));
             }
             else
             {
@@ -1662,11 +1662,12 @@ protected:
 
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API)
             {
-                const Weight boost_weight = sobj->FindWeightHigherThan(m_kernel->OnGetWeight(tid));
+                KernelTask *const task = m_kernel->ResolveBoostTarget(tid);
 
                 // the highest weight of the remaining waiters if it is higher than the effective weight of the
                 // inheriting task (NO_WEIGHT otherwise, which is ignored)
-                inherited = m_kernel->OnInheritWeight(tid, boost_weight);
+                inherited = ((task != nullptr) &&
+                    m_kernel->OnInheritWeight(task, sobj->FindWeightHigherThan(task->GetWeight())));
             }
             else
             {
@@ -3298,28 +3299,57 @@ protected:
         }
     }
 
-    Weight OnGetWeight(TId tid) const
+    /*! \brief     Find kernel task by its TId.
+        \param[in] tid: Task id.
+        \return    Kernel task, or \c nullptr if \a tid does not belong to a task of this kernel instance.
+        \note      O(1) for the running task (the donor of a priority boost, and normally the owner which
+                   restores its own weight), a linear search over the task slots otherwise.
+    */
+    __stk_forceinline KernelTask *ResolveTask(TId tid)
+    {
+        KernelTask *task = m_task_now;
+
+        if ((task == nullptr) || (task->GetTid() != tid))
+        {
+            task = FindTaskByUserTask(GetUserTaskFromTid(tid));
+        }
+
+        return task;
+    }
+
+    /*! \brief     Find the task whose weight is to be boosted or restored.
+        \param[in] tid: Task id of the owner of a synchronization object.
+        \return    Kernel task, or \c nullptr if the owner has no weight in this kernel instance: it is an ISR
+                   which acquired the object without blocking, or (AMP) a task of another kernel instance.
+    */
+    __stk_forceinline KernelTask *ResolveBoostTarget(TId tid)
     {
         STK_ASSERT(tid != TID_NONE);
 
-        const KernelTask *const task = FindTaskByUserTask(GetUserTaskFromTid(tid));
+        KernelTask *const task = (IsIsrTid(tid) ? nullptr : ResolveTask(tid));
+        STK_ASSERT((task != nullptr) || IsIsrTid(tid) || IsAmpMode());
+
+        return task;
+    }
+
+    Weight OnGetWeight(TId tid)
+    {
+        STK_ASSERT(tid != TID_NONE);
+
+        const KernelTask *const task = ResolveTask(tid);
         STK_ASSERT(task != nullptr);
 
         return task->GetWeight(); // effective: inherited weight while boosted, otherwise base
     }
 
-    bool OnInheritWeight(TId tid, Weight weight)
+    bool OnInheritWeight(KernelTask *const task, Weight weight)
     {
-        STK_ASSERT(tid != TID_NONE);
         STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
 
         bool inherited = false;
 
         if (weight != NO_WEIGHT)
         {
-            KernelTask *const task = FindTaskByUserTask(GetUserTaskFromTid(tid));
-            STK_ASSERT(task != nullptr);
-
             const Weight prev_weight = task->GetWeight();
 
             if (prev_weight < weight)
@@ -3339,7 +3369,7 @@ protected:
         STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
         STK_ASSERT(weight != NO_WEIGHT);
 
-        KernelTask *const task = FindTaskByUserTask(GetUserTaskFromTid(tid));
+        KernelTask *const task = ResolveTask(tid);
         STK_ASSERT(task != nullptr);
 
         const Weight prev_weight = task->GetWeight();     // effective weight (base or inherited)
@@ -3365,7 +3395,7 @@ protected:
         STK_ASSERT(tid != TID_NONE);
         STK_ASSERT(ticks >= NO_TIME_SLICE);
 
-        KernelTask *const task = FindTaskByUserTask(GetUserTaskFromTid(tid));
+        KernelTask *const task = ResolveTask(tid);
         STK_ASSERT(task != nullptr);
 
         typename KernelTask::TsInfo &ts = task->m_ts[0];
@@ -3415,20 +3445,20 @@ protected:
 
     void OnRestoreWeight(TId tid, ISyncObject *sobj)
     {
-        STK_ASSERT(tid != TID_NONE);
         STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
 
-        KernelTask *const task = FindTaskByUserTask(GetUserTaskFromTid(tid));
-        STK_ASSERT(task != nullptr);
+        KernelTask *const task = ResolveBoostTarget(tid);
+        if (task != nullptr)
+        {
+            const Weight prev_weight = task->GetWeight();
 
-        const Weight prev_weight = task->GetWeight();
+            // restore to original or boost from wait objects: the floor is the BASE weight (what the task has
+            // without any boost), the effective weight would still include the boost of the waiter that has just
+            // left the wait list and would hide the remaining waiters whose weight does not exceed it
+            task->SetCurrentWeight(sobj != nullptr ? sobj->FindWeightHigherThan(task->GetBaseWeight()) : NO_WEIGHT);
 
-        // restore to original or boost from wait objects: the floor is the BASE weight (what the task has
-        // without any boost), the effective weight would still include the boost of the waiter that has just
-        // left the wait list and would hide the remaining waiters whose weight does not exceed it
-        task->SetCurrentWeight(sobj != nullptr ? sobj->FindWeightHigherThan(task->GetBaseWeight()) : NO_WEIGHT);
-
-        m_strategy.OnTaskWeightChange(task, prev_weight);
+            m_strategy.OnTaskWeightChange(task, prev_weight);
+        }
     }
 
     /*! \brief     Update tasks (sync objects, sleep).

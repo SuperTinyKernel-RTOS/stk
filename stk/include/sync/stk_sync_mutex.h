@@ -232,10 +232,14 @@ inline EWaitResult Mutex::TimedLockEx(Timeout timeout_ticks)
             {
                 svc->RestoreWeight(owner_tid, this);
 
+                // AMP: the restore above does nothing if the owner is hosted by another kernel instance,
+                // keep m_boosted set so that the owner restores its own weight in Unlock()
+            #if (STK_ARCH_CPU_COUNT == 1)
                 if (m_wait_list.IsEmpty())
                 {
                     m_boosted = false; // nobody left to donate a boost
                 }
+            #endif
             }
         }
         else
