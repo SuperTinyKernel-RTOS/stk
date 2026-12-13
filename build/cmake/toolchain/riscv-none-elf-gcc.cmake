@@ -21,7 +21,8 @@ option(TARGET_RV32I     "target RV32IMA_ZICSR CPU" ON)
 option(TARGET_RV64I     "target RV64IMA_ZICSR CPU" OFF)
 option(TARGET_RV32E     "target RV32EMA CPU"       OFF)
 option(ENABLE_128K_RAM  "enable 128K RAM"          OFF)
-option(ENABLE_256K_RAM  "enable 256K RAM"          ON)
+option(ENABLE_256K_RAM  "enable 256K RAM"          OFF)
+option(ENABLE_512K_RAM  "enable 512K RAM"          ON)
 
 # CPU platform
 set(RISCV TRUE)
@@ -113,9 +114,9 @@ endif()
 set(TOOLCHAIN_COMMON_FLAGS "${TOOLCHAIN_COMMON_FLAGS} --pipe -msmall-data-limit=8 -mno-save-restore -fmessage-length=0 -fsigned-char -ffunction-sections -fdata-sections -fno-common -fstrict-aliasing -fmerge-constants -Wall -Wextra -Wno-missing-field-initializers")
 
 # Common C and C++ (C++ excludes RTTI always)
-set(TOOLCHAIN_COMMON_FLAGS "-fno-builtin-printf") #  -fno-builtin-printf required for Semihosting to avoid using system stub which is causing segfault
-set(TOOLCHAIN_COMMON_C_FLAGS "-std=c11 ${TOOLCHAIN_COMMON_FLAGS}")
-set(TOOLCHAIN_COMMON_CXX_FLAGS "-std=c++11 -fno-use-cxa-atexit -fno-threadsafe-statics ${TOOLCHAIN_COMMON_FLAGS}")
+set(TOOLCHAIN_COMMON_FLAGS "${TOOLCHAIN_COMMON_FLAGS} -fno-builtin-printf") #  -fno-builtin-printf required for Semihosting to avoid using system stub which is causing segfault
+set(TOOLCHAIN_COMMON_C_FLAGS "-std=c11")
+set(TOOLCHAIN_COMMON_CXX_FLAGS "-std=c++11 -fno-use-cxa-atexit -fno-threadsafe-statics")
 
 # Small build excludes exceptions
 if (ENABLE_SMALL)
@@ -170,10 +171,12 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${TOOLCHAIN_CPU} ${TOOLCHAIN_FPU} ${TOOL
 set(TOOLCHAIN_LINKER_FLAGS "-nostartfiles -Wl,--gc-sections -Wl,--print-memory-usage")
 
 # Enable 128K RAM
-if (ENABLE_256K_RAM)
-    set(TOOLCHAIN_LINKER_FLAGS "${TOOLCHAIN_LINKER_FLAGS} -Wl,--defsym=STK_RAM_SIZE=0x40000 -Wl,--defsym=__heap_size=0x4000 -Wl,--defsym=__stack_size=0x2000")
+if (ENABLE_512K_RAM)
+    set(TOOLCHAIN_LINKER_FLAGS "${TOOLCHAIN_LINKER_FLAGS} -Wl,--defsym=STK_RAM_SIZE=0x80000 -Wl,--defsym=__heap_size=0x4000")
+elseif (ENABLE_256K_RAM)
+    set(TOOLCHAIN_LINKER_FLAGS "${TOOLCHAIN_LINKER_FLAGS} -Wl,--defsym=STK_RAM_SIZE=0x40000 -Wl,--defsym=__heap_size=0x4000")
 elseif (ENABLE_128K_RAM)
-    set(TOOLCHAIN_LINKER_FLAGS "${TOOLCHAIN_LINKER_FLAGS} -Wl,--defsym=STK_RAM_SIZE=0x40000")
+    set(TOOLCHAIN_LINKER_FLAGS "${TOOLCHAIN_LINKER_FLAGS} -Wl,--defsym=STK_RAM_SIZE=0x20000")
 endif()
 
 # Use NewLib-nano for small builds

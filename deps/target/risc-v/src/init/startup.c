@@ -11,7 +11,9 @@
 #include <string.h>
 
 #include <risc-v/encoding.h>
-#include "vector_table.h"
+
+#include "stk_vector_table.h"
+#include "stk_system.h"
 
 /*! \def   STK_RISCV_ALLOW_MEDLOW
     \brief Define to build RV64 with -mcmodel=medlow.
@@ -97,12 +99,6 @@ extern void _enter(void) __attribute__ ((naked, section(".text.stk.init.enter"))
 
 /*! \brief Entry point as a C function. Never returns. */
 extern void _start(void) __attribute__ ((noreturn, used));
-
-/*! \brief     Terminate the program: busy loop with the CPU in idle state.
-    \param[in] exit_code: Exit code (ignored).
-    \note      Should never be called in a normal flow.
-*/
-void _Exit(int exit_code) __attribute__ ((noreturn, noinline));
 
 /*! \brief     Initialize arguments of main().
     \param[out] argc: Number of arguments.
@@ -243,17 +239,6 @@ void _start(void)
         // call C++ destructors
         __run_fini_array();
 
-        _Exit(rc);
-    }
-}
-
-void _Exit(int exit_code)
-{
-    (void)exit_code;
-
-    // halt
-    while (1)
-    {
-        __asm volatile ("wfi");
+        _exit(rc);
     }
 }

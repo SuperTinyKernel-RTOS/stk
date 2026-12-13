@@ -12,17 +12,8 @@
 
 #include "risc-v/encoding.h"
 
-// Risc-V
+// RISCV-V
 //#define _STK_ARCH_RISC_V
-
-// Minimal stack size depending on the configured architecture (STK default is 32).
-#if (__riscv_32e != 1)
-    #if (__riscv_flen == 0)
-        #define STK_STACK_SIZE_MIN 64
-    #else
-        #define STK_STACK_SIZE_MIN 128
-    #endif
-#endif
 
 // Use TLS.
 #define STK_TLS (1)

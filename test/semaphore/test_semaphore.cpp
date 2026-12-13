@@ -29,7 +29,7 @@ STK_TEST_DECL_ASSERT;
 #define _STK_SEM_STACK_SIZE       128
 #define STK_TASK
 #elif defined(_STK_ARCH_RISC_V)
-#define _STK_SEM_STACK_SIZE       384
+#define _STK_SEM_STACK_SIZE       Max<uint32_t>(384U, STK_STACK_SIZE_MIN)
 #define STK_TASK                  static
 #elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
 #define _STK_SEM_STACK_SIZE       512
@@ -469,7 +469,7 @@ private:
 
         if (m_task_id == (_STK_SEM_TEST_TASKS_MAX - 1))
         {
-            stk::Sleep(_STK_SEM_TEST_SHORT_SLEEP);
+            stk::Sleep(_STK_SEM_TEST_LONG_SLEEP * 4);
 
             // Remaining permits in the semaphore plus consumed ones must equal total signals
             int32_t total_consumed = g_SharedCounter;

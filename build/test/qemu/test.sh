@@ -14,7 +14,7 @@ RESULT=$(${EMU_DIR}/stk-qemu.sh ${PACKAGE} ${ARCH} ${CPU} ${BOARD} ${WORK_DIR} $
 
 # Check if test resulted in success by checking for presence of ' STKTEST-RESULT: 0 ' string
 # in the output string
-if echo $RESULT | grep -q " STKTEST-RESULT: 0 "; then
+if echo "$RESULT" | grep -qE '(^|[[:space:]])STKTEST-RESULT:[[:space:]]*0([[:space:]]|$)'; then
    echo "SUCCESS"
    echo "$RESULT" # Show actual output from emulator
 else
