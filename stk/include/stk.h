@@ -43,6 +43,10 @@ template <bool TicklessMode> __stk_forceinline Timeout GetInitialSleepTicks();
 template <> __stk_forceinline Timeout GetInitialSleepTicks<true>()  { return STK_TICKLESS_TICKS_MAX; }
 template <> __stk_forceinline Timeout GetInitialSleepTicks<false>() { return 1; }
 
+// Smallest unsigned type with a bit per task slot (Kernel::UpdateTaskState tick mask), 64 slots maximum.
+template <size_t TSlots, bool TSmall = (TSlots <= 32U)> struct TickMaskSelect { typedef uint32_t Type; };
+template <size_t TSlots> struct TickMaskSelect<TSlots, false> { typedef uint64_t Type; };
+
 } // namespace detail
 
 /*! \class Kernel
@@ -982,7 +986,7 @@ protected:
             }
 
             // make this task sleeping to switch it out from scheduling process
-            ScheduleSleep(WAIT_INFINITE);
+            kernel->SleepTask(this, WAIT_INFINITE);
 
             // mark it as done HRT task
             if __stk_constexpr_cpp17 (IsHrtMode())
@@ -2111,7 +2115,7 @@ public:
                     }
                     else
                     {
-                        task->ScheduleSleep(WAIT_INFINITE);
+                        SleepTask(task, WAIT_INFINITE);
 
                         // set state
                         task->m_state |= KernelTask::STATE_SUSPENDED;
@@ -2522,7 +2526,7 @@ public:
 #ifdef _STK_UNDER_TEST
     void ScheduleSleepOnActiveTask(Timeout ticks)
     {
-        m_task_now->ScheduleSleep(ticks);
+        SleepTask(m_task_now, ticks);
     }
     void WakeActiveTask()
     {
@@ -3058,6 +3062,7 @@ protected:
                         if (m_strategy.OnTaskYield(task))
                         {
                             task->ScheduleYield();
+                            MarkTickWork(task);
                             handled = true;
                         }
                     }
@@ -3106,7 +3111,7 @@ protected:
 
             if (ticks > 0)
             {
-                task->ScheduleSleep(ticks);
+                SleepTask(task, ticks);
 
                 // trace blocked on Sleep
             #if STK_SEGGER_SYSVIEW
@@ -3145,7 +3150,7 @@ protected:
             if (delta > 0)
             {
                 const Ticks infinite_ticks = WAIT_INFINITE;
-                task->ScheduleSleep(static_cast<Timeout>(Min(delta, infinite_ticks)));
+                SleepTask(task, static_cast<Timeout>(Min(delta, infinite_ticks)));
 
                 // trace blocked on on SleepUntil
             #if STK_SEGGER_SYSVIEW
@@ -3234,7 +3239,7 @@ protected:
                 }
 
                 // start sleeping infinitely, we rely on a Wake call via WaitObject
-                task->ScheduleSleep(WAIT_INFINITE);
+                SleepTask(task, WAIT_INFINITE);
 
                 // trace blocked on sync object's Wait
             #if STK_SEGGER_SYSVIEW
@@ -3295,7 +3300,7 @@ protected:
         // force yield for a currently active task
         if (!m_task_now->IsSleeping())
         {
-            m_task_now->ScheduleSleep(YIELD_TICKS);
+            SleepTask(m_task_now, YIELD_TICKS);
         }
     }
 
@@ -3542,6 +3547,22 @@ protected:
         }
     }
 
+    typedef typename detail::TickMaskSelect<TASKS_MAX>::Type TickMaskType; //!< 32-bit mask up to 32 slots, 64-bit up to 64.
+
+    __stk_forceinline void MarkTickWork(const KernelTask *const task)
+    {
+        if (TASKS_MAX <= 64U)
+        {
+            m_tick_mask |= (static_cast<TickMaskType>(1U) << (static_cast<size_t>(task - &m_task_storage[0]) & 63U));
+        }
+    }
+
+    __stk_forceinline void SleepTask(KernelTask *const task, const Timeout ticks)
+    {
+        task->ScheduleSleep(ticks);
+        MarkTickWork(task);
+    }
+
     __stk_forceinline void AdvanceTaskSleep(KernelTask *const task, const Timeout time_sleep)
     {
         task->m_time_sleep = time_sleep;
@@ -3630,8 +3651,18 @@ protected:
     {
         Timeout sleep_ticks = detail::GetInitialSleepTicks<IsTicklessMode()>();
 
-        for (size_t i = 0U; i < TASKS_MAX; ++i)
+        // visit only the slots which need tick work (sleeping or yielding); HRT (duration accounting of
+        // runnable tasks) and tickless (sleep time of all tasks) need every slot, as do kernels with >32 slots
+        static constexpr bool USE_MASK = (TASKS_MAX <= 64U) && !IsHrtMode() && !IsTicklessMode();
+        TickMaskType pending = m_tick_mask;
+
+        for (size_t i = 0U; (USE_MASK ? (pending != 0U) : (i < TASKS_MAX)); ++i, pending >>= 1U)
         {
+            if (USE_MASK && ((pending & 1U) == 0U))
+            {
+                continue;
+            }
+
             KernelTask *const task = &m_task_storage[i];
 
             // read volatile members once: the caller holds off every other writer for the whole tick
@@ -3679,6 +3710,12 @@ protected:
                 if __stk_constexpr_cpp17 (IsHrtMode())
                 {
                     task->HrtUpdateDuration(this, elapsed_ticks);
+                }
+
+                // runnable (or woken, or yield consumed): no tick work until ScheduleSleep/ScheduleYield marks it again
+                if (USE_MASK)
+                {
+                    m_tick_mask &= ~(static_cast<TickMaskType>(1U) << i);
                 }
             }
 
@@ -4060,6 +4097,7 @@ protected:
     KernelService    m_service;         //!< Kernel service singleton exposed to running tasks via IKernelService::GetInstance().
     TPlatform        m_platform;        //!< Platform driver (SysTick, PendSV, context switch implementation).
     TStrategy        m_strategy;        //!< Task-switching strategy (determines which task runs next).
+    TickMaskType     m_tick_mask = 0U;  //!< Bit per task slot which needs tick work (see UpdateTaskState).
     KernelTask      *m_task_now;        //!< Currently executing task, or \c nullptr before Start() or after all tasks exit.
     TaskStorageType  m_task_storage;    //!< Static pool of TSize KernelTask slots (free slots have m_user == nullptr).
     SleepTrapStack   m_sleep_trap[1];   //!< Sleep trap (always present): executed when all tasks are sleeping.
