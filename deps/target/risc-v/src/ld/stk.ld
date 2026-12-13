@@ -62,7 +62,7 @@ __stk_rom_origin  = DEFINED(STK_ROM_ORIGIN)  ? STK_ROM_ORIGIN  : 0x20010000;
 __stk_itcm_origin = DEFINED(STK_ITCM_ORIGIN) ? STK_ITCM_ORIGIN : 0x08000000;
 __stk_itcm_size   = DEFINED(STK_ITCM_SIZE)   ? STK_ITCM_SIZE   : 0x2000;
 __stk_stack_size  = DEFINED(__stack_size)    ? __stack_size    : 0x8000;
-__stk_heap_size   = DEFINED(__heap_size)     ? __heap_size     : 0x800;
+__stk_heap_size   = DEFINED(__heap_size)     ? __heap_size     : 0x2000;
 
 MEMORY
 {

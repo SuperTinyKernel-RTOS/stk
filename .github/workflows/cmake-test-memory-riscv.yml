@@ -50,6 +50,12 @@ jobs:
             cmake_flag: TEST_BLOCKPOOL=ON
             elf: test-blockpool.elf
             dir: blockpool
+            
+        test:
+          - name: memory::BytePool
+            cmake_flag: TEST_BYTEPOOL=ON
+            elf: test-bytepool.elf
+            dir: bytepool
 
         board:
           - name: "Generic"
