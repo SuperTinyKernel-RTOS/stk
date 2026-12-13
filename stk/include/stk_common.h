@@ -2246,6 +2246,8 @@ public:
                    about to block on the mutex owned by \a tid.
         \return    true of inherited, false otherwise.
         \note      The weight is applied only if it is higher than the current weight of \a tid, otherwise noop.
+        \note      Noop (returns false) if \a tid is an ISR (see IsIsrTid) or, with AMP, a task of another
+                   kernel instance.
         \note      ISR-safe.
         \see       RestoreWeight, GetWeight
     */
@@ -2267,6 +2269,7 @@ public:
         \param[in] tid: Task id.
         \param[in] sobj: Optional, if provided than weight will be restored to the highest weight of the
                    task in the wait list, otherwise to the original value.
+        \note      Noop if \a tid is an ISR (see IsIsrTid) or, with AMP, a task of another kernel instance.
         \note      ISR-safe.
     */
     virtual void RestoreWeight(TId tid, ISyncObject *sobj = nullptr) = 0;

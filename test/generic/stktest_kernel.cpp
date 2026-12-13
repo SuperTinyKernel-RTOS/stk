@@ -4186,6 +4186,59 @@ TEST(Kernel, SyncInheritWeightFromSyncObjectNoWaiters)
     CHECK_EQUAL(1, ktasks[0]->GetWeight());
 }
 
+// An ISR may own a mutex (non-blocking acquisition), or take an unfair mutex ahead of its waiters: it has
+// no weight to boost or restore.
+TEST(Kernel, InheritAndRestoreWeightIgnoreIsrOwner)
+{
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> task1;
+    TaskMockW<2, ACCESS_USER> task2;
+    SyncObjectMock sobj;
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    const TId isr_tid = MakeIsrTid(11U);
+
+    CHECK_FALSE(IKernelService::GetInstance()->InheritWeight(isr_tid, task2.GetTid()));
+    CHECK_FALSE(IKernelService::GetInstance()->InheritWeight(isr_tid, &sobj));
+    IKernelService::GetInstance()->RestoreWeight(isr_tid);
+    IKernelService::GetInstance()->RestoreWeight(isr_tid, &sobj);
+}
+
+// A task unknown to this kernel: valid for AMP (hosted by another kernel instance), a contract violation otherwise.
+TEST(Kernel, InheritWeightOfUnknownOwner)
+{
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> task1;
+    TaskMockW<2, ACCESS_USER> task2;
+    TaskMockW<1, ACCESS_USER> foreign;
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+#if (STK_ARCH_CPU_COUNT > 1)
+    CHECK_FALSE(IKernelService::GetInstance()->InheritWeight(foreign.GetTid(), task2.GetTid()));
+    IKernelService::GetInstance()->RestoreWeight(foreign.GetTid());
+#else
+    try
+    {
+        g_TestContext.ExpectAssert(true);
+        IKernelService::GetInstance()->InheritWeight(foreign.GetTid(), task2.GetTid());
+        CHECK_TEXT(false, "task is not known to the kernel");
+    }
+    catch (TestAssertPassed &pass)
+    {
+        CHECK(true);
+        g_TestContext.ExpectAssert(false);
+    }
+#endif
+}
+
 TEST(Kernel, SetWeightClearsInheritedWeight)
 {
     Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
