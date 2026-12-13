@@ -121,7 +121,7 @@ Pass with `--defsym`:
 | `STK_ITCM_ORIGIN` | `0x08000000` | Origin of `itcm` |
 | `STK_ITCM_SIZE` | `0x2000` | Size of `itcm` |
 | `__stack_size` | `0x8000` | Stack size; multiple of 16 (power of two with `stk-mpu.ld`) |
-| `__heap_size` | `0x800` | Heap size |
+| `__heap_size` | `0x2000` | Heap size |
 | `__heap_max` | not set | If defined, the heap takes all RAM left after the stack |
 
 ```

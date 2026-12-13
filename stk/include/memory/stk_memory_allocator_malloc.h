@@ -46,10 +46,18 @@
 // case of -ffreestanding compiler flag).
 extern "C" void *malloc(size_t size);
 extern "C" void free(void *ptr);
+#ifdef __riscv
+// newlib malloc() on RV32 aligns to 8 bytes only, while MemoryAllocator::MIN_ALIGNMENT is 16
+extern "C" void *memalign(size_t alignment, size_t size);
+#endif
 
 void *stk::memory::MemoryAllocator::Weak::Allocate(size_t size)
 {
+#ifdef __riscv
+    return memalign(stk::memory::MemoryAllocator::MIN_ALIGNMENT, size);
+#else
     return malloc(size);
+#endif
 }
 
 void stk::memory::MemoryAllocator::Weak::Free(void *ptr)
