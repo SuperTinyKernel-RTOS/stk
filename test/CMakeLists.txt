@@ -27,6 +27,7 @@ option(TEST_EVENT      "build test: sync::Event (platform-dependent)"           
 option(TEST_EVENTFLAGS "build test: sync::EventFlags (platform-dependent)"        OFF)
 option(TEST_SPINLOCK   "build test: sync::SpinLock (platform-dependent)"          OFF)
 option(TEST_CONDVAR    "build test: sync::ConditionVariable (platform-dependent)" OFF)
+option(TEST_PREEMPT    "build test: preemption of the signaling task by a woken task (platform-dependent)" OFF)
 option(TEST_PIPE       "build test: sync::Pipe (platform-dependent)"              OFF)
 option(TEST_RWMUTEX    "build test: sync::RWMutex (platform-dependent)"           OFF)
 option(TEST_MSGQUEUE   "build test: sync::MessageQueue (platform-dependent)"      OFF)
@@ -71,6 +72,10 @@ endif()
 
 if (TEST_MUTEX)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/mutex)
+endif()
+
+if (TEST_PREEMPT)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/preempt)
 endif()
 
 if (TEST_MUTEXPRIO)

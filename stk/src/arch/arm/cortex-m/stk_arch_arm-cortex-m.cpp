@@ -315,7 +315,8 @@ enum ESvcCommandId : uint8_t
     SVC_START_SCHEDULING = 0U, //!< Initialize core scheduler and perform initial task dispatch.
     SVC_ENTER_CRITICAL,        //!< Enter a thread-level critical section.
     SVC_EXIT_CRITICAL,         //!< Exit a thread-level critical section.
-    SVC_FORCE_SWITCH           //!< Trigger an immediate asynchronous task context switch.
+    SVC_FORCE_SWITCH,          //!< Trigger an immediate asynchronous task context switch.
+    SVC_PREEMPT_SWITCH         //!< Pend a switch from inside of the caller's critical section, see PreemptContextSwitch().
 #if STK_MPU
   , SVC_BOOST_PRIV             //!< Elevate current task execution privilege mode temporarily.
 #endif
@@ -741,6 +742,24 @@ __stk_forceinline void HW_ForceContextSwitch(TId id)
         : "r" (id.Value),
           "I" (SVC_FORCE_SWITCH) /* 'r' uses any general register, mapped to r0 in assembly */
         : "r0", "memory"        /* r0 is clobbered with id, protect against compiler reordering */
+    );
+}
+
+/*! \brief     Pend a switch away from a preempted task (unprivileged callers only).
+    \details   Issues \c SVC_PREEMPT_SWITCH with the task id in r0. Unlike HW_ForceContextSwitch() it is issued inside
+               of a critical section: SVCall is not masked by BASEPRI, and the handler does not enter a critical
+               section of its own.
+    \param[in] id: Id of the preempted (calling) task.
+*/
+__stk_forceinline void HW_PreemptContextSwitch(TId id)
+{
+    __asm volatile(
+        "MOV r0, %0     \n"
+        "SVC %1         \n"
+        : /* output: none */
+        : "r" (id.Value),
+          "I" (SVC_PREEMPT_SWITCH)
+        : "r0", "memory"
     );
 }
 
@@ -3455,6 +3474,16 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
 #endif // STK_MPU
 
 #ifdef CONTROL_nPRIV_Msk
+    case SVC_PREEMPT_SWITCH: {
+        Context &ctx = GetContext();
+
+        STK_ASSERT(ctx.m_started);
+
+        // the caller holds the critical section (BASEPRI and, on multi-core, the global lock): no ScopedDriverLock
+        // here, a nested PRIMASK section would not restore PRIMASK while the outer one is still held
+        ctx.OnForceContextSwitch(TId(exc_frame->R0));
+        break; }
+
     case SVC_ENTER_CRITICAL: {
         const uint32_t saved_basepri = __get_BASEPRI();
         __set_BASEPRI(STK_CORTEX_M_BASEPRI_CS); // mask all ISRs with priority lower than SVCall
@@ -4175,6 +4204,21 @@ uint32_t PlatformArmCortexM::GetTickResolution() const
 void PlatformArmCortexM::ForceContextSwitch(TId id)
 {
     HW_ForceContextSwitch(id);
+}
+
+//! Pend a switch requested by the kernel itself, without SVC, see IPlatform::PreemptContextSwitch().
+void PlatformArmCortexM::PreemptContextSwitch(TId id)
+{
+    // inside of hw::CriticalSection already, only PendSV gets pended: unprivileged tasks (without STK_MPU they
+    // are not boosted for a kernel call) can not write SCB and do it through SVC
+    if (HW_IsPrivilegedContext())
+    {
+        GetContext().OnForceContextSwitch(id);
+    }
+    else
+    {
+        HW_PreemptContextSwitch(id);
+    }
 }
 
 //! Get id of the running task, or a special id which denotes the ISR being served, see IPlatform::GetTid().

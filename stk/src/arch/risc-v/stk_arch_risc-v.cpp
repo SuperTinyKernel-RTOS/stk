@@ -3387,6 +3387,12 @@ void PlatformRiscV::ForceContextSwitch(TId id)
     ctx.OnForceContextSwitch(id);
 }
 
+void PlatformRiscV::PreemptContextSwitch(TId id)
+{
+    // same path as ForceContextSwitch(): runs in task context and pends MSI, taken when interrupts are enabled
+    ForceContextSwitch(id);
+}
+
 TId PlatformRiscV::GetTid() const
 {
     TId result;

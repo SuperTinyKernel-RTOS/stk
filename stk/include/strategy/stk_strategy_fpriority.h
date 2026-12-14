@@ -319,6 +319,14 @@ public:
         }
     }
 
+    /*! \brief     A woken task of a strictly higher priority preempts the running one.
+        \see       ITaskSwitchStrategy::IsPreemptedBy
+    */
+    bool IsPreemptedBy(IKernelTask *running, IKernelTask *woken) override
+    {
+        return (GetTaskPriority(woken) > GetTaskPriority(running));
+    }
+
     /*! \brief     Notification that the running task called Yield() (non-HRT kernel modes only).
         \param[in] task: Pointer to the yielding task, currently in the runnable set.
         \return    \c true if the strategy handled the yield itself: the task stays runnable (it is

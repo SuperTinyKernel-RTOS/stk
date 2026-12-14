@@ -1512,9 +1512,21 @@ public:
     */
     virtual uint32_t GetTickResolution() const = 0;
 
-    /*! \brief     Force context switch.
+    /*! \brief     Force context switch on behalf of the running task.
+        \param[in] id: Running task.
     */
     virtual void ForceContextSwitch(TId id) = 0;
+
+    /*! \brief     Pend a context switch on behalf of the running task which is preempted by a task it has woken.
+        \param[in] id: Running task.
+        \note      Called by the kernel from task context with hw::CriticalSection held: the implementation asks the
+                   kernel through IEventHandler::OnForceContextSwitch() and pends the switch, which is taken when
+                   the critical section is left.
+        \note      The caller can be unprivileged. A privileged caller must be served directly (on Cortex-M it has
+                   PRIMASK set, an SVC would escalate to HardFault).
+        \note      Optional: the default does nothing, the switch then happens on the next tick.
+    */
+    virtual void PreemptContextSwitch(TId id) = 0;
 
     /*! \brief     Process one tick.
         \note      Normally system tick is processed by the platform driver implementation.
@@ -1671,6 +1683,19 @@ public:
     virtual bool OnTaskYield(IKernelTask *task)
     {
         STK_UNUSED(task);
+        return false;
+    }
+
+    /*! \brief     Check whether a task which has just been woken shall preempt the running task.
+        \param[in] running: Currently running task.
+        \param[in] woken: Task which was made runnable (OnTaskWake() was delivered already).
+        \return    \c true to switch right away, \c false (default) to wait for the next regular switch.
+        \note      Must not change the state of the strategy. The task to switch to is selected by GetNext().
+    */
+    virtual bool IsPreemptedBy(IKernelTask *running, IKernelTask *woken)
+    {
+        STK_UNUSED(running);
+        STK_UNUSED(woken);
         return false;
     }
 
@@ -2307,6 +2332,9 @@ public:
                    and SuspendTask() of the calling task must not be called: they assert in debug builds. In release
                    builds they are no-ops (SleepUntil() returns false, Wait() returns WAIT_RESULT_FAIL,
                    SuspendTask() returns SUSPEND_FAIL). Delay() is allowed. Suspending another task is allowed.
+        \warning   Must not be called inside a critical section after a sync object was signaled there and the woken
+                   task preempts the caller (ITaskSwitchStrategy::IsPreemptedBy): the switch is pended already and
+                   is taken when the critical section is left. Asserts in debug builds.
         \warning   Blocking on a synchronization object that is owned by another task would never complete,
                    because no other task can run while locked. A synchronization object which is free can be used.
         \warning   Synchronization primitives (stk::sync): only non-blocking use is valid while locked, i.e. calls with

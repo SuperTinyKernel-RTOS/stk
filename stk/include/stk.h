@@ -168,6 +168,7 @@ protected:
             STATE_SUSPENDED       = (1U << 3), //!< Task is suspended by SuspendTask.
             STATE_YIELD_PENDING   = (1U << 4), //!< Task called Yield() and the strategy handled it via OnTaskYield() (task stays runnable); cleared by the context switch request or by the next tick, whichever comes first.
             STATE_SUSPEND_PENDING = (1U << 5), //!< SuspendTask() was requested while the task was sleeping/waiting; converted into STATE_SUSPENDED when the sleep/wait ends (deferred suspension).
+            STATE_PREEMPT_PENDING = (1U << 6), //!< A woken task preempts this (running) one, set only for the duration of Kernel::PreemptCurrent().
         };
 
     public:
@@ -1443,8 +1444,11 @@ protected:
             return result;
         }
 
-        void WakeTaskOfWaitObject(typename KernelTask::WaitObject *const obj)
+        //! Wake the task of a wait object, returns true if it shall preempt the running task.
+        bool WakeTaskOfWaitObject(typename KernelTask::WaitObject *const obj)
         {
+            bool preempt = false;
+
             KernelTask *const task = obj->GetKernelTaskImpl();
 
             obj->Wake(false);
@@ -1454,12 +1458,18 @@ protected:
             {
                 // wake this task by its owning kernel
                 STK_ASSERT(task->m_owner[0] != nullptr);
-                task->m_owner[0]->WakeTaskNow(task);
+                Kernel *const owner = task->m_owner[0];
+
+                // another core can not be preempted from here, its own tick switches to the task
+                const bool preempt_owner = owner->WakeTaskNow(task);
+                preempt = (preempt_owner && (owner == m_kernel));
             }
             else
             {
-                m_kernel->WakeTaskNow(task);
+                preempt = m_kernel->WakeTaskNow(task);
             }
+
+            return preempt;
         }
 
         TId Wake(ISyncObject *sobj, bool all) override
@@ -1469,6 +1479,7 @@ protected:
             if __stk_constexpr_cpp17 (IsSyncMode())
             {
                 IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
+                bool preempt = false;
 
                 if (all)
                 {
@@ -1477,7 +1488,7 @@ protected:
 
                     while (obj != nullptr)
                     {
-                        WakeTaskOfWaitObject(obj);
+                        preempt |= WakeTaskOfWaitObject(obj);
 
                         obj = detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
                     }
@@ -1493,8 +1504,14 @@ protected:
                         // read before waking: the wait object is released by the woken task
                         result = obj->GetTid();
 
-                        WakeTaskOfWaitObject(obj);
+                        preempt = WakeTaskOfWaitObject(obj);
                     }
+                }
+
+                // decide once, after all waiters are runnable
+                if (preempt)
+                {
+                    m_kernel->PreemptCurrent(GetCallerSP());
                 }
             }
             else
@@ -1511,6 +1528,7 @@ protected:
             {
                 // flags not yet claimed by a waiter woken earlier in this walk
                 EventFlagsType avail = flags_word;
+                bool preempt = false;
 
                 IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
 
@@ -1529,10 +1547,15 @@ protected:
                         // the waiter consumes its flags when it runs: do not wake the ones behind it for the same flags
                         avail = static_cast<EventFlagsType>(avail & ~obj->GetEventFlagsConsumed(avail));
 
-                        WakeTaskOfWaitObject(obj);
+                        preempt |= WakeTaskOfWaitObject(obj);
                     }
 
                     obj = next;
+                }
+
+                if (preempt)
+                {
+                    m_kernel->PreemptCurrent(GetCallerSP());
                 }
             }
             else
@@ -2422,6 +2445,12 @@ public:
                 const EKernelState kstate = m_kstate;
                 if ((kstate == KSTATE_RUNNING) || (kstate == KSTATE_LOCKED))
                 {
+                    // contract violation: locking while a switch is pended by PreemptCurrent() would give the
+                    // lock to the task which is switched in, see IKernelService::LockScheduler
+                    const KernelTask *const caller = GetTaskBySP(m_platform.GetCallerSP());
+                    STK_ASSERT(!lock || (caller == nullptr) || (caller == m_task_now));
+                    STK_UNUSED(caller);
+
                     result   = ((kstate == KSTATE_LOCKED) ? LOCK_WAS_LOCKED : LOCK_WAS_UNLOCKED);
                     m_kstate = (lock ? KSTATE_LOCKED : KSTATE_RUNNING);
                 }
@@ -2999,11 +3028,14 @@ protected:
 
         if (task->GetTid() == id)
         {
+            const uint32_t state = task->m_state;
+            bool update_fsm = false;
+
             // current task is busy-waiting to be de-scheduled
             if (task->IsSleeping())
             {
-                const bool sleep_pending = ((task->m_state & KernelTask::STATE_SLEEP_PENDING) != 0U);
-                const bool wake_pending  = ((task->m_state & KernelTask::STATE_WAKE_PENDING)  != 0U);
+                const bool sleep_pending = ((state & KernelTask::STATE_SLEEP_PENDING) != 0U);
+                const bool wake_pending  = ((state & KernelTask::STATE_WAKE_PENDING)  != 0U);
 
                 // if Wake() already raced in (signal from another core/ISR before this forced switch ran),
                 // do not consume the pending flags here: leave it to the tick, UpdateTaskState() reads
@@ -3017,22 +3049,34 @@ protected:
                     }
 
                     ProcessTaskPendingSleep(task);
-
-                    switch_context = UpdateFsmState(idle, active);
+                    update_fsm = true;
                 }
             }
             else
             {
-                if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
+                if ((state & KernelTask::STATE_PREEMPT_PENDING) != 0U)
                 {
-                    // current task yielded and stays runnable: let the strategy pick the next task
-                    if ((task->m_state & KernelTask::STATE_YIELD_PENDING) != 0U)
+                    // a woken task preempts the current one which stays runnable, see PreemptCurrent()
+                    task->m_state &= ~KernelTask::STATE_PREEMPT_PENDING;
+                    update_fsm = true;
+                }
+                else
+                {
+                    if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
                     {
-                        ProcessTaskPendingYield(task);
-
-                        switch_context = UpdateFsmState(idle, active);
+                        // current task yielded and stays runnable: let the strategy pick the next task
+                        if ((state & KernelTask::STATE_YIELD_PENDING) != 0U)
+                        {
+                            ProcessTaskPendingYield(task);
+                            update_fsm = true;
+                        }
                     }
                 }
+            }
+
+            if (update_fsm)
+            {
+                switch_context = UpdateFsmState(idle, active);
             }
         }
 
@@ -3069,8 +3113,7 @@ protected:
                     {
                         if (m_strategy.OnTaskYield(task))
                         {
-                            task->ScheduleYield();
-                            MarkTickWork(task);
+                            YieldTask(task);
                             handled = true;
                         }
                     }
@@ -3249,6 +3292,14 @@ protected:
 
                 // start sleeping infinitely, we rely on a Wake call via WaitObject
                 SleepTask(task, WAIT_INFINITE);
+
+                // the caller signaled and then waits within one critical section: a switch is pended by
+                // PreemptCurrent() already, so it is not m_task_now and neither a tick nor a forced switch
+                // would report its sleep to the strategy, do it now
+                if ((task != m_task_now) && ((task->m_state & KernelTask::STATE_SLEEP_PENDING) != 0U))
+                {
+                    ProcessTaskPendingSleep(task);
+                }
 
                 // trace blocked on sync object's Wait
             #if STK_SEGGER_SYSVIEW
@@ -3527,13 +3578,17 @@ protected:
                    same step is done at the moment of the signal: the sleep timer is advanced like the tick does
                    and the strategy is notified with OnTaskWake(), the task is picked by the following context
                    switch (as soon as the signaling task blocks or its time slice ends).
+        \return    true if the task was made runnable and the strategy wants it to preempt the running task
+                   (see ITaskSwitchStrategy::IsPreemptedBy and PreemptCurrent).
         \note      Skipped (the tick does it as before) if: called from ISR (the strategy is not protected from
                    the tick ISR), HRT mode, the task has not been switched out yet (STATE_SLEEP_PENDING: the
                    strategy still has it as runnable), or has any other pending state (removal, suspension).
         \note      Must be called with hw::CriticalSection held.
     */
-    __stk_forceinline void WakeTaskNow(KernelTask *const task)
+    __stk_forceinline bool WakeTaskNow(KernelTask *const task)
     {
+        bool preempt = false;
+
         if __stk_constexpr_cpp17 (!IsHrtMode())
         {
             STK_ASSERT(IsTaskInStorage(task));
@@ -3555,7 +3610,34 @@ protected:
                 {
                     m_strategy.OnTaskWake(task);
                 }
+
+                preempt = m_strategy.IsPreemptedBy(m_task_now, task);
             }
+        }
+
+        return preempt;
+    }
+
+    /*! \brief     Switch away from the running task right away, a task it has just woken preempts it.
+        \param[in] caller_SP: Stack pointer of the signaling task.
+        \note      The switch is only pended: it is taken when the outermost critical section is left, so
+                   the sync object has completed its state update (e.g. ownership transfer of a Mutex).
+        \note      Must be called with hw::CriticalSection held, not from ISR.
+    */
+    __stk_attr_noinline void PreemptCurrent(Word caller_SP)
+    {
+        KernelTask *const task = m_task_now;
+
+        // the caller must still be m_task_now: once a switch is pended it no longer is, and a second FSM
+        // step would save the registers of the caller into the stack of the task which did not run yet
+        if (!IsLocked() && (task == GetTaskBySP(caller_SP)) && !task->IsSleeping())
+        {
+            task->m_state |= KernelTask::STATE_PREEMPT_PENDING;
+
+            m_platform.PreemptContextSwitch(task->GetTid());
+
+            // a platform without PreemptContextSwitch() support leaves the switch to the next tick
+            task->m_state &= ~KernelTask::STATE_PREEMPT_PENDING;
         }
     }
 
@@ -3572,6 +3654,12 @@ protected:
     __stk_forceinline void SleepTask(KernelTask *const task, const Timeout ticks)
     {
         task->ScheduleSleep(ticks);
+        MarkTickWork(task);
+    }
+
+    __stk_forceinline void YieldTask(KernelTask *const task, const Timeout ticks)
+    {
+        task->ScheduleYield();
         MarkTickWork(task);
     }
 
