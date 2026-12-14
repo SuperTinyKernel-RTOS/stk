@@ -22,6 +22,7 @@ extern "C" void _tx_timer_interrupt(void);
 
 static ULONG g_ThreadStack[_STK_BENCH_TASK_MAX + 1][_STK_BENCH_STACK_SIZE] = {};
 static TX_THREAD g_Thread[_STK_BENCH_TASK_MAX + 1] = {};
+
 static volatile uint32_t g_Ticks        = 0;
 static volatile uint32_t g_Done         = 0;  // number of workers which have finished the current test
 static volatile int32_t  g_Phase        = -1; // current test (ESyncTest), set by the controller

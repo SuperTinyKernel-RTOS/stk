@@ -152,8 +152,6 @@ public:
     void ProcessTick() override;
     void ProcessHardFault() override;
     void SetEventOverrider(IEventOverrider *overrider, bool non_secure) override;
-    Word GetCallerSP() const override;
-    TId GetTid() const override;
     Timeout Suspend() override;
     void Resume(Timeout elapsed_ticks) override;
     void SetCpuFrequency(uint8_t core_id, uint32_t frequency) override;

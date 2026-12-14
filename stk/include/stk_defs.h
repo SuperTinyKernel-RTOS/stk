@@ -682,6 +682,17 @@
     #define STK_ARCH_CPU_COUNT (1U)
 #endif
 
+/*! \brief Memory fence for data which is published to other tasks through a lock word (mutex owner, etc.).
+    \note  Single core: a compiler barrier only. Tasks and ISRs of one core observe each other's stores in program
+           order, the CPU can not reorder them against its own later loads, so a hardware barrier (DMB, a pipeline
+           stall) would cost cycles without adding anything. Multi-core: full hardware fence.
+*/
+#if (STK_ARCH_CPU_COUNT > 1U)
+    static __stk_forceinline void __stk_lock_memfence() { __stk_full_memfence(); }
+#else
+    static __stk_forceinline void __stk_lock_memfence() { __stk_compiler_barrier(); }
+#endif
+
 /*! \def   STK_STACK_SIZE_MIN
     \brief Minimum stack size in elements of \c Word, shared by all stack allocation lower-bound checks.
     \see   StackMemoryWrapper, STK_SLEEP_TRAP_STACK_SIZE

@@ -254,6 +254,23 @@ static __stk_forceinline T *WordToPtr(Word value) noexcept
     return reinterpret_cast<T *>(value);
 }
 
+/*! \struct CallerContext
+    \brief  Snapshot of the caller's hardware execution context captured by GetCallerContext().
+*/
+struct CallerContext
+{
+    Word SP;  //!< Caller stack pointer value.
+    Word EXC; //!< Active exception number/identifier (\c 0 if in thread context).
+};
+
+/*! \brief  Capture the caller's stack pointer and active exception state.
+    \return A \c CallerContext structure containing the caller's stack pointer (\c SP)
+            and active exception identifier (\c EXC).
+    \note   ISR-safe: may be called from both thread/task and exception/ISR contexts.
+    \see    CallerContext, IsInsideISR, IsPrivilegedContext
+*/
+CallerContext GetCallerContext();
+
 /*! \brief     Check whether the CPU is currently executing inside a hardware interrupt service routine (ISR).
     \return    \c true if called from an ISR context; \c false if called from a normal task/thread context.
     \note      Used as a guard in all ISR-unsafe kernel functions (Sleep, Delay, Yield, GetTid, etc.)

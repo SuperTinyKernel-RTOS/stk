@@ -1397,12 +1397,6 @@ public:
         */
         virtual void OnTaskExit(const Stack *stack) = 0;
 
-        /*! \brief      Called from the Thread process when for getting task/thread id of the process.
-            \param[in]  caller_SP: Value of Stack Pointer (SP) register (for locating the calling process inside the kernel).
-            \return     Task/thread id of the process (returns always valid TId belonging to a task).
-        */
-        virtual TId OnGetTid(Word caller_SP) = 0;
-
         /*! \brief      Called by the driver when scheduling is suspended or resumed (tickless suspend, see IPlatform::Suspend).
             \param[in]  suspended: \c true if scheduling was suspended, \c false if it was resumed.
         */
@@ -1550,19 +1544,6 @@ public:
         \param[in] non_secure: True if instance comes from a Non-Secure binary (TrustZone only).
     */
     virtual void SetEventOverrider(IEventOverrider *overrider, bool non_secure = false) = 0;
-
-    /*! \brief     Get caller's Stack Pointer (SP).
-        \note      Valid for a Thread process only.
-        \return    Current value of the Stack Pointer (SP) of the calling process.
-    */
-    virtual Word GetCallerSP() const = 0;
-
-    /*! \brief     Get thread Id.
-        \return    Thread Id.
-        \warning   ISR-safe.
-        \see       TID_ISR_N, TID_NONE, IsIsrTid
-    */
-    virtual TId GetTid() const = 0;
 
     /*! \brief     Suspend scheduling.
         \return    Number of ticks available for the suspension period, as determined by the
@@ -1994,18 +1975,6 @@ public:
 
         return i;
     }
-
-    /*! \brief     Lock or unlock task switching. Ticks, timeouts and ISRs keep running.
-        \param[in] lock: \c true to lock, \c false to unlock.
-        \return    Previous lock state (LOCK_WAS_UNLOCKED / LOCK_WAS_LOCKED), or LOCK_FAIL / LOCK_FAIL_ISR.
-        \note      Kernel-level primitive behind IKernelService::LockScheduler(), UnlockScheduler() and
-                   RestoreSchedulerLock() (and their stk:: helpers), application code should use those.
-                   Always reports the PREVIOUS state.
-        \note      Not nested. Task context only. Not available in KERNEL_HRT mode (LOCK_FAIL).
-                   While locked the kernel state is KSTATE_LOCKED.
-        \see       IKernelService::LockScheduler for the restrictions that apply to the lock holder.
-    */
-    virtual ELockResult SetSchedulerLock(bool lock) = 0;
 
     /*! \brief     Start kernel scheduling.
         \note      Does not return in KERNEL_STATIC mode; in KERNEL_DYNAMIC mode returns after all tasks

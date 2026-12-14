@@ -165,7 +165,7 @@ inline EWaitResult FastMutex::TimedLockEx(Timeout timeout_ticks)
     if (owner_tid == TID_NONE)
     {
         m_owner_tid = current_tid;
-        __stk_full_memfence();
+        __stk_lock_memfence();
 
         result = WAIT_RESULT_SIGNAL;
     }
@@ -291,7 +291,7 @@ inline void FastMutex::Unlock()
         // transfer ownership to the waiter: still inside the critical section, so the woken task can not
         // run (and observe the mutex) before the owner is set
         m_owner_tid = next_tid;
-        __stk_full_memfence();
+        __stk_lock_memfence();
 
         // boost priority from the highest-priority task still in wait list, skip the lookup if none left,
         // noop for strategies without PRIORITY_INHERITANCE_API (the lookup is done by the kernel)
@@ -314,7 +314,7 @@ inline void FastMutex::Unlock()
         }
 
         m_owner_tid = TID_NONE;
-        __stk_full_memfence();
+        __stk_lock_memfence();
     }
 }
 

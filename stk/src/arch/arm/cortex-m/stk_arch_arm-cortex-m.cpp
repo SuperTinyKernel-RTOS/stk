@@ -852,11 +852,18 @@ __stk_forceinline uint32_t HW_CriticalSectionStart()
 */
 __stk_forceinline void HW_CriticalSectionEnd(uint32_t ses)
 {
+#if (STK_ARCH_CPU_COUNT > 1U)
     // ensure all memory work is finished before re-enabling
     __DSB();
     __set_PRIMASK(ses);
     // synchronization point: any pending interrupt can be serviced immediately at this boundary
     __ISB();
+#else
+    // single core: a store of this core is seen by an ISR of this core in program order, and a pending exception
+    // is taken by the core right after PRIMASK is cleared, so DSB and ISB (pipeline stalls) are not needed,
+    // __set_PRIMASK() is also a compiler barrier
+    __set_PRIMASK(ses);
+#endif
 }
 
 /*! \class  ScopedHwIrqLock
@@ -2439,12 +2446,12 @@ extern "C" void STK_SYSTICK_HANDLER()
 
 #ifdef HAL_MODULE_ENABLED // STM32 HAL
     // make sure STM32 HAL gets timing information as it depends on SysTick in delaying procedures
-#if STK_TICKLESS_IDLE
+    #if STK_TICKLESS_IDLE
     const uint32_t sleep_ticks = static_cast<uint32_t>(ctx.m_sleep_ticks);
     uwTick += (sleep_ticks * ctx.m_tick_resolution);
-#else
+    #else
     HAL_IncTick();
-#endif
+    #endif
 
     // STM32 HAL starts SysTick on its initialization that will cause a crash on NULL,
     // therefore use additional check if HAL_MODULE_ENABLED is defined
@@ -4221,36 +4228,6 @@ void PlatformArmCortexM::PreemptContextSwitch(TId id)
     }
 }
 
-//! Get id of the running task, or a special id which denotes the ISR being served, see IPlatform::GetTid().
-TId PlatformArmCortexM::GetTid() const
-{
-    TId result;
-    const Word isr = HW_GetCurrentException();
-
-    // return special TId which denotes ISR
-    if (isr != 0U)
-    {
-        const TId isr_tid = MakeIsrTid(isr);
-        STK_ASSERT(IsIsrTid(isr_tid));
-        result = isr_tid;
-    }
-    else
-    {
-        const Context &ctx = GetContext();
-
-        if (ctx.m_started)
-        {
-            result = ctx.m_handler->OnGetTid(HW_GetCallerSP());
-        }
-        else
-        {
-            result = TID_NONE;
-        }
-    }
-
-    return result;
-}
-
 //! Report a HardFault to the overrider (IEventOverrider::OnHardFault()), panic if it is not handled.
 void PlatformArmCortexM::ProcessHardFault()
 {
@@ -4287,12 +4264,6 @@ void PlatformArmCortexM::SetEventOverrider(IEventOverrider *overrider, bool non_
     {
         ctx.m_overrider = overrider;
     }
-}
-
-//! Get SP of the caller, see IPlatform::GetCallerSP().
-Word PlatformArmCortexM::GetCallerSP() const
-{
-    return HW_GetCallerSP();
 }
 
 //! Suspend the tick for tickless idle, see Context::Suspend(). Returns 0 if tickless idle is disabled.
@@ -4689,6 +4660,16 @@ STK_MPU_SHARED_CODE_SECTION
 bool stk::hw::IsInsideISR()
 {
     return HW_IsHandlerMode();
+}
+
+STK_MPU_SHARED_CODE_SECTION
+stk::hw::CallerContext stk::hw::GetCallerContext()
+{
+    return CallerContext
+    {
+        .SP  = HW_GetCallerSP(),
+        .EXC = HW_GetCurrentException()
+    };
 }
 
 STK_MPU_SHARED_CODE_SECTION
