@@ -1191,7 +1191,8 @@ struct SyncDeleteHarness
     void CheckDestroyed()
     {
         CHECK_TRUE(g_SyncDeleteContext.acted);
-        CHECK_EQUAL(1, g_SyncDeleteContext.tick_list_before); // linked when the wait started
+        // linked when a timed wait started; an infinite wait has no countdown and is not linked (see OnTaskWait)
+        CHECK_TRUE(g_SyncDeleteContext.tick_list_before <= 1);
         CHECK_EQUAL(0, g_SyncDeleteContext.tick_list_after);  // the destructor left the tick list
         CHECK_EQUAL(0, kernel.GetTickListSize());
         CHECK_EQUAL(0, test::g_CriticalSectionState);

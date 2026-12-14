@@ -138,6 +138,7 @@ protected:
     static constexpr bool IsTelemetryMode() { return HasMode(TMode, KERNEL_TELEMETRY); }
     static constexpr bool IsAmpMode()       { return (STK_ARCH_CPU_COUNT > 1); }
     static constexpr bool IsTzSecureMode()  { return (STK_TZ_SECURE != 0); }
+    static constexpr bool IsTickMaskMode()  { return ((TSize <= 64U) && !IsHrtMode() && !IsTicklessMode()); } //! Tick mask (see UpdateTaskState): one bit per slot, up to 64 slots. HRT/tickless need every slot visited.
 
     /*! \class KernelTask
         \brief Internal per-slot kernel descriptor that wraps a user ITask instance.
@@ -176,7 +177,7 @@ protected:
         */
         constexpr KernelTask() : m_user(nullptr), m_stack_start(0U), m_stack_end(0U), m_stack(),
             m_state(STATE_NONE), m_time_sleep(NO_WAIT), m_hrt(), m_rt_weight(), m_base_weight(),
-            m_wait_obj(), m_ts(), m_amp()
+            m_wait_obj(), m_ts(), m_owner()
         #if STK_TZ_SECURE
             , m_tz_sec()
         #endif
@@ -252,6 +253,13 @@ protected:
 
             // wakeup on a next cycle
             m_time_sleep = -1;
+
+            // the task may have dropped out of the tick mask while sleeping infinitely
+            if __stk_constexpr_cpp17 (IsTickMaskMode())
+            {
+                STK_ASSERT(m_owner[0] != nullptr);
+                m_owner[0]->MarkTickWork(this);
+            }
 
             // notify kernel that this task, even if was going to sleep will be woken on a next tick
             if ((m_state & STATE_SLEEP_PENDING) != 0U)
@@ -863,6 +871,12 @@ protected:
                 m_wait_obj[0].m_task = this;
             }
 
+            // assign owner
+            if __stk_constexpr_cpp17 (IsTickMaskMode() || IsAmpMode())
+            {
+                m_owner[0] = kernel;
+            }
+
             // bind user task (GetTid depends on m_user)
             m_user        = user_task;
             m_stack_start = hw::PtrToWord(user_task->GetStack());
@@ -915,12 +929,6 @@ protected:
 
                 ts.quantum = quantum;
                 ts.left    = quantum;
-            }
-
-            if __stk_constexpr_cpp17 (IsAmpMode())
-            {
-                // set owning kernel to the task
-                m_amp[0].m_kernel = kernel;
             }
         }
 
@@ -1248,7 +1256,7 @@ protected:
         Weight            m_base_weight[ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time override of ITask::GetWeight() (NO_WEIGHT = not overridden). Zero-size for unweighted strategies.
         WaitObject        m_wait_obj   [ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value];        //!< Embedded wait object for synchronization. Zero-size (no memory) if KERNEL_SYNC is not set.
         TsInfo            m_ts         [ArraySize<TMode, KERNEL_TIMESLICE, 1U, 0U>::Value];   //!< Time-slice metadata. Zero-size (no memory) if KERNEL_TIMESLICE is not set.
-        AmpInfo           m_amp        [Kernel::IsAmpMode() ? 1U : 0U];                       //!< Multi-core support data block.
+        Kernel           *m_owner      [Kernel::IsTickMaskMode() || IsAmpMode() ? 1U : 0U];   //!< Owning kernel (tick mask, see Wake). Zero-size if the mask is not used.
     #if STK_TZ_SECURE
         TzSecureInfo      m_tz_sec     [Kernel::IsTzSecureMode() ? 1U : 0U];                  //!< TrustZone secure info.
     #endif
@@ -1445,7 +1453,8 @@ protected:
             if __stk_constexpr_cpp17 (IsAmpMode())
             {
                 // wake this task by its owning kernel
-                task->m_amp[0].m_kernel->WakeTaskNow(task);
+                STK_ASSERT(task->m_owner[0] != nullptr);
+                task->m_owner[0]->WakeTaskNow(task);
             }
             else
             {
@@ -2218,6 +2227,9 @@ public:
     {
         STK_ASSERT(user_task != nullptr);
 
+        // critical section: avoid race with OnTick, including task pending removal
+        const hw::CriticalSection::ScopedLock cs_;
+
         KernelTask *const task = FindTaskByUserTask(user_task);
 
         // a suspended task must stay suspended: waking it would silently break SuspendTask()
@@ -2225,10 +2237,6 @@ public:
         // ends with WAIT_RESULT_CANCELED and the task is parked afterwards by UpdateTaskState())
         if (task != nullptr)
         {
-            // critical section: avoid race with OnTick
-
-            const hw::CriticalSection::ScopedLock cs_;
-
             // an exiting task sleeps until its removal, waking it would keep it in the kernel forever
             if (!task->IsPendingRemoval())
             {
@@ -2411,15 +2419,10 @@ public:
                 // critical section: avoid race with OnTick and the forced context switch path
                 const hw::CriticalSection::ScopedLock cs_;
 
-                if (m_kstate == KSTATE_RUNNING)
+                const EKernelState kstate = m_kstate;
+                if ((kstate == KSTATE_RUNNING) || (kstate == KSTATE_LOCKED))
                 {
-                    result   = LOCK_WAS_UNLOCKED;
-                    m_kstate = (lock ? KSTATE_LOCKED : KSTATE_RUNNING);
-                }
-                else
-                if (m_kstate == KSTATE_LOCKED)
-                {
-                    result   = LOCK_WAS_LOCKED;
+                    result   = ((kstate == KSTATE_LOCKED) ? LOCK_WAS_LOCKED : LOCK_WAS_UNLOCKED);
                     m_kstate = (lock ? KSTATE_LOCKED : KSTATE_RUNNING);
                 }
                 else
@@ -2687,8 +2690,16 @@ protected:
         m_strategy.AddTask(task);
     }
 
-    template <typename TaskPtr, typename Storage>
-    static inline TaskPtr FindTaskByUserTaskImpl(const ITask *user_task, Storage &task_storage)
+    /*! \brief     Find kernel task by predicate (serial search).
+        \tparam    TaskPtr: Pointer type returned on match (mutable or const KernelTask *).
+        \tparam    Storage: Task storage container type (e.g. TaskStorageType).
+        \tparam    Predicate: Callable taking TaskPtr and returning bool.
+        \param[in] task_storage: Task storage array to search.
+        \param[in] pred: Match predicate evaluated per slot.
+        \return    First matching task pointer, or \c nullptr if no slot matches.
+    */
+    template <typename TaskPtr, typename Storage, typename Predicate>
+    static __stk_forceinline TaskPtr FindTaskImpl(Storage &task_storage, Predicate &&pred)
     {
         TaskPtr found_task = nullptr;
 
@@ -2696,7 +2707,7 @@ protected:
         {
             TaskPtr const task = &task_storage[i];
 
-            if (task->GetUserTask() == user_task)
+            if (pred(task))
             {
                 found_task = task;
                 break;
@@ -2712,7 +2723,11 @@ protected:
     */
     __stk_attr_noinline KernelTask *FindTaskByUserTask(const ITask *user_task)
     {
-        return FindTaskByUserTaskImpl<KernelTask *>(user_task, m_task_storage);
+        return FindTaskImpl<KernelTask *>(m_task_storage,
+            [user_task](const KernelTask *const task) -> bool
+        {
+            return (task->GetUserTask() == user_task);
+        });
     }
 
     /*! \brief     Find kernel task by the bound ITask instance (Const version).
@@ -2721,7 +2736,11 @@ protected:
     */
     __stk_attr_noinline const KernelTask *FindTaskByUserTask(const ITask *user_task) const
     {
-        return FindTaskByUserTaskImpl<const KernelTask *>(user_task, m_task_storage);
+        return FindTaskImpl<const KernelTask *>(m_task_storage,
+            [user_task](const KernelTask *const task) -> bool
+        {
+            return (task->GetUserTask() == user_task);
+        });
     }
 
     /*! \brief     Find kernel task by the bound Stack instance.
@@ -2730,19 +2749,11 @@ protected:
     */
     KernelTask *FindTaskByStack(const Stack *stack)
     {
-        KernelTask *found_task = nullptr;
-
-        for (size_t i = 0U; i < TASKS_MAX; ++i)
+        return FindTaskImpl<KernelTask *>(m_task_storage,
+            [stack](KernelTask *const task) -> bool
         {
-            KernelTask *const task = &m_task_storage[i];
-            if (task->GetUserStackPtr() == stack)
-            {
-                found_task = task;
-                break;
-            }
-        }
-
-        return found_task;
+            return (task->GetUserStackPtr() == stack);
+        });
     }
 
     /*! \brief     Find kernel task for a Stack Pointer (SP).
@@ -2775,29 +2786,26 @@ protected:
     */
     __stk_attr_noinline KernelTask *FindTaskBySP(Word SP)
     {
-        KernelTask *found_task = nullptr;
-
-        for (size_t i = 0U; i < TASKS_MAX; ++i)
+        return FindTaskImpl<KernelTask *>(m_task_storage,
+            [SP](KernelTask *const task) -> bool
         {
-            KernelTask *const task = &m_task_storage[i];
+            bool matched = false;
 
-            // skip finished tasks (applicable only for KERNEL_DYNAMIC mode)
             if __stk_constexpr_cpp17 (IsDynamicMode())
             {
-                if (!task->IsBusy())
+                // skip finished tasks (applicable only for KERNEL_DYNAMIC mode)
+                if (task->IsBusy())
                 {
-                    continue;
+                    matched = task->IsMemoryOfSP(SP);
                 }
             }
-
-            if (task->IsMemoryOfSP(SP))
+            else
             {
-                found_task = task;
-                break;
+                matched = task->IsMemoryOfSP(SP);
             }
-        }
 
-        return found_task;
+            return matched;
+        });
     }
 
     /*! \brief     Remove kernel task.
@@ -3232,10 +3240,11 @@ protected:
                 // configure waiting (event flags condition is evaluated by KernelService::WakeSatisfied)
                 wait_obj.SetupWait(sync_obj, timeout, ef_flags, ef_options);
 
-                // register ISyncObject if not yet
-                if (sync_obj->GetHead() == nullptr)
+                // register ISyncObject for the timeout countdown if not yet: an infinite wait has none, the
+                // object (when it has only such waiters) is then not walked on every tick
+                if ((timeout != WAIT_INFINITE) && (sync_obj->GetHead() == nullptr))
                 {
-                    m_sync_list->LinkBack(sync_obj);
+                    m_sync_list[0].LinkBack(sync_obj);
                 }
 
                 // start sleeping infinitely, we rely on a Wake call via WaitObject
@@ -3279,8 +3288,11 @@ protected:
         return task->GetTid();
     }
 
+    //! \note Guarded by the driver which disabled interrupts.
     void OnSuspend(bool suspended) override
     {
+        STK_ASSERT(m_task_now != nullptr);
+
         // toggle kernel state
         if (suspended)
         {
@@ -3553,7 +3565,7 @@ protected:
     {
         if (TASKS_MAX <= 64U)
         {
-            m_tick_mask |= (static_cast<TickMaskType>(1U) << (static_cast<size_t>(task - &m_task_storage[0]) & 63U));
+            m_tick_mask |= (static_cast<TickMaskType>(1) << (static_cast<size_t>(task - &m_task_storage[0]) & 63U));
         }
     }
 
@@ -3652,15 +3664,17 @@ protected:
         Timeout sleep_ticks = detail::GetInitialSleepTicks<IsTicklessMode()>();
 
         // visit only the slots which need tick work (sleeping or yielding); HRT (duration accounting of
-        // runnable tasks) and tickless (sleep time of all tasks) need every slot, as do kernels with >32 slots
-        static constexpr bool USE_MASK = (TASKS_MAX <= 64U) && !IsHrtMode() && !IsTicklessMode();
+        // runnable tasks) and tickless (sleep time of all tasks) need every slot, as do kernels with >64 slots
         TickMaskType pending = m_tick_mask;
-
-        for (size_t i = 0U; (USE_MASK ? (pending != 0U) : (i < TASKS_MAX)); ++i, pending >>= 1U)
+        for (size_t i = 0U; (IsTickMaskMode() ? (pending != 0U) : (i < TASKS_MAX)); ++i, pending >>= 1U)
         {
-            if (USE_MASK && ((pending & 1U) == 0U))
+            if __stk_constexpr_cpp17 (IsTickMaskMode())
             {
-                continue;
+                // check if not in the mask and skip
+                if ((pending & 1U) == 0U)
+                {
+                    continue;
+                }
             }
 
             KernelTask *const task = &m_task_storage[i];
@@ -3698,6 +3712,14 @@ protected:
                     {
                         AdvanceTaskSleep(task, time_sleep + elapsed_ticks);
                     }
+                    else
+                    {
+                        if __stk_constexpr_cpp17 (IsTickMaskMode())
+                        {
+                            // blocked/suspended for good: only Wake() ends it and it marks the task again
+                            m_tick_mask &= ~(static_cast<TickMaskType>(1) << i);
+                        }
+                    }
                 }
                 else
                 if (!UpdatePendingTaskState(task, state, time_sleep, elapsed_ticks))
@@ -3713,9 +3735,9 @@ protected:
                 }
 
                 // runnable (or woken, or yield consumed): no tick work until ScheduleSleep/ScheduleYield marks it again
-                if (USE_MASK)
+                if __stk_constexpr_cpp17 (IsTickMaskMode())
                 {
-                    m_tick_mask &= ~(static_cast<TickMaskType>(1U) << i);
+                    m_tick_mask &= ~(static_cast<TickMaskType>(1) << i);
                 }
             }
 
@@ -3736,7 +3758,7 @@ protected:
     */
     void UpdateSyncObjects(const Timeout elapsed_ticks)
     {
-        ISyncObject::ListEntryType *itr = m_sync_list->GetFirst();
+        ISyncObject::ListEntryType *itr = m_sync_list[0].GetFirst();
 
         while (itr != nullptr)
         {
@@ -3744,7 +3766,7 @@ protected:
 
             if (!detail::DListCast::ListEntryToParent<ISyncObject>(itr)->Tick(elapsed_ticks))
             {
-                m_sync_list->Unlink(itr);
+                m_sync_list[0].Unlink(itr);
             }
 
             itr = next;
