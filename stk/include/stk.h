@@ -3136,39 +3136,41 @@ protected:
             KernelTask *const task = GetTaskBySP(caller_SP);
             STK_ASSERT(task != nullptr);
 
-            if (task != nullptr)
+            // defensive: do nothing on null task
+            if (task == nullptr)
             {
-                bool handled = false;
+                return;
+            }
 
-                // critical section: avoid race with OnTick
+            bool yielded;
+
+            // critical section: avoid race with OnTick, the decision and the state change are atomic
+            {
+                const hw::CriticalSection::ScopedLock cs_;
+
+                yielded = (!task->IsSleeping() && m_strategy.OnTaskYield(task));
+
+                if (yielded)
                 {
-                    const hw::CriticalSection::ScopedLock cs_;
+                    YieldTask(task);
 
-                    if (!task->IsSleeping())
-                    {
-                        if (m_strategy.OnTaskYield(task))
-                        {
-                            YieldTask(task);
-                            handled = true;
-
-                            // switch to the next task immediately after leaving the critical section
-                            m_platform.ForceContextSwitch(task->GetTid());
-                        }
-                    }
-                }
-
-                if (handled)
-                {
-                    task->BusyWaitWhileYielding();
+                    // switch to the next task immediately after leaving the critical section
+                    m_platform.ForceContextSwitch(task->GetTid());
                 }
                 else
                 {
-                    OnTaskSleepImpl(task, YIELD_TICKS);
+                    // the strategy did not take the yield: legacy yield, sleep for one tick
+                    SleepCaller(task, YIELD_TICKS);
                 }
+            }
+
+            if (yielded)
+            {
+                task->BusyWaitWhileYielding();
             }
             else
             {
-                // defensive: do nothing on null task
+                task->BusyWaitWhileSleeping();
             }
         }
         else
@@ -3200,15 +3202,7 @@ protected:
 
             if (ticks > 0)
             {
-                SleepTask(task, ticks);
-
-                // trace blocked on Sleep
-            #if STK_SEGGER_SYSVIEW
-                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
-            #endif
-
-                // switch to the next task immediately after leaving the critical section
-                m_platform.ForceContextSwitch(task->GetTid());
+                SleepCaller(task, ticks);
             }
             else
             {
@@ -3242,15 +3236,7 @@ protected:
             if (delta > 0)
             {
                 const Ticks infinite_ticks = WAIT_INFINITE;
-                SleepTask(task, static_cast<Timeout>(Min(delta, infinite_ticks)));
-
-                // trace blocked on on SleepUntil
-            #if STK_SEGGER_SYSVIEW
-                SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
-            #endif
-
-                // switch to the next task immediately after leaving the critical section
-                m_platform.ForceContextSwitch(task->GetTid());
+                SleepCaller(task, static_cast<Timeout>(Min(delta, infinite_ticks)));
             }
             else
             {
@@ -3703,6 +3689,25 @@ protected:
     {
         task->ScheduleSleep(ticks);
         MarkTickWork(task);
+    }
+
+    /*! \brief     Put the calling task to sleep and request the switch away from it.
+        \param[in] task: The calling task (the running one).
+        \param[in] ticks: Sleep duration, > 0.
+        \note      Must be called with hw::CriticalSection held. The caller busy-waits afterwards, see
+                   KernelTask::BusyWaitWhileSleeping().
+    */
+    __stk_forceinline void SleepCaller(KernelTask *const task, const Timeout ticks)
+    {
+        SleepTask(task, ticks);
+
+        // trace blocked on Sleep / SleepUntil
+    #if STK_SEGGER_SYSVIEW
+        SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
+    #endif
+
+        // switch to the next task immediately after leaving the critical section
+        m_platform.ForceContextSwitch(task->GetTid());
     }
 
     __stk_forceinline void YieldTask(KernelTask *const task)
