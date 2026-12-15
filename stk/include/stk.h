@@ -1171,7 +1171,7 @@ protected:
             \note      A full memory fence is emitted after the assignment so that the ISR-side
                        scheduler sees the updated value without delay.
         */
-        void ScheduleSleep(Timeout ticks)
+        __stk_forceinline void ScheduleSleep(Timeout ticks)
         {
             STK_ASSERT(ticks > 0);
 
@@ -1405,11 +1405,11 @@ protected:
             if __stk_constexpr_cpp17 (IsDynamicMode())
             {
                 {
-                    // avoid race
-                    const hw::CriticalSection::ScopedLock cs_;
-
                     KernelTask *const self = m_kernel->GetTaskBySP(GetCallerSP());
                     STK_ASSERT(self != nullptr);
+
+                    // avoid race
+                    const hw::CriticalSection::ScopedLock cs_;
 
                     // same path as returning from ITask::Run() (exit trap): marks the task sleeping infinitely and
                     // pending for removal, the kernel removes it on the next tick and calls ITask::OnExit()
@@ -1888,7 +1888,7 @@ public:
                STK_TICKLESS_IDLE is defined to 1 in stk_config.h.
     */
     constexpr Kernel() : m_platform(), m_strategy(), m_task_now(nullptr), m_task_storage(), m_sleep_trap(),
-        m_exit_trap(), m_fsm_state(FSM_STATE_NONE), m_kstate(KSTATE_INACTIVE)
+        m_exit_trap(), m_fsm_state(FSM_STATE_NONE), m_kstate(KSTATE_INACTIVE), m_tick_mask(0U)
     {}
 
     /*! \brief Destructor.
@@ -1929,6 +1929,7 @@ public:
         // reinitialize key state variables
         m_task_now  = nullptr;
         m_fsm_state = FSM_STATE_NONE;
+        m_tick_mask = 0U;
 
         // exit trap is required only for KERNEL_DYNAMIC mode
         Stack *exit_trap;
@@ -2902,7 +2903,7 @@ protected:
         \note       If STK_SEGGER_SYSVIEW is enabled, emits a task-start trace event for the first task.
         \warning    At least one task must have been added via AddTask(); asserts if the strategy pool is empty.
     */
-    __stk_attr_noinline void OnStart(Stack *&active) override
+    void OnStart(Stack *&active) override
     {
         STK_ASSERT(m_strategy.GetSize() != 0);
 
@@ -2967,7 +2968,7 @@ protected:
                 kernel back to KSTATE_READY so Start() may be called again.
         \note   Has no effect in KERNEL_STATIC mode (static kernels never stop).
     */
-    __stk_attr_noinline void OnStop() override
+    void OnStop() override
     {
         if __stk_constexpr_cpp17 (IsDynamicMode())
         {
@@ -3181,11 +3182,6 @@ protected:
         KernelTask *const task = GetTaskBySP(caller_SP);
         STK_ASSERT(task != nullptr);
 
-        return OnTaskSleepImpl(task, ticks);
-    }
-
-    bool OnTaskSleepImpl(KernelTask *const task, Timeout ticks)
-    {
         bool result = true;
 
         // critical section: make change to HRT state and sleep time atomic
@@ -3676,13 +3672,22 @@ protected:
 
     __stk_forceinline void MarkTickWork(const KernelTask *const task)
     {
-        if (TASKS_MAX <= 64U)
+        if __stk_constexpr_cpp17 (IsTickMaskMode())
         {
-            m_tick_mask |= (static_cast<TickMaskType>(1) << (static_cast<size_t>(task - &m_task_storage[0]) & 63U));
+            const size_t task_index = (task - &m_task_storage[0]) & 63U;
+            m_tick_mask |= (static_cast<TickMaskType>(1) << task_index);
         }
     }
 
-    __stk_forceinline void SleepTask(KernelTask *const task, const Timeout ticks)
+    __stk_forceinline void ClearTickWork(size_t task_index)
+    {
+        if __stk_constexpr_cpp17 (IsTickMaskMode())
+        {
+            m_tick_mask &= ~(static_cast<TickMaskType>(1) << task_index);
+        }
+    }
+
+    void SleepTask(KernelTask *const task, const Timeout ticks)
     {
         task->ScheduleSleep(ticks);
         MarkTickWork(task);
@@ -3694,7 +3699,7 @@ protected:
         \note      Must be called with hw::CriticalSection held. The caller busy-waits afterwards, see
                    KernelTask::BusyWaitWhileSleeping().
     */
-    __stk_forceinline void SleepCaller(KernelTask *const task, const Timeout ticks)
+    void SleepCaller(KernelTask *const task, const Timeout ticks)
     {
         SleepTask(task, ticks);
 
@@ -3852,11 +3857,8 @@ protected:
                     }
                     else
                     {
-                        if __stk_constexpr_cpp17 (IsTickMaskMode())
-                        {
-                            // blocked/suspended for good: only Wake() ends it and it marks the task again
-                            m_tick_mask &= ~(static_cast<TickMaskType>(1) << i);
-                        }
+                        // blocked/suspended for good: only Wake() ends it and it marks the task again
+                        ClearTickWork(i);
                     }
                 }
                 else
@@ -3873,10 +3875,7 @@ protected:
                 }
 
                 // runnable (or woken, or yield consumed): no tick work until ScheduleSleep/ScheduleYield marks it again
-                if __stk_constexpr_cpp17 (IsTickMaskMode())
-                {
-                    m_tick_mask &= ~(static_cast<TickMaskType>(1) << i);
-                }
+                ClearTickWork(i);
             }
 
             // get the number of ticks the driver has to keep CPU in Idle
@@ -4257,13 +4256,13 @@ protected:
     KernelService    m_service;         //!< Kernel service singleton exposed to running tasks via IKernelService::GetInstance().
     TPlatform        m_platform;        //!< Platform driver (SysTick, PendSV, context switch implementation).
     TStrategy        m_strategy;        //!< Task-switching strategy (determines which task runs next).
-    TickMaskType     m_tick_mask = 0U;  //!< Bit per task slot which needs tick work (see UpdateTaskState).
     KernelTask      *m_task_now;        //!< Currently executing task, or \c nullptr before Start() or after all tasks exit.
     TaskStorageType  m_task_storage;    //!< Static pool of TSize KernelTask slots (free slots have m_user == nullptr).
     SleepTrapStack   m_sleep_trap[1];   //!< Sleep trap (always present): executed when all tasks are sleeping.
     ExitTrapStack    m_exit_trap[ArraySize<TMode, KERNEL_DYNAMIC, 1U, 0U>::Value]; //!< Exit trap: zero-size in KERNEL_STATIC mode; one entry in KERNEL_DYNAMIC mode.
     EFsmState        m_fsm_state;       //!< Current FSM state. Drives context-switch decision on every tick.
-    volatile EKernelState m_kstate;     //!< Current kernel state.
+    EKernelState m_kstate;     //!< Current kernel state.
+    TickMaskType     m_tick_mask;       //!< Bit per task slot which needs tick work (see UpdateTaskState).
     SyncObjectList   m_sync_list[ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value]; //!< List of active sync objects. Zero-size (no memory) if KERNEL_SYNC is not set.
 
     static constexpr EFsmState m_fsm[FSM_STATE_MAX][FSM_EVENT_MAX] = {

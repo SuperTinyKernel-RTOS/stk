@@ -727,7 +727,7 @@
     #elif defined(_STK_ARCH_ARM_CORTEX_R) || defined(_STK_ARCH_ARM_CORTEX_A)
         #if defined(__ARM_FP) || defined(__ARM_NEON)
             // ARM Cortex-R / Cortex-A with FPU/NEON
-            #define STK_STACK_SIZE_MIN 192U
+            #define STK_STACK_SIZE_MIN 256U
         #else
             // ARM Cortex-R / Cortex-A without FPU
             #define STK_STACK_SIZE_MIN 128U

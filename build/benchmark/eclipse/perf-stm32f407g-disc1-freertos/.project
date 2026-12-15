@@ -1886,6 +1886,11 @@
 			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/include/diag/trace.h</locationURI>
 		</link>
 		<link>
+			<name>deps/target/stm32/src/diag/semihosting.c</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/src/diag/semihosting.c</locationURI>
+		</link>
+		<link>
 			<name>deps/target/stm32/src/diag/semihosting.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/src/diag/semihosting.h</locationURI>
