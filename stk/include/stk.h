@@ -3136,12 +3136,6 @@ protected:
             KernelTask *const task = GetTaskBySP(caller_SP);
             STK_ASSERT(task != nullptr);
 
-            // defensive: do nothing on null task
-            if (task == nullptr)
-            {
-                return;
-            }
-
             bool yielded;
 
             // critical section: avoid race with OnTick, the decision and the state change are atomic

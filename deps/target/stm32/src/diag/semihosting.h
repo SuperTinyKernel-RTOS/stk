@@ -15,15 +15,18 @@
     \see   https://github.com/ARM-software/abi-aa/blob/main/semihosting/semihosting.rst
 */
 
-#define STK_SEMIHOSTING_SYS_OPEN   (0x01) //!< Open a file, R1 -> {name, mode, name length}.
-#define STK_SEMIHOSTING_SYS_WRITEC (0x03) //!< Write a character, R1 -> character.
-#define STK_SEMIHOSTING_SYS_WRITE0 (0x04) //!< Write a null-terminated string, R1 -> string.
-#define STK_SEMIHOSTING_SYS_WRITE  (0x05) //!< Write to a file, R1 -> {handle, data, length}, returns number of bytes NOT written.
+#define STK_SEMIHOSTING_SYS_OPEN            (0x01) //!< Open a file, R1 -> {name, mode, name length}.
+#define STK_SEMIHOSTING_SYS_WRITEC          (0x03) //!< Write a character, R1 -> character.
+#define STK_SEMIHOSTING_SYS_WRITE0          (0x04) //!< Write a null-terminated string, R1 -> string.
+#define STK_SEMIHOSTING_SYS_WRITE           (0x05) //!< Write to a file, R1 -> {handle, data, length}, returns number of bytes NOT written.
+#define STK_SEMIHOSTING_SYS_EXIT_EXTENDED   (0x20)
 
 /*! \def   STK_SEMIHOSTING_BKPT_NUMBER
     \brief Immediate of the \c BKPT instruction which stands for a semihosting call.
 */
-#define STK_SEMIHOSTING_BKPT_NUMBER (0xAB)
+#define STK_SEMIHOSTING_BKPT_NUMBER         (0xAB)
+
+#define STK_SEMIHOSTING_APPLICATION_EXIT    (0x20026U)
 
 /*! \brief     Call the host (debugger).
     \param[in] reason: Operation, see STK_SEMIHOSTING_SYS_xxx.
@@ -42,5 +45,17 @@ static inline __attribute__((always_inline)) int stk_semihosting_call(int reason
                     : "r2", "r3", "ip", "lr", "memory", "cc");
     return r0;
 }
+
+/*! \brief     Write a zero terminated string to the host console.
+*/
+ssize_t stk_semihosting_puts(const char *str, size_t nbyte);
+
+/*! \brief     Write a label followed by a 32-bit hexadecimal value to the host console.
+*/
+void stk_semihosting_put_hex(const char *label, uint32_t value);
+
+/*! \brief     Terminate the program with the given exit code.
+*/
+__attribute__((noreturn)) void stk_semihosting_exit(int code);
 
 #endif /* STK_STM32FX_SEMIHOSTING_H_ */

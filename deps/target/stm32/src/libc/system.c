@@ -14,6 +14,7 @@
 
 #include "cmsis_device.h"
 #include "diag/trace.h"
+#include "../diag/semihosting.h"
 
 /*! \file  system.c
     \brief System level C library back-end of the STK STM32Fx target (newlib): heap, exit, abort and assertions.
@@ -92,10 +93,9 @@ void _exit(int code)
     __reset_hardware();
 #endif
 
-    for (;;)
-    {
-        // nothing to do
-    }
+#if defined(STK_TRACE_SEMIHOSTING_DEBUG) || defined(STK_TRACE_SEMIHOSTING)
+    stk_semihosting_exit(code);
+#endif
 }
 
 void abort(void) __attribute__ ((weak, used, noreturn));

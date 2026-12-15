@@ -36,7 +36,7 @@ STK_TEST_DECL_ASSERT;
     #define _STK_CV_STACK_SIZE   512
     #define STK_TASK             static
 #else
-    #define _STK_CV_STACK_SIZE   256
+    #define _STK_CV_STACK_SIZE   384
     #define STK_TASK             static
 #endif
 
