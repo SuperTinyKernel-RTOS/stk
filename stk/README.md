@@ -21,6 +21,7 @@ It covers the layout and purpose of every header and source file under `stk/`, t
   - [stk.h — Top-Level Single Include](#stkh--top-level-single-include)
   - [Adding and removing tasks at runtime (`KERNEL_DYNAMIC`)](#adding-and-removing-tasks-at-runtime-kernel_dynamic)
   - [Time-slicing (`KERNEL_TIMESLICE`)](#time-slicing-kernel_timeslice)
+  - [Wake-up preemption](#wake-up-preemption)
   - [Scheduler lock](#scheduler-lock)
   - [Critical section vs. scheduler lock](#critical-section-vs-scheduler-lock)
 - [include/arch — Architecture Back-Ends](#includearch--architecture-back-ends)
@@ -121,8 +122,9 @@ This is the lowest-level header. It includes `stk_config.h` first, making all us
 - **Compiler portability macros** — `__stk_forceinline`, `__stk_aligned(x)`, `__stk_attr_naked`, `__stk_attr_noreturn`, `__stk_attr_unused`, `__stk_attr_used`, `__stk_attr_noinline`, `__stk_attr_deprecated`, `__stk_weak`, `__stk_constexpr_cpp17` for GCC, Clang/LLVM, IAR, and MSVC.
 - **Assertion macros** — `STK_ASSERT(cond)` (debug), `STK_STATIC_ASSERT(cond)`, `STK_STATIC_ASSERT_DESC(cond, msg)`.
 - **Feature-flag defaults** — `STK_TICKLESS_IDLE` (0), `STK_TICKLESS_USE_ARM_DWT` (1), `STK_TICKLESS_TICKS_MAX` (1000), `STK_ARCH_CPU_COUNT` (1), `STK_CORE_FREQ_UNIFIED` (1), `STK_SEGGER_SYSVIEW` (no default definition, treated as 0 when undefined), `STK_SYNC_DEBUG_NAMES` (0, or 1 when `STK_SEGGER_SYSVIEW` is enabled), `STK_STRICT_COMPLIANCY` (0), `STK_STACK_GUARD` (1), `STK_TLS` (0), `STK_TLS_PREFER_REGISTER` (arch-dependent: 1 on RISC-V, 0 elsewhere), `STK_MPU` (0), `STK_MPU_STACK_GUARD` (0), `STK_MPU_TASK_REGIONS` (2; one of 2, 4, 6, 8, 12 or 16), `STK_MPU_TASK_REGIONS_NS` (defaults to `STK_MPU_TASK_REGIONS`, TrustZone Non-Secure side), `STK_STACK_NEEDS_TASK_ID` (set to 1 automatically with `STK_SEGGER_SYSVIEW` or `STK_MPU_STACK_GUARD`), `STK_TZ_SECURE` / `STK_TZ_NON_SECURE` (derived TrustZone build flags).
-- **Stack constants** — `STK_STACK_SIZE_MIN` (arch-dependent: 32 on Cortex-M, 256–512+ on RISC-V), `STK_SLEEP_TRAP_STACK_SIZE`, `STK_STACK_MEMORY_ALIGN`, `STK_STACK_MEMORY_FILLER`.
+- **Stack constants** — `STK_STACK_SIZE_MIN` (arch-dependent, in `Word` elements: 64 on Cortex-M, 96 with FPU; 128 on Cortex-R/A, 256 with FPU/NEON; 64 on RISC-V RV32E, 256 on RV32I/RV64I, plus the FP register file words when `__riscv_flen` is set), `STK_SLEEP_TRAP_STACK_SIZE`, `STK_STACK_MEMORY_ALIGN`, `STK_STACK_MEMORY_FILLER`.
 - **Critical section limit** — `STK_CS_NESTINGS_MAX` (16).
+- **Lock-word memory fence** — `__stk_lock_memfence()`: fence for data published to other tasks through a lock word (mutex owner, etc.). A compiler barrier only on a single-core build (`STK_ARCH_CPU_COUNT == 1`), a full hardware fence (`__stk_full_memfence()`) on a multi-core build. Used by `sync::Mutex`, `FastMutex`, `UnfairMutex` and `UnfairFastMutex`.
 - **Utility macros** — `STK_NONCOPYABLE_CLASS(TYPE)`, `STK_UNUSED(X)`, `STK_ALLOCATE_COUNT(MODE,FLAG,ONTRUE,ONFALSE)`, `STK_LIKELY(x)`/`STK_UNLIKELY(x)`, `STK_STATIC_ARRAY_SIZE(ARRAY)`, `STK_VIRT_DTOR` (virtual destructor keyword, compiled out when `STK_STRICT_COMPLIANCY=0`), endian index macros `STK_ENDIAN_IDX_HI`/`STK_ENDIAN_IDX_LO`.
 - **`stk::Min`/`Max`/`Align`/`AlignPow2`** — constexpr compile-time helpers, plus `stk::CountLeadingZeros()`.
 
@@ -212,10 +214,10 @@ Defines every kernel interface, type alias, and enumeration. Key contents:
 - `ITask` — user task contract (`Run`, `GetStack`, `GetStackSize`, `GetAccessMode`, `GetWeight`, `GetTimeSlice`, `OnDeadlineMissed`, `OnExit`, `GetTraceName`; `GetTimeSlice()` is the per-task time-slice quantum used with `KERNEL_TIMESLICE`, see [Time-slicing](#time-slicing-kernel_timeslice)), plus two optional hardware-isolation hooks: `GetSecureStackMemory()` (ARM TrustZone-only, defaults to `nullptr`) and `GetMpuRegions()` (returns a `const MpuRegionList *` of up to `STK_MPU_TASK_REGIONS - 1` application-defined MPU regions per task — e.g. 1 region in 2-region mode, 3 in 4-region mode, 5 in 6-region mode; `STK_MPU_TASK_REGIONS` may also be 8, 12 or 16 — consulted only when `STK_MPU_STACK_GUARD` is enabled; see [MPU Configuration API](#mpu-configuration-api)).
 - `IStackMemory` — stack buffer abstraction.
 - `IKernelTask` — kernel-side per-task descriptor (extends `ITask` with scheduling metadata).
-- `ITaskSwitchStrategy` — scheduling strategy interface (`AddTask`, `RemoveTask`, `GetNext`, `GetFirst`, `GetSize`, `OnTaskSleep`, `OnTaskWake`, `OnTaskYield`, `OnTaskTimeSlice`, `OnTaskDeadlineMissed`, `OnTaskWeightChange`); a strategy may also declare the optional `EConfig::WAIT_ORDER_HINT` constant, see [Wait order](#wait-order).
-- `IPlatform` — platform driver interface (`Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch`, `ProcessTick`, `ProcessHardFault`, `SetEventOverrider`, `GetTid`, `Suspend`, `Resume`, `GetCallerSP`, `SetCpuFrequency(core_id, frequency)` (notifies the scheduler of a core's operating frequency for tick/tickless timing accuracy; pass `0xFF` as `core_id` to set the frequency for all cores at once — call it whenever a core's clock speed changes), etc.).
+- `ITaskSwitchStrategy` — scheduling strategy interface (`AddTask`, `RemoveTask`, `GetNext`, `GetFirst`, `GetSize`, `OnTaskSleep`, `OnTaskWake`, `IsPreemptedBy` (optional, default `false`: asks whether a just-woken task shall preempt the running one right away, see [Wake-up preemption](#wake-up-preemption)), `OnTaskYield`, `OnTaskTimeSlice`, `OnTaskDeadlineMissed`, `OnTaskWeightChange`); a strategy may also declare the optional `EConfig::WAIT_ORDER_HINT` constant, see [Wait order](#wait-order).
+- `IPlatform` — platform driver interface (`Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch(id)` (called by the kernel from task context with `hw::CriticalSection` held: the driver pends the switch and it is taken when the critical section is left; the caller may be unprivileged), `ProcessTick`, `ProcessHardFault`, `SetEventOverrider`, `Suspend`, `Resume`, `SetCpuFrequency(core_id, frequency)` (notifies the scheduler of a core's operating frequency for tick/tickless timing accuracy; pass `0xFF` as `core_id` to set the frequency for all cores at once — call it whenever a core's clock speed changes), etc.).
 - `IPlatform::IEventOverrider` — optional hook interface for extending the platform driver from user-space, registered via `IPlatform::SetEventOverrider(overrider, non_secure = false)` (the `non_secure` slot is TrustZone-only, for a separate Non-Secure-side overrider). Covers `OnSleep`, `OnHardFault`, `OnException` (per-exception fault reporting), and `OnConfigureMpu()` — returns a `const MpuConfig *` of global/background MPU regions applied underneath every task's own regions (see [MPU Configuration API](#mpu-configuration-api)).
-- `IKernel` — kernel control interface (`Initialize`, `AddTask` (two overloads, both returning `EAddResult`: plain, and with HRT periodicity/deadline/start-delay), `RemoveTask`, `ScheduleTaskRemoval`, `SuspendTask`, `ResumeTask`, `CancelTaskWait`, `GetTaskState` (`KERNEL_TELEMETRY`; fills a `TaskStateInfo` with an `ETaskState`), `EnumerateKernelTasks`, `EnumerateTasks`, `EnumerateTasksT<N>`, `SetSchedulerLock` (single entry point of the [scheduler lock](#scheduler-lock)), `Start`, `GetState` (`EKernelState`: `KSTATE_INACTIVE`, `KSTATE_READY`, `KSTATE_RUNNING`, `KSTATE_SUSPENDED`, `KSTATE_LOCKED`), `GetPlatform`, `GetSwitchStrategy`).
+- `IKernel` — kernel control interface (`Initialize`, `AddTask` (two overloads, both returning `EAddResult`: plain, and with HRT periodicity/deadline/start-delay), `RemoveTask`, `ScheduleTaskRemoval`, `SuspendTask`, `ResumeTask`, `CancelTaskWait`, `GetTaskState` (`KERNEL_TELEMETRY`; fills a `TaskStateInfo` with an `ETaskState`), `EnumerateKernelTasks`, `EnumerateTasks`, `EnumerateTasksT<N>`, `Start`, `GetState` (`EKernelState`: `KSTATE_INACTIVE`, `KSTATE_READY`, `KSTATE_RUNNING`, `KSTATE_SUSPENDED`, `KSTATE_LOCKED`), `GetPlatform`, `GetSwitchStrategy`).
 - `IKernelService` — runtime service interface available to running tasks (`GetTid`, `GetTicks`, `GetTickResolution`, `Delay`, `Sleep`, `SleepUntil`, `SleepCancel`, `SwitchToNext`, `ExitTask`, `Wait`, `Wake`, `WakeDeleted` (wakes every waiter of a sync object with `WAIT_RESULT_DELETED`; used by `~SyncObjectBase` on TrustZone Non-Secure builds), `Suspend`, `Resume`, `InheritWeight`, `RestoreWeight`, `SetWeight`, `GetWeight` (effective run-time weight of a task: the inherited one while boosted by priority inheritance, otherwise the base weight), `GetDefaultWaitOrder` (the concrete `EWaitOrder` that suits the kernel mode and strategy, never `WAIT_ORDER_AUTO`), `SetTimeSlice`, `LockScheduler`, `UnlockScheduler`, `RestoreSchedulerLock`, plus the `ScopedSchedulerLock` RAII guard, see [Scheduler lock](#scheduler-lock)).
 - `ISyncObject`, `IWaitObject`, `IMutex`, `ITraceable` — synchronization building blocks. `ISyncObject` gained `GetWaitOrder()` (the configured `EWaitOrder`), `GetNextWaiter()` (id of the task `WakeOne()` would serve next, replaces `GetFirstWaiterTid()`) and the static `FindNextWaiter(wlist, order)`; `ISyncObject::WakeOne(wlist, order = WAIT_ORDER_FIFO)` takes the policy as an optional argument. `IWaitObject` gained `GetKernelTask()`, used to read the current weight/deadline of a waiter. The wait list itself is always kept in arrival order (O(1) insertion); the policy is applied when a waiter is selected (O(1) for FIFO, O(n) otherwise), so run-time weight changes and priority inheritance of blocked tasks are honored. `IKernelTask::GetHrtRelativeDeadline()` is now valid for a task blocked in a sync-object wait (the budget left when the wait began). See [Wait order](#wait-order). `IWaitObject` also gained `WakeDeleted()` (pure virtual, releases the waiter with `WAIT_RESULT_DELETED`, state `STATE_DELETED`) and `ISyncObject` the static `DeleteAll(wlist)` that applies it to every entry of a wait list; a user-defined `IWaitObject` must implement `WakeDeleted()` and a user-defined `IKernelService` must implement `WakeDeleted(ISyncObject *)`. See [Deleting a primitive that has waiters](#deleting-a-primitive-that-has-waiters).
 - `StackMemoryDef<N>` — stack memory array type helper.
@@ -242,6 +244,7 @@ Second, it declares and implements the portable `stk::hw` namespace used through
 | `hw::WordToPtr<T>(word)`                       | Cast `Word` back to typed pointer                             |
 | `hw::IsInsideISR()`                            | Returns `true` when called from interrupt context             |
 | `hw::IsPrivilegedContext()`                    | Returns `true` when called from a Privileged CPU context      |
+| `hw::GetCallerContext()`                       | ISR-safe snapshot of the caller's `SP` and active exception id `EXC` (`0` in thread context) as `hw::CallerContext` |
 | `hw::GetTls()` / `hw::SetTls(word)`            | Read/write raw thread-local storage register                  |
 | `hw::GetTlsPtr<T>()` / `hw::SetTlsPtr<T>(ptr)` | Type-safe TLS wrappers                                        |
 | `hw::CriticalSection::Enter/Exit`              | Nestable interrupt-disable critical section                   |
@@ -447,13 +450,36 @@ stk::SetTimeSlice(prev);                         // restore
 
 ---
 
+### Wake-up preemption
+
+When a task signals a `stk::sync` object (or calls `IKernelService::Wake()`) and thereby makes a higher-priority task runnable, the woken task takes the CPU as soon as the signaling task leaves its outermost critical section, **not on the next tick**.
+
+| Step | Component                                    | Role                                                                                                                                                  |
+|------|----------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1    | `ITaskSwitchStrategy::IsPreemptedBy(running, woken)` | Strategy decision, called after `OnTaskWake()`; must not change the strategy state. Default `false`.                                      |
+| 2    | `Kernel::PreemptCurrent()`                   | Called once per `Wake()` after all waiters are runnable (several wake-ups in one critical section pend a single switch).                              |
+| 3    | `IPlatform::ForceContextSwitch(id)`          | Driver pends the switch; it is taken when the outermost `hw::CriticalSection` is left, so the sync object finishes its state update first (e.g. mutex ownership hand-over). |
+
+| Strategy                                                  | The woken task preempts the running one if                       |
+|-----------------------------------------------------------|------------------------------------------------------------------|
+| `SwitchStrategyFixedPriority` (`FP32`, `FP64`, `<N>`)     | its priority is strictly higher                                  |
+| `SwitchStrategyPreemptionThreshold` (`PT32`, `PT64`, `_TS`) | its priority is above the **threshold** of the running task      |
+| all other strategies                                      | never (default), the switch happens on the next tick             |
+
+- Nothing is switched while the [scheduler lock](#scheduler-lock) is held, and a lower-priority waiter never preempts.
+- A task woken on **another core** is not preempted from here: that core's own tick switches to it.
+- A task that signals and then blocks inside the same critical section is switched out correctly although a switch is already pending.
+- A custom strategy opts in by overriding `IsPreemptedBy()`.
+- Tests: [`test/preempt`](../test/preempt/README.md).
+
+---
+
 ### Scheduler lock
 
 Disables task switching while ticks, sleep timers, timeouts and ISRs keep running (the equivalent of CMSIS-RTOS2 `osKernelLock()` / `osKernelUnlock()` / `osKernelRestoreLock()`). While locked, `IKernel::GetState()` reports `KSTATE_LOCKED`. It is a soft critical section among tasks only: it does **not** protect data shared with ISRs (use `ScopedCriticalSection` for that).
 
 | API                                                                                  | Description                                                                            |
 |--------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
-| `IKernel::SetSchedulerLock(bool lock)`                                               | The single kernel entry point (keeps the binary small); returns the **previous** state |
 | `IKernelService::LockScheduler()` / `stk::LockScheduler()`                           | Lock; returns `LOCK_WAS_UNLOCKED` / `LOCK_WAS_LOCKED`                                  |
 | `IKernelService::UnlockScheduler()` / `stk::UnlockScheduler()`                       | Unlock; returns the previous state                                                     |
 | `IKernelService::RestoreSchedulerLock(locked)` / `stk::RestoreSchedulerLock(locked)` | Set the lock to a saved state; returns the **new** state                               |
@@ -467,6 +493,7 @@ Disables task switching while ticks, sleep timers, timeouts and ISRs keep runnin
 - **Exit.** A task exit (`ExitTask()` or returning from `Run()`) cannot be refused: it asserts in debug builds; in release builds the task exits and the lock is released when it leaves the CPU, so it never passes on to another task.
 - **`stk::sync` primitives.** Only non-blocking use is valid: `NO_WAIT` / `Try*()` variants and acquisitions that succeed immediately. A call that would have to block asserts in debug builds; in release builds the timed / `bool` / `EWaitResult` variants return `WAIT_RESULT_FAIL`, while the void `Lock()` / `ReadLock()` of `Mutex`, `FastMutex`, `UnfairMutex`, `UnfairFastMutex` and `RWMutex` panic with `KERNEL_PANIC_ASSERT` (a contended lock under a scheduler lock is a deadlock). `sync::Barrier::WaitEx()` returns `BARRIER_FAILED`.
 - **Time-slicing continues.** With `KERNEL_TIMESLICE` the running task is still charged while locked; rotation of an expired slice is deferred until unlock.
+- **Wake-up preemption.** Do not call `LockScheduler()` inside a critical section after a sync object was signaled there and the woken task preempts the caller (see [Wake-up preemption](#wake-up-preemption)): the switch is already pended and would give the lock to the task switched in. Asserts in debug builds.
 - **Unlock latency.** A switch that became due while locked happens on the next tick after unlock.
 - **Tickless.** `IKernelService::Suspend()` (tickless idle) drops the lock; the state becomes `KSTATE_SUSPENDED`.
 - **`time::TimerHost`.** Commands are still accepted, but the `*Sync()` calls cannot wait and behave as in an ISR (`RES_QUEUED`); handlers and the tick task run after unlock.
@@ -575,7 +602,7 @@ Defines `PlatformContext` — the base class inherited by every concrete platfor
 | Cortex-M55           | ARMv8.1-M Mainline | Optional | Yes  | Yes        | Optional   |
 | Cortex-M85           | ARMv8.1-M Mainline | Optional | Yes  | Yes        | Optional   |
 
-Context switching uses **SysTick** (tick source) → **PendSV** (lowest-priority, deferred context switch) → **SVC** (scheduler start, privileged critical section entry/exit). The core variant is auto-detected from the CMSIS `__CORTEX_M` macro.
+Context switching uses **SysTick** (tick source) → **PendSV** (lowest-priority, deferred context switch) → **SVC** (scheduler start, privileged critical section entry/exit, `SVC_FORCE_SWITCH` for `IPlatform::ForceContextSwitch()` of an unprivileged caller; a privileged caller is served directly). The core variant is auto-detected from the CMSIS `__CORTEX_M` macro.
 
 **Provides:** `PlatformArmCortexM` class, `typedef PlatformArmCortexM PlatformDefault`, TLS via `r9`, `__stk_dmb()` = `dmb sy`, `SetCpuFrequency(core_id, frequency)` for runtime per-core clock updates (see `STK_CORE_FREQ_UNIFIED`).
 
@@ -700,6 +727,8 @@ All strategies are **header-only** classes implementing `ITaskSwitchStrategy`. T
 | `stk_strategy_mcas4.h`     | `sched::SwitchStrategyMCAS4`                                                                           |      —       |         —         | —                            | 🔒 Commercial |
 
 The `_NSY` ("no sleep yield") variants `SwitchStrategyRR_NSY`, `SwitchStrategySWRR_NSY`, `SwitchStrategyFP32_NSY` and `SwitchStrategyFP64_NSY` set `NOSLEEP_YIELD_API = 1`: `Yield()` leaves the task runnable instead of sleeping it for a tick. Preemption-Threshold always has this behaviour.
+
+`SwitchStrategyFixedPriority` and `SwitchStrategyPreemptionThreshold` implement `ITaskSwitchStrategy::IsPreemptedBy()`, so a task woken with a sufficiently high priority preempts the running one immediately, see [Wake-up preemption](#wake-up-preemption). All other strategies keep the default (`false`).
 
 **Quick selection guide:**
 
@@ -1053,7 +1082,7 @@ Every implementation file begins with:
 
 The `stk_config.h` note is a reminder: the config file lives in the repository root and must be copied to `include/` and customized for your target before building.
 
-All three files implement the same `IPlatform` interface — `Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch`, `ProcessTick`, `ProcessHardFault`, `SetEventOverrider`, `GetTid`, `GetCallerSP`, `Suspend`, `Resume`, `SetCpuFrequency` — and the `hw::` namespace definitions (`CriticalSection::Enter/Exit`, `SpinLock::Lock/Unlock/TryLock`, `IsInsideISR`, `HiResClock` constructor and `GetCycles/GetFrequency`).
+All three files implement the same `IPlatform` interface — `Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch`, `ProcessTick`, `ProcessHardFault`, `SetEventOverrider`, `Suspend`, `Resume`, `SetCpuFrequency` — and the `hw::` namespace definitions (`CriticalSection::Enter/Exit`, `SpinLock::Lock/Unlock/TryLock`, `IsInsideISR`, `GetCallerContext`, `HiResClock` constructor and `GetCycles/GetFrequency`).
 
 ---
 
@@ -1177,7 +1206,7 @@ All macros below can be defined in `stk_config.h`. Macros marked **required** mu
 | `STK_ARCH_CPU_COUNT`           |          `1`           | Number of CPU cores (SMP)                                                                                                                                                                                                                                            |
 | `STK_ARCH_GET_CPU_ID()`        |          `0`           | Expression returning the calling core's index                                                                                                                                                                                                                        |
 | `STK_CORE_FREQ_UNIFIED`        |          `1`           | `1` = all CPU cores share the same clock frequency. Set `0` on SMP targets with independent per-core clocks and call `IPlatform::SetCpuFrequency(core_id, frequency)` to report each core's frequency at runtime                                                     |
-| `STK_STACK_SIZE_MIN`           |     arch-dependent     | Minimum stack size in `Word` elements                                                                                                                                                                                                                                |
+| `STK_STACK_SIZE_MIN`           |     arch-dependent     | Minimum stack size in `Word` elements (see [stk_defs.h](#stk_defsh--compiler--configuration-foundations) for the per-architecture values)                                                                                                                                                                                                                                |
 | `STK_SLEEP_TRAP_STACK_SIZE`    |  `STK_STACK_SIZE_MIN`  | Sleep trap stack size                                                                                                                                                                                                                                                |
 | `STK_STACK_MEMORY_ALIGN`       |     arch-dependent     | Required stack buffer alignment (bytes)                                                                                                                                                                                                                              |
 | `STK_STACK_GUARD`              |          `1`           | `1` = kernel checks stack health on every context switch                                                                                                                                                                                                             |

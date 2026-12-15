@@ -138,7 +138,7 @@ STK's context-switch assembly must be linked under the exact symbol names your v
 |--------|---------|-------------|
 | `STK_SYSTICK_HANDLER` | `riscv_mtvec_mti` | Machine Timer Interrupt handler. Fires at every scheduler tick and drives context switching. |
 | `STK_SVC_HANDLER` | `riscv_mtvec_exception` | Machine Exception handler. Used for scheduler startup via `ecall` and for hard-fault processing. |
-| `STK_MSI_HANDLER` | `riscv_mtvec_msi` | Machine Software Interrupt handler. Performs forced (asynchronous) context switches; with `_STK_RISCV_USE_PENDSV` (PendSV equivalent) tick-driven switches too. |
+| `STK_MSI_HANDLER` | `riscv_mtvec_msi` | Machine Software Interrupt handler. Performs forced (asynchronous) context switches, e.g. `IPlatform::ForceContextSwitch()` pends MSI from inside the caller's `hw::CriticalSection` and the switch is taken when that critical section is left; with `_STK_RISCV_USE_PENDSV` (PendSV equivalent) tick-driven switches too. |
 
 Example override:
 ```cpp
@@ -301,8 +301,10 @@ Default `STK_STACK_SIZE_MIN` values by ISA:
 
 | ISA | No FPU | With FPU |
 |-----|--------|----------|
-| RV32E / RV64E (reduced 16-register) | 32 | `32 + (__riscv_flen * 2)` |
-| RV32I / RV64I (standard 32-register) | 256 | `512 + (__riscv_flen * 2)` |
+| RV32E / RV64E (reduced 16-register) | 64 | `64 + STK_FP_STACK_WORDS` |
+| RV32I / RV64I (standard 32-register) | 256 | `256 + STK_FP_STACK_WORDS` |
+
+`STK_FP_STACK_WORDS` is the size of the FP register file (32 registers of `__riscv_flen / 8` bytes) in `Word` elements plus a 4-word margin for `fcsr` and alignment; it is `0` when `__riscv_flen` is not set.
 
 > `STK_STACK_SIZE_MIN` is counted in `Word` elements, which are 4 bytes on RV32 and 8 bytes on RV64. The private ISR stack (`STK_RISCV_ISR_STACK_SIZE`, 256 Words) is therefore 1 KB on RV32 and 2 KB on RV64.
 >

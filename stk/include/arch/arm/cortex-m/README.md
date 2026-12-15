@@ -121,7 +121,7 @@ STK registers three interrupt handlers that must match the symbol names in your 
 |--------|---------|-------------|
 | `STK_SYSTICK_HANDLER` | `SysTick_Handler` | SysTick interrupt. Fires at every scheduler tick, calls the scheduler, and pends PendSV if a context switch is needed. |
 | `STK_PENDSV_HANDLER` | `PendSV_Handler` | PendSV interrupt. Performs the actual register save/restore and stack switch. Always configured at the lowest hardware priority. |
-| `STK_SVC_HANDLER` | `SVC_Handler` | SVC (SuperVisor Call) interrupt. Used for scheduler startup and critical section entry/exit from unprivileged thread mode. |
+| `STK_SVC_HANDLER` | `SVC_Handler` | SVC (SuperVisor Call) interrupt. Used for scheduler startup, critical section entry/exit and pending a forced context switch (`SVC_FORCE_SWITCH`) from unprivileged thread mode. |
 
 Override when your SDK or RTOS uses non-standard names:
 ```cpp
@@ -221,6 +221,7 @@ On Cortex-M3 and higher (where `CONTROL_nPRIV_Msk` is defined), STK supports per
 
 - **Privileged tasks** run with full access to all registers and peripherals.
 - **Unprivileged tasks** are restricted by the MPU (if configured). Critical section entry/exit from unprivileged mode is performed via SVC to escalate privilege temporarily.
+- **Forced context switch.** `IPlatform::ForceContextSwitch()` is called by the kernel from task context with `hw::CriticalSection` already held (it is how a sleeping, waiting or yielding task, or a task preempted by a task it woke, is switched out as soon as the critical section is left). A privileged caller pends PendSV directly (it has `PRIMASK`/`BASEPRI` set, an SVC would escalate to HardFault); an unprivileged caller goes through `SVC_FORCE_SWITCH`, which is not masked by `BASEPRI` and does not enter a critical section of its own.
 
 On **Cortex-M0/M0+** there is no privilege separation — all tasks run in privileged mode regardless of the stack flag.
 
@@ -345,7 +346,7 @@ The retry budget is computed once per core during `Initialize()` (`HW_InitSpinlo
 
 | Define | Default | Description |
 |--------|---------|-------------|
-| `STK_STACK_SIZE_MIN` | `32` (Cortex-M) | Minimum stack size in `Word` elements. Enforced at stack allocation. The default of 32 covers the full hardware exception frame (8 words) plus callee-saved registers and optional LR/FPU slots. |
+| `STK_STACK_SIZE_MIN` | `64` (`96` with FPU, `__ARM_FP`) | Minimum stack size in `Word` elements. Enforced at stack allocation. The default covers the full hardware exception frame plus callee-saved registers and optional LR/FPU slots saved on a context switch. |
 | `STK_STACK_MEMORY_ALIGN` | `4` (Cortex-M) | Required stack alignment in bytes. AAPCS requires 8-byte alignment on function calls; the stack base itself is aligned to 4 bytes by STK. |
 | `STK_STACK_MEMORY_FILLER` | `0xDEADBEEF` (32-bit targets), `0xDEADBEEFDEADBEEF` (64-bit targets) | Sentinel value written to the entire stack at init for overflow detection and peak usage watermarking. |
 | `STK_SLEEP_TRAP_STACK_SIZE` | `STK_STACK_SIZE_MIN` | Stack size for the idle/sleep trap task. Increase if `IEventOverrider::OnSleep()` uses significant stack depth. |
@@ -592,7 +593,7 @@ Ensure `STK_SVC_HANDLER` has higher priority than `STK_PENDSV_HANDLER` (SVC must
 
 **Stack overflow or memory corruption on first context switch**
 
-On Cortex-M the minimum stack (`STK_STACK_SIZE_MIN = 32`) covers the hardware exception frame (8 words) plus callee-saved registers and optional EXC_RETURN / FPU slots. If your task stack is smaller than this, the first context switch will corrupt adjacent memory silently. Always allocate task stacks larger than `STK_STACK_SIZE_MIN`.
+On Cortex-M the minimum stack (`STK_STACK_SIZE_MIN = 64`, `96` with FPU) covers the hardware exception frame plus callee-saved registers and optional EXC_RETURN / FPU slots. If your task stack is smaller than this, the first context switch will corrupt adjacent memory silently. Always allocate task stacks larger than `STK_STACK_SIZE_MIN`.
 
 **Build error: "MPU is not present on this platform, STK_MPU feature is not supported!"**
 
