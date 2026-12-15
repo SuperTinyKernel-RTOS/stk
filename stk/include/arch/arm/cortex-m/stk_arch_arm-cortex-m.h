@@ -148,7 +148,6 @@ public:
     void InitStack(EStackType stack_type, Stack *stack, IStackMemory *stack_memory, ITask *user_task) override;
     uint32_t GetTickResolution() const override;
     void ForceContextSwitch(TId id) override;
-    void PreemptContextSwitch(TId id) override;
     void ProcessTick() override;
     void ProcessHardFault() override;
     void SetEventOverrider(IEventOverrider *overrider, bool non_secure) override;

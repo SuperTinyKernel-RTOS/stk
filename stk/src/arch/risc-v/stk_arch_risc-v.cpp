@@ -3375,20 +3375,11 @@ uint32_t PlatformRiscV::GetTickResolution() const
 
 void PlatformRiscV::ForceContextSwitch(TId id)
 {
-    // use hw::CriticalSection unconditionally to pair it with external Wake() - required
-    // for multi-core CPU
-    const hw::CriticalSection::ScopedLock cs_;
-
+    // the caller holds hw::CriticalSection, the pended MSI is taken when it is left
     Context &ctx = GetContext();
     STK_ASSERT(ctx.m_started);
 
     ctx.OnForceContextSwitch(id);
-}
-
-void PlatformRiscV::PreemptContextSwitch(TId id)
-{
-    // same path as ForceContextSwitch(): runs in task context and pends MSI, taken when interrupts are enabled
-    ForceContextSwitch(id);
 }
 
 Timeout PlatformRiscV::Suspend()
@@ -3812,12 +3803,6 @@ bool stk::hw::SpinLock::TryLock()
 }
 
 STK_MPU_SHARED_CODE_SECTION
-bool stk::hw::IsInsideISR()
-{
-    return HW_IsHandlerMode(HW_GetCallerSP());
-}
-
-STK_MPU_SHARED_CODE_SECTION
 stk::hw::CallerContext stk::hw::GetCallerContext()
 {
     const Word SP = HW_GetCallerSP();
@@ -3847,6 +3832,12 @@ stk::hw::CallerContext stk::hw::GetCallerContext()
         .SP  = SP,
         .EXC = EXC
     };
+}
+
+STK_MPU_SHARED_CODE_SECTION
+bool stk::hw::IsInsideISR()
+{
+    return HW_IsHandlerMode(HW_GetCallerSP());
 }
 
 STK_MPU_SHARED_CODE_SECTION

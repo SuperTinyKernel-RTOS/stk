@@ -1508,19 +1508,13 @@ public:
 
     /*! \brief     Force context switch on behalf of the running task.
         \param[in] id: Running task.
-    */
-    virtual void ForceContextSwitch(TId id) = 0;
-
-    /*! \brief     Pend a context switch on behalf of the running task which is preempted by a task it has woken.
-        \param[in] id: Running task.
         \note      Called by the kernel from task context with hw::CriticalSection held: the implementation asks the
                    kernel through IEventHandler::OnForceContextSwitch() and pends the switch, which is taken when
                    the critical section is left.
         \note      The caller can be unprivileged. A privileged caller must be served directly (on Cortex-M it has
                    PRIMASK set, an SVC would escalate to HardFault).
-        \note      Optional: the default does nothing, the switch then happens on the next tick.
     */
-    virtual void PreemptContextSwitch(TId id) = 0;
+    virtual void ForceContextSwitch(TId id) = 0;
 
     /*! \brief     Process one tick.
         \note      Normally system tick is processed by the platform driver implementation.

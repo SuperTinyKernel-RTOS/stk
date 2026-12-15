@@ -1210,31 +1210,22 @@ protected:
             }
         }
 
-        /*! \brief  Request a context switch and wait until the kernel consumes the pending yield.
+        /*! \brief  Wait until the kernel consumes the pending yield.
+            \note   The switch must be requested with IPlatform::ForceContextSwitch() beforehand.
         */
-        __stk_forceinline void BusyWaitWhileYielding(Kernel *const kernel) const
+        __stk_forceinline void BusyWaitWhileYielding() const
         {
-            if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
+            while ((m_state & STATE_YIELD_PENDING) != 0U)
             {
-                // OnForceContextSwitch will check if caller matches m_task_now, so the race is acceptable
-                // at cost of service call inside the driver
-                kernel->m_platform.ForceContextSwitch(GetTid());
-
-                while ((m_state & STATE_YIELD_PENDING) != 0U)
-                {
-                    __stk_relax_cpu();
-                }
+                __stk_relax_cpu();
             }
         }
 
         /*! \brief  Block further execution of the task's context while in sleeping state.
+            \note   The switch must be requested with IPlatform::ForceContextSwitch() beforehand.
         */
-        __stk_forceinline void BusyWaitWhileSleeping(Kernel *kernel) const
+        __stk_forceinline void BusyWaitWhileSleeping() const
         {
-            // OnForceContextSwitch will check if caller matches m_task_now, so the race is acceptable
-            // at cost of service call inside the driver
-            kernel->m_platform.ForceContextSwitch(GetTid());
-
             while (IsSleeping())
             {
                 __stk_relax_cpu();
@@ -1290,7 +1281,14 @@ protected:
             }
             else
             {
-                result = m_kernel->OnGetTid(caller.SP);
+                if (m_kernel->IsStarted())
+                {
+                    result = m_kernel->OnGetTid(caller.SP);
+                }
+                else
+                {
+                    result = TID_NONE;
+                }
             }
 
             return result;
@@ -1406,17 +1404,25 @@ protected:
 
             if __stk_constexpr_cpp17 (IsDynamicMode())
             {
-                KernelTask *const self = m_kernel->GetTaskBySP(GetCallerSP());
-                STK_ASSERT(self != nullptr);
+                {
+                    // avoid race
+                    const hw::CriticalSection::ScopedLock cs_;
 
-                // same path as returning from ITask::Run() (exit trap): marks the task sleeping infinitely and
-                // pending for removal, the kernel removes it on the next tick and calls ITask::OnExit()
-                m_kernel->OnTaskExitImpl(self);
+                    KernelTask *const self = m_kernel->GetTaskBySP(GetCallerSP());
+                    STK_ASSERT(self != nullptr);
 
-                // switch out and never come back: the task is not scheduled anymore
+                    // same path as returning from ITask::Run() (exit trap): marks the task sleeping infinitely and
+                    // pending for removal, the kernel removes it on the next tick and calls ITask::OnExit()
+                    m_kernel->OnTaskExitImpl(self);
+
+                    // switch to the next task immediately
+                    m_kernel->m_platform.ForceContextSwitch(self->GetTid());
+                }
+
+                // never come back: the task is not scheduled anymore
                 for (;;)
                 {
-                    self->BusyWaitWhileSleeping(m_kernel);
+                    __stk_relax_cpu();
                 }
             }
             else
@@ -2191,6 +2197,9 @@ public:
                             if (!in_isr)
                             {
                                 self_task = task;
+
+                                // switch to the next task after leaving the critical section
+                                m_platform.ForceContextSwitch(task->GetTid());
                             }
                         }
                         else if (IsStarted() && ((task->m_state & KernelTask::STATE_SLEEP_PENDING) != 0U))
@@ -2208,10 +2217,11 @@ public:
             }
         }
 
-        // note: we do not spin long here, kernel will switch this task out from scheduling on the next tick
+        // note: we do not spin long here, kernel has already switched this task from scheduling or will switch
+        // it out from scheduling on the next tick
         if (self_task != nullptr)
         {
-            self_task->BusyWaitWhileSleeping(this);
+            self_task->BusyWaitWhileSleeping();
         }
 
         return result;
@@ -3048,9 +3058,8 @@ protected:
 
         STK_ASSERT(task != nullptr);
 
-        // note: on Cortex-M this runs inside the SVC ISR; on RISC-V it runs in task context, so the platform
-        // driver must hold the same lock as the sync primitives (hw::CriticalSection) around this call, to
-        // serialize with Wake() issued from another core
+        // note: the caller of IPlatform::ForceContextSwitch() holds hw::CriticalSection, which serializes this
+        // call with OnTick and with Wake() issued from another core
 
         if (task->GetTid() == id)
         {
@@ -3141,13 +3150,16 @@ protected:
                         {
                             YieldTask(task);
                             handled = true;
+
+                            // switch to the next task immediately after leaving the critical section
+                            m_platform.ForceContextSwitch(task->GetTid());
                         }
                     }
                 }
 
                 if (handled)
                 {
-                    task->BusyWaitWhileYielding(this);
+                    task->BusyWaitWhileYielding();
                 }
                 else
                 {
@@ -3194,6 +3206,9 @@ protected:
             #if STK_SEGGER_SYSVIEW
                 SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
             #endif
+
+                // switch to the next task immediately after leaving the critical section
+                m_platform.ForceContextSwitch(task->GetTid());
             }
             else
             {
@@ -3204,7 +3219,7 @@ protected:
         // note: we do not spin long here, kernel will switch this task out from scheduling on the next tick
         if (result)
         {
-            task->BusyWaitWhileSleeping(this);
+            task->BusyWaitWhileSleeping();
         }
 
         return result;
@@ -3233,6 +3248,9 @@ protected:
             #if STK_SEGGER_SYSVIEW
                 SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_SLEEP);
             #endif
+
+                // switch to the next task immediately after leaving the critical section
+                m_platform.ForceContextSwitch(task->GetTid());
             }
             else
             {
@@ -3243,7 +3261,7 @@ protected:
         // note: we do not spin long here, kernel will switch this task out from scheduling on the next tick
         if (result)
         {
-            task->BusyWaitWhileSleeping(this);
+            task->BusyWaitWhileSleeping();
         }
 
         return result;
@@ -3251,6 +3269,8 @@ protected:
 
     void OnTaskExit(const Stack *stack) override
     {
+        // note: called by the driver inside the critical section
+
         if __stk_constexpr_cpp17 (IsDynamicMode())
         {
             KernelTask *const task = FindTaskByStack(stack);
@@ -3267,7 +3287,8 @@ protected:
 
     void OnTaskExitImpl(KernelTask *const task)
     {
-        // contract violation: the lock holder must not exit while holding the lock, see IKernelService::LockScheduler.
+        // contract violation: the lock holder must not exit while holding the scheduler lock, see
+        // IKernelService::LockScheduler.
         // Unlike Sleep/Yield/Wait the exit can not be refused (ExitTask() does not return, returning from
         // ITask::Run() lands in the exit trap), so in release the exit proceeds and the lock is released
         // when the task leaves the CPU (see OnForceContextSwitch)
@@ -3278,14 +3299,8 @@ protected:
         SEGGER_SYSVIEW_OnTaskStopExec();
     #endif
 
-        // critical section: avoid race with OnTick
-        {
-            // make change to HRT/sleep/removal state atomic (same as OnTaskSleep/OnTaskSleepUntil)
-            const hw::CriticalSection::ScopedLock cs_;
-
-            // notify kernel to execute removal (asynchronous operation)
-            task->ScheduleRemoval(this);
-        }
+        // notify kernel to execute removal (asynchronous operation)
+        task->ScheduleRemoval(this);
     }
 
     // note: reference by one caller, can be fully inlined without an overhead
@@ -3303,8 +3318,11 @@ protected:
 
         typename KernelTask::WaitObject &wait_obj = task->m_wait_obj[0];
 
-        // critical section: mutex kept locked by the caller of OnTaskWait avoids race with OnTick
+        // critical section: avoid race with OnTick (mutex locked by the caller of OnTaskWait does not
+        // necessarily mask interrupts, e.g. sync::Mutex passed to sync::ConditionVariable::Wait())
         {
+            const hw::CriticalSection::ScopedLock cs_;
+
             // configure waiting (event flags condition is evaluated by KernelService::WakeSatisfied)
             wait_obj.SetupWait(sync_obj, timeout, ef_flags, ef_options);
 
@@ -3333,10 +3351,13 @@ protected:
 
             // unlock mutex locked externally, so that we could wait in a busy-waiting loop
             mutex->Unlock();
+
+            // must be last: the kernel no longer treats the caller as the running task after this call
+            m_platform.ForceContextSwitch(task->GetTid());
         }
 
         // note: we do not spin long here, kernel will switch this task out from scheduling on the next tick
-        task->BusyWaitWhileSleeping(this);
+        task->BusyWaitWhileSleeping();
 
         // extract & clear this wait's result BEFORE mutex->Lock(): a contended Lock() recurses
         // into OnTaskWait() and reuses this same per-task WaitObject, which would otherwise
@@ -3645,18 +3666,26 @@ protected:
     */
     __stk_attr_noinline void PreemptCurrent(Word caller_SP)
     {
-        KernelTask *const task = m_task_now;
-
-        // the caller must still be m_task_now: once a switch is pended it no longer is, and a second FSM
-        // step would save the registers of the caller into the stack of the task which did not run yet
-        if (!IsLocked() && (task == GetTaskBySP(caller_SP)) && !task->IsSleeping())
+        if (!IsLocked())
         {
-            task->m_state |= KernelTask::STATE_PREEMPT_PENDING;
+            STK_ASSERT(IsStarted());
 
-            m_platform.PreemptContextSwitch(task->GetTid());
+            KernelTask *const task = m_task_now;
 
-            // a platform without PreemptContextSwitch() support leaves the switch to the next tick
-            task->m_state &= ~KernelTask::STATE_PREEMPT_PENDING;
+            const bool same_task    = (task == GetTaskBySP(caller_SP));
+            const bool not_sleeping = !task->IsSleeping();
+
+            // the caller must still be m_task_now: once a switch is pended it no longer is, and a second FSM
+            // step would save the registers of the caller into the stack of the task which did not run yet
+            if (same_task && not_sleeping)
+            {
+                task->m_state |= KernelTask::STATE_PREEMPT_PENDING;
+
+                m_platform.ForceContextSwitch(task->GetTid());
+
+                // a platform which serves the switch asynchronously (x86) leaves the preemption to the next tick
+                task->m_state &= ~KernelTask::STATE_PREEMPT_PENDING;
+            }
         }
     }
 

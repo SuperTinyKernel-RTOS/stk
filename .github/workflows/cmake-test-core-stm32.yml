@@ -81,6 +81,11 @@ jobs:
             cmake_flag: TEST_KERNEL=ON
             elf: test-kernel.elf
             dir: kernel
+            
+          - name: Preempt
+            cmake_flag: TEST_PREEMPT=ON
+            elf: test-preempt.elf
+            dir: preempt
 
         board:
           - name: "STM32F0DISCOVERY"

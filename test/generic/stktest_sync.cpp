@@ -234,8 +234,9 @@ TEST(Sync, Amp_WakeByForeignKernel)
         decltype(g_RelaxCpuHandler) prev_handler = g_RelaxCpuHandler;
         g_RelaxCpuHandler = AmpWakeRelaxCpu;
 
-        // the platform mock keeps a single global service: the waiting task runs on kernel A
+        // the platform mock keeps a single global service and caller: the waiting task runs on kernel A
         g_KernelService = service_a;
+        g_Platform      = platform_a;
 
         EWaitResult wresult;
         {
@@ -256,9 +257,11 @@ TEST(Sync, Amp_WakeByForeignKernel)
 
         // ~PlatformTestMock() expects its own service to be the global one
         g_KernelService = service_b;
+        g_Platform      = static_cast<PlatformTestMock *>(kernel_b.GetPlatform());
     }
 
     g_KernelService = service_a;
+    g_Platform      = platform_a;
 }
 
 #endif // STK_ARCH_CPU_COUNT > 1

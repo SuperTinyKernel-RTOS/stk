@@ -121,6 +121,36 @@ TEST(KernelService, GetTid)
     CHECK_EQUAL(tid, TId(hw::PtrToWord(&task)));
 }
 
+TEST(KernelService, GetTidFromIsr)
+{
+    Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
+    TaskMock<ACCESS_USER> task;
+
+    kernel.Initialize();
+    kernel.AddTask(&task);
+    kernel.Start();
+
+    TId tid = TID_NONE;
+    {
+        const ScopedInsideISR isr;
+        tid = stk::GetTid();
+    }
+
+    CHECK_TRUE(IsIsrTid(tid));
+}
+
+TEST(KernelService, GetTidReturnsNoneIfNotStarted)
+{
+    Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
+    TaskMock<ACCESS_USER> task;
+
+    kernel.Initialize();
+    kernel.AddTask(&task);
+
+    const TId tid = stk::GetTid();
+    CHECK_EQUAL(TID_NONE, tid);
+}
+
 TEST(KernelService, GetTickResolution)
 {
     Kernel<KERNEL_STATIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
