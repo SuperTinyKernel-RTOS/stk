@@ -713,24 +713,34 @@
     #ifdef __riscv
         #if defined(__riscv_flen) && (__riscv_flen != 0)
             // 32 FP registers * (__riscv_flen / 8) bytes / sizeof(Word) + 4 words margin (fcsr/alignment)
-            #define STK_FP_STACK_WORDS (((32U * (__riscv_flen / 8U)) + sizeof(uintptr_t) - 1U) / sizeof(uintptr_t) + 4U)
+            #define STK_FP_STACK_WORDS (((32U * (__riscv_flen / 8U)) + sizeof(Word) - 1U) / sizeof(Word) + 4U)
         #else
             #define STK_FP_STACK_WORDS (0U)
         #endif
-
         #if defined(__riscv_32e) && (__riscv_32e == 1)
-            // RISC-V RV32E (Embedded): Small 16-register file.
+            // RISC-V RV32E (Embedded): 16-register file
             #define STK_STACK_SIZE_MIN (64U + STK_FP_STACK_WORDS)
         #else
-            // Standard RISC-V (RV32I/RV64I): Large 32-register file.
-            #define STK_STACK_SIZE_MIN (384U + STK_FP_STACK_WORDS)
+            // Standard RISC-V (RV32I/RV64I): 32-register file
+            #define STK_STACK_SIZE_MIN (256U + STK_FP_STACK_WORDS)
         #endif
-    #elif (defined(_STK_ARCH_ARM_CORTEX_R) || defined(_STK_ARCH_ARM_CORTEX_A)) && defined(__ARM_FP)
-        // ARM Cortex-R and Cortex-A with FPU: the task context holds all FPU registers (up to 82 elements).
-        #define STK_STACK_SIZE_MIN 128U
+    #elif defined(_STK_ARCH_ARM_CORTEX_R) || defined(_STK_ARCH_ARM_CORTEX_A)
+        #if defined(__ARM_FP) || defined(__ARM_NEON)
+            // ARM Cortex-R / Cortex-A with FPU/NEON
+            #define STK_STACK_SIZE_MIN 192U
+        #else
+            // ARM Cortex-R / Cortex-A without FPU
+            #define STK_STACK_SIZE_MIN 128U
+        #endif
     #else
         // ARM Cortex-M and other architectures
-        #define STK_STACK_SIZE_MIN 64U
+        #if defined(__ARM_FP)
+            // ARM Cortex-M with FPU (e.g., M4F/M7/M33/M55)
+            #define STK_STACK_SIZE_MIN 96U
+        #else
+            // ARM Cortex-M without FPU and other targets
+            #define STK_STACK_SIZE_MIN 64U
+        #endif
     #endif
 #endif
 

@@ -89,7 +89,7 @@ void _exit(int code)
 {
     (void)code;
 
-#if !defined(DEBUG)
+#if !defined(DEBUG) && defined(STK_SYSTEMRESET_ON_EXIT)
     __reset_hardware();
 #endif
 

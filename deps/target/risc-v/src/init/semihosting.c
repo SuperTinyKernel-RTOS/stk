@@ -15,6 +15,9 @@
 #include <sys/time.h>
 #include <errno.h>
 #include <string.h>
+#include <stdint.h>
+
+#include "stk_semihosting.h"
 
 #if !defined(STK_TRACE_SEMIHOSTING_DEBUG) && !defined(STK_TRACE_SEMIHOSTING)
     #define STK_TRACE_SEMIHOSTING_DEBUG
@@ -26,11 +29,11 @@
     \see   https://github.com/riscv-software-src/riscv-semihosting/blob/main/riscv-semihosting-spec.adoc
 */
 
-/*! \def   SEMIHOSTING_PRINTF_BUFFER
-    \brief printf() buffer size (bytes).
-    \note  Longer output is truncated.
+/*! \def   SEMIHOSTING_WEAK
+    \brief Weak definition which survives LTO (libc references the stubs): the application can provide a real
+           implementation instead (for example a UART back-end of _write).
 */
-#define SEMIHOSTING_PRINTF_BUFFER (128)
+#define SEMIHOSTING_WEAK __attribute__ ((weak, used))
 
 extern int _open(const char *path, int oflag, ...);
 extern int _close(int fildes);
@@ -42,7 +45,6 @@ extern int _isatty(int fildes);
 extern pid_t _getpid(void);
 extern int _kill(pid_t pid, int sig);
 extern int _gettimeofday(struct timeval *tv, void *tz);
-extern int printf(const char *fmt, ...);
 extern int putchar(int c);
 extern int getchar(void);
 extern time_t time(time_t *_timer);
@@ -237,13 +239,25 @@ ssize_t _read(int fildes, void* buf, size_t nbyte)
     return -1;
 }
 
-ssize_t _write(int fildes, const void* buf, size_t nbyte)
+/*! \brief     Write to a file descriptor (C library backend of printf, puts, fwrite, ...).
+    \note      Standard output and error (file descriptors 1 and 2) go to the host console, every other
+                descriptor fails with ENOSYS. printf() of the C library formats through this function, which needs
+                much less stack than formatting into a local buffer in the caller's (thread task) stack.
+    \param[in] fildes: File descriptor.
+    \param[in] buf:    Data.
+    \param[in] nbyte:  Size of the data (bytes).
+    \return    Number of bytes written or -1 on error.
+*/
+SEMIHOSTING_WEAK ssize_t _write(int fildes, const void* buf, size_t nbyte)
 {
-    (void)fildes;
-    (void)buf;
-    (void)nbyte;
+    if ((fildes == 1) || (fildes == 2))
+    {
+        const ssize_t n = stk_semihosting_puts((const char *)buf, nbyte);
+        if (n < 0)
+            errno = EIO;
+        return n;
+    }
 
-    // TODO: not implemented
     errno = ENOSYS;
     return -1;
 }
@@ -259,23 +273,28 @@ off_t _lseek(int fildes, off_t offset, int whence)
     return -1;
 }
 
-int _fstat(int fildes, struct stat *buf)
+SEMIHOSTING_WEAK int _fstat(int fildes, struct stat *buf)
 {
-    (void)fildes;
-    (void)buf;
+    // stdin/stdout/stderr are character devices
+    if ((fildes >= 0) && (fildes <= 2))
+    {
+        buf->st_mode = S_IFCHR;
+        return 0;
+    }
 
-    // TODO: not implemented
     errno = ENOSYS;
     return -1;
 }
 
-int _isatty(int fildes)
+SEMIHOSTING_WEAK int _isatty(int fildes)
 {
-    (void)fildes;
+    // stdout/stderr are a terminal: the C library then line-buffers them, otherwise printf() output stays in
+    // the buffer until it is full or fflush() is called and does not show up in the debugger console
+    if ((fildes >= 0) && (fildes <= 2))
+        return 1;
 
-    // TODO: not implemented
-    SEMIHOSTING_UNIMPLEMENTED();
-    return -1;
+    errno = ENOSYS;
+    return 0;
 }
 
 pid_t _getpid(void)
@@ -305,11 +324,9 @@ int _gettimeofday(struct timeval *tv, void *tz)
     return -1;
 }
 
-/*! \brief     Formatted output to the host console (limited by SEMIHOSTING_PRINTF_BUFFER).
-    \param[in] fmt: Format string.
-    \return    Number of characters which would have been written without the truncation.
-*/
-int printf(const char *fmt, ...)
+// note: printf() is intentionally not overridden: formatting into a local buffer increases the stack requirement
+// of thread tasks, printf() of the C library works via _write (see above) which needs a lot less stack.
+/*int printf(const char *fmt, ...)
 {
     char buffer[SEMIHOSTING_PRINTF_BUFFER] = {};
     int32_t n;
@@ -318,7 +335,7 @@ int printf(const char *fmt, ...)
     va_start(va, fmt);
     n = vsnprintf(buffer, (sizeof(buffer) - 1U), fmt, va);
     va_end(va);
-    
+
     if (n > 0)
     {
         // vsnprintf reports the untruncated length
@@ -327,7 +344,7 @@ int printf(const char *fmt, ...)
     }
 
     return n;
-}
+}*/
 
 /*! \brief     Write a character to the host console.
     \param[in] c: Character.

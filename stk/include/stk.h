@@ -3136,35 +3136,38 @@ protected:
             KernelTask *const task = GetTaskBySP(caller_SP);
             STK_ASSERT(task != nullptr);
 
-            bool yielded;
-
-            // critical section: avoid race with OnTick, the decision and the state change are atomic
+            if (task != nullptr)
             {
-                const hw::CriticalSection::ScopedLock cs_;
+                bool yielded;
 
-                yielded = (!task->IsSleeping() && m_strategy.OnTaskYield(task));
+                // critical section: avoid race with OnTick, the decision and the state change are atomic
+                {
+                    const hw::CriticalSection::ScopedLock cs_;
+
+                    yielded = (!task->IsSleeping() && m_strategy.OnTaskYield(task));
+
+                    if (yielded)
+                    {
+                        YieldTask(task);
+
+                        // switch to the next task immediately after leaving the critical section
+                        m_platform.ForceContextSwitch(task->GetTid());
+                    }
+                    else
+                    {
+                        // the strategy did not take the yield: legacy yield, sleep for one tick
+                        SleepCaller(task, YIELD_TICKS);
+                    }
+                }
 
                 if (yielded)
                 {
-                    YieldTask(task);
-
-                    // switch to the next task immediately after leaving the critical section
-                    m_platform.ForceContextSwitch(task->GetTid());
+                    task->BusyWaitWhileYielding();
                 }
                 else
                 {
-                    // the strategy did not take the yield: legacy yield, sleep for one tick
-                    SleepCaller(task, YIELD_TICKS);
+                    task->BusyWaitWhileSleeping();
                 }
-            }
-
-            if (yielded)
-            {
-                task->BusyWaitWhileYielding();
-            }
-            else
-            {
-                task->BusyWaitWhileSleeping();
             }
         }
         else
