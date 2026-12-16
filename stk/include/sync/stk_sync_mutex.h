@@ -194,7 +194,7 @@ inline EWaitResult Mutex::TimedLockEx(Timeout timeout_ticks)
 
         m_recursion_count = 1U;
         m_owner_tid       = current_tid;
-        __stk_full_memfence();
+        __stk_lock_memfence();
 
         result = WAIT_RESULT_SIGNAL;
     }
@@ -319,7 +319,7 @@ inline void Mutex::Unlock()
             // run (and observe the mutex) before the owner is set
             m_recursion_count = 1U;
             m_owner_tid       = next_tid;
-            __stk_full_memfence();
+            __stk_lock_memfence();
 
             // boost priority from the highest-priority task still in wait list, skip the lookup if none left,
             // noop for strategies without PRIORITY_INHERITANCE_API (the lookup is done by the kernel)
@@ -335,7 +335,7 @@ inline void Mutex::Unlock()
         {
             // free completely if there are no waiters
             m_owner_tid = TID_NONE;
-            __stk_full_memfence();
+            __stk_lock_memfence();
         }
     }
 }

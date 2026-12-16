@@ -2343,10 +2343,8 @@ __stk_forceinline Word HW_GetCurrentException()
     return mcause;
 }
 
-__stk_forceinline bool HW_IsHandlerMode()
+__stk_forceinline bool HW_IsHandlerMode(const Word current_sp)
 {
-    const Word current_sp = HW_GetCallerSP();
-
     // get the bounds of the ISR stack from our Context
     // note: STK uses StackMemoryWrapper, so we check against that memory block
     const Word isr_stack_base = hw::PtrToWord(&GetContext().m_stack_isr_mem);
@@ -3377,51 +3375,11 @@ uint32_t PlatformRiscV::GetTickResolution() const
 
 void PlatformRiscV::ForceContextSwitch(TId id)
 {
-    // use hw::CriticalSection unconditionally to pair it with external Wake() - required
-    // for multi-core CPU
-    const hw::CriticalSection::ScopedLock cs_;
-
+    // the caller holds hw::CriticalSection, the pended MSI is taken when it is left
     Context &ctx = GetContext();
     STK_ASSERT(ctx.m_started);
 
     ctx.OnForceContextSwitch(id);
-}
-
-TId PlatformRiscV::GetTid() const
-{
-    TId result;
-
-    if (HW_IsHandlerMode())
-    {
-        // to avoid the collision with TID_ISR_N mask, extract and fit into available space:
-
-        const Word exc = HW_GetCurrentException();
-        const Word num = (exc & 0x7FFU);
-    #if (__riscv_xlen > 32)
-        const Word interrupt_bit = ((exc & (1ULL << (__riscv_xlen - 1))) ? 0x800U : 0);
-    #else
-        const Word interrupt_bit = ((exc & (1U << (__riscv_xlen - 1))) ? 0x800U : 0);
-    #endif
-
-        const TId isr_tid = MakeIsrTid(num | interrupt_bit);
-        STK_ASSERT(IsIsrTid(isr_tid));
-        result = isr_tid;
-    }
-    else
-    {
-        const Context &ctx = GetContext();
-
-        if (ctx.m_started)
-        {
-            result = ctx.m_handler->OnGetTid(HW_GetCallerSP());
-        }
-        else
-        {
-            result = TID_NONE;
-        }
-    }
-
-    return result;
 }
 
 Timeout PlatformRiscV::Suspend()
@@ -3464,11 +3422,6 @@ void PlatformRiscV::SetEventOverrider(IEventOverrider *overrider, bool non_secur
 
     STK_ASSERT(!GetContext().m_started);
     GetContext().m_overrider = overrider;
-}
-
-Word PlatformRiscV::GetCallerSP() const
-{
-    return HW_GetCallerSP();
 }
 
 void PlatformRiscV::SetCpuFrequency(uint8_t core_id, uint32_t frequency)
@@ -3781,7 +3734,7 @@ stk::Timeout KernelServiceSvcProxy::SetTimeSlice(stk::TId tid, stk::Timeout tick
 IKernelService *IKernelService::GetInstance()
 {
 #if STK_RISCV_USER_MODE
-    if (HW_IsPrivilegedContext() || HW_IsHandlerMode())
+    if (HW_IsPrivilegedContext() || HW_IsHandlerMode(HW_GetCallerSP()))
     {
         return GetContext().m_service;
     }
@@ -3798,7 +3751,7 @@ stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(const Critical
 #if STK_RISCV_USER_MODE
     const bool is_priv_ses = ((ses & SESSION_FLAG_NPRIV) == 0U);
 
-    if (is_priv_ses && (HW_IsPrivilegedContext() || HW_IsHandlerMode()))
+    if (is_priv_ses && (HW_IsPrivilegedContext() || HW_IsHandlerMode(HW_GetCallerSP())))
     {
         GetContext().EnterCriticalSection();
         return SESSION_FLAG_NONE;
@@ -3850,9 +3803,41 @@ bool stk::hw::SpinLock::TryLock()
 }
 
 STK_MPU_SHARED_CODE_SECTION
+stk::hw::CallerContext stk::hw::GetCallerContext()
+{
+    const Word SP = HW_GetCallerSP();
+
+    Word EXC;
+    if (HW_IsHandlerMode(SP))
+    {
+        // to avoid the collision with TID_ISR_N mask, extract and fit into available space:
+
+        const Word exc = HW_GetCurrentException();
+        const Word num = (exc & 0x7FFU);
+    #if (__riscv_xlen > 32)
+        const Word interrupt_bit = ((exc & (1ULL << (__riscv_xlen - 1))) ? 0x800U : 0);
+    #else
+        const Word interrupt_bit = ((exc & (1U << (__riscv_xlen - 1))) ? 0x800U : 0);
+    #endif
+
+        EXC = (num | interrupt_bit);
+    }
+    else
+    {
+        EXC = 0U;
+    }
+
+    return CallerContext
+    {
+        .SP  = SP,
+        .EXC = EXC
+    };
+}
+
+STK_MPU_SHARED_CODE_SECTION
 bool stk::hw::IsInsideISR()
 {
-    return HW_IsHandlerMode();
+    return HW_IsHandlerMode(HW_GetCallerSP());
 }
 
 STK_MPU_SHARED_CODE_SECTION

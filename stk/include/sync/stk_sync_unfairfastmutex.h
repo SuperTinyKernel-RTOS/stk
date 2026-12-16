@@ -179,7 +179,7 @@ inline EWaitResult UnfairFastMutex::TimedLockEx(Timeout timeout_ticks)
     if (owner_tid == TID_NONE)
     {
         m_owner_tid = current_tid;
-        __stk_full_memfence();
+        __stk_lock_memfence();
 
         // the lock can be free while tasks are still waiting (taken ahead of them), the new owner
         // inherits the boost of the highest-priority one (noop for strategies without it)
@@ -264,7 +264,7 @@ inline EWaitResult UnfairFastMutex::TimedLockEx(Timeout timeout_ticks)
             if (m_owner_tid == TID_NONE)
             {
                 m_owner_tid = current_tid;
-                __stk_full_memfence();
+                __stk_lock_memfence();
 
                 // inherit the boost of the highest-priority task still waiting (noop without the lookup)
                 if (!m_wait_list.IsEmpty())
@@ -349,7 +349,7 @@ inline void UnfairFastMutex::Unlock()
     // free the lock first, then wake one waiter (if any) to compete for it. The woken task is not
     // the owner: a running task (e.g. this one) may take the lock before it runs
     m_owner_tid = TID_NONE;
-    __stk_full_memfence();
+    __stk_lock_memfence();
 
     if (!m_wait_list.IsEmpty())
     {

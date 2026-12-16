@@ -315,7 +315,7 @@ enum ESvcCommandId : uint8_t
     SVC_START_SCHEDULING = 0U, //!< Initialize core scheduler and perform initial task dispatch.
     SVC_ENTER_CRITICAL,        //!< Enter a thread-level critical section.
     SVC_EXIT_CRITICAL,         //!< Exit a thread-level critical section.
-    SVC_FORCE_SWITCH           //!< Trigger an immediate asynchronous task context switch.
+    SVC_FORCE_SWITCH           //!< Pend a switch from inside of the caller's critical section, see ForceContextSwitch().
 #if STK_MPU
   , SVC_BOOST_PRIV             //!< Elevate current task execution privilege mode temporarily.
 #endif
@@ -727,9 +727,11 @@ __stk_forceinline void HW_StartScheduler()
     );
 }
 
-/*! \brief     Force an immediate context switch.
+/*! \brief     Force a context switch (unprivileged callers only).
     \details   Issues \c SVC_FORCE_SWITCH with the task id in r0 (the handler passes it to the kernel through
-               IEventHandler::OnForceContextSwitch(), which decides whether PendSV must be pended).
+               IEventHandler::OnForceContextSwitch(), which decides whether PendSV must be pended). It is issued
+               inside of a critical section: SVCall is not masked by BASEPRI, and the handler does not enter a
+               critical section of its own.
     \param[in] id: Id of the task which asks for the switch (e.g. one which went to sleep).
 */
 __stk_forceinline void HW_ForceContextSwitch(TId id)
@@ -833,11 +835,18 @@ __stk_forceinline uint32_t HW_CriticalSectionStart()
 */
 __stk_forceinline void HW_CriticalSectionEnd(uint32_t ses)
 {
+#if (STK_ARCH_CPU_COUNT > 1U)
     // ensure all memory work is finished before re-enabling
     __DSB();
     __set_PRIMASK(ses);
     // synchronization point: any pending interrupt can be serviced immediately at this boundary
     __ISB();
+#else
+    // single core: a store of this core is seen by an ISR of this core in program order, and a pending exception
+    // is taken by the core right after PRIMASK is cleared, so DSB and ISB (pipeline stalls) are not needed,
+    // __set_PRIMASK() is also a compiler barrier
+    __set_PRIMASK(ses);
+#endif
 }
 
 /*! \class  ScopedHwIrqLock
@@ -2420,12 +2429,12 @@ extern "C" void STK_SYSTICK_HANDLER()
 
 #ifdef HAL_MODULE_ENABLED // STM32 HAL
     // make sure STM32 HAL gets timing information as it depends on SysTick in delaying procedures
-#if STK_TICKLESS_IDLE
+    #if STK_TICKLESS_IDLE
     const uint32_t sleep_ticks = static_cast<uint32_t>(ctx.m_sleep_ticks);
     uwTick += (sleep_ticks * ctx.m_tick_resolution);
-#else
+    #else
     HAL_IncTick();
-#endif
+    #endif
 
     // STM32 HAL starts SysTick on its initialization that will cause a crash on NULL,
     // therefore use additional check if HAL_MODULE_ENABLED is defined
@@ -3424,20 +3433,6 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
         }
         break; }
 
-    case SVC_FORCE_SWITCH: {
-        Context &ctx = GetContext();
-
-        STK_ASSERT(ctx.m_started);
-
-    #if (STK_ARCH_CPU_COUNT > 1U)
-        // multi-core: serialize with Wake() issued by another core (it holds the same global lock),
-        // the forced switch consumes STATE_SLEEP_PENDING of the task which Wake() may update concurrently
-        const ScopedDriverLock cs_;
-    #endif
-
-        ctx.OnForceContextSwitch(TId(exc_frame->R0));
-        break; }
-
 #if STK_MPU
     case SVC_BOOST_PRIV: {
         // limit access to Privilege escalation to STK_MPU_SHARED_CODE_SECTION functions only
@@ -3455,6 +3450,16 @@ extern "C" __stk_attr_used void StkSVCHandlerMain(Word *svc_args)
 #endif // STK_MPU
 
 #ifdef CONTROL_nPRIV_Msk
+    case SVC_FORCE_SWITCH: {
+        Context &ctx = GetContext();
+
+        STK_ASSERT(ctx.m_started);
+
+        // the caller holds the critical section (BASEPRI and, on multi-core, the global lock): no ScopedDriverLock
+        // here, a nested PRIMASK section would not restore PRIMASK while the outer one is still held
+        ctx.OnForceContextSwitch(TId(exc_frame->R0));
+        break; }
+
     case SVC_ENTER_CRITICAL: {
         const uint32_t saved_basepri = __get_BASEPRI();
         __set_BASEPRI(STK_CORTEX_M_BASEPRI_CS); // mask all ISRs with priority lower than SVCall
@@ -4171,40 +4176,19 @@ uint32_t PlatformArmCortexM::GetTickResolution() const
     return GetContext().m_tick_resolution;
 }
 
-//! Ask for a context switch on behalf of a task (through SVC, usable from unprivileged code), see IPlatform::ForceContextSwitch().
+//! Pend a context switch on behalf of the running task, see IPlatform::ForceContextSwitch().
 void PlatformArmCortexM::ForceContextSwitch(TId id)
 {
-    HW_ForceContextSwitch(id);
-}
-
-//! Get id of the running task, or a special id which denotes the ISR being served, see IPlatform::GetTid().
-TId PlatformArmCortexM::GetTid() const
-{
-    TId result;
-    const Word isr = HW_GetCurrentException();
-
-    // return special TId which denotes ISR
-    if (isr != 0U)
+    // inside of hw::CriticalSection already, only PendSV gets pended: unprivileged tasks (without STK_MPU they
+    // are not boosted for a kernel call) can not write SCB and do it through SVC
+    if (HW_IsPrivilegedContext())
     {
-        const TId isr_tid = MakeIsrTid(isr);
-        STK_ASSERT(IsIsrTid(isr_tid));
-        result = isr_tid;
+        GetContext().OnForceContextSwitch(id);
     }
     else
     {
-        const Context &ctx = GetContext();
-
-        if (ctx.m_started)
-        {
-            result = ctx.m_handler->OnGetTid(HW_GetCallerSP());
-        }
-        else
-        {
-            result = TID_NONE;
-        }
+        HW_ForceContextSwitch(id);
     }
-
-    return result;
 }
 
 //! Report a HardFault to the overrider (IEventOverrider::OnHardFault()), panic if it is not handled.
@@ -4243,12 +4227,6 @@ void PlatformArmCortexM::SetEventOverrider(IEventOverrider *overrider, bool non_
     {
         ctx.m_overrider = overrider;
     }
-}
-
-//! Get SP of the caller, see IPlatform::GetCallerSP().
-Word PlatformArmCortexM::GetCallerSP() const
-{
-    return HW_GetCallerSP();
 }
 
 //! Suspend the tick for tickless idle, see Context::Suspend(). Returns 0 if tickless idle is disabled.
@@ -4639,6 +4617,16 @@ STK_MPU_SHARED_CODE_SECTION
 bool stk::hw::SpinLock::TryLock()
 {
     return HW_SpinLockTryLock(m_lock);
+}
+
+STK_MPU_SHARED_CODE_SECTION
+stk::hw::CallerContext stk::hw::GetCallerContext()
+{
+    return CallerContext
+    {
+        .SP  = HW_GetCallerSP(),
+        .EXC = HW_GetCurrentException()
+    };
 }
 
 STK_MPU_SHARED_CODE_SECTION

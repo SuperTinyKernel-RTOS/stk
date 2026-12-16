@@ -1063,14 +1063,14 @@ osStatus_t osKernelStart(void)
 // block, yield or exit (see stk::IKernelService::LockScheduler()).
 int32_t osKernelLock(void)
 {
-    // returns the previous state (0/1) or a negative error code
-    return StkLockResultToCmsis(g_StkKernel.SetSchedulerLock(true));
+    // returns the previous state (0/1) or a negative error code (e.g. osErrorISR / osError)
+    return StkLockResultToCmsis(stk::LockScheduler());
 }
 
 int32_t osKernelUnlock(void)
 {
-    // returns the previous state (0/1) or a negative error code
-    return StkLockResultToCmsis(g_StkKernel.SetSchedulerLock(false));
+    // returns the previous state (0/1) or a negative error code (e.g. osErrorISR / osError)
+    return StkLockResultToCmsis(stk::UnlockScheduler());
 }
 
 int32_t osKernelRestoreLock(int32_t lock)
@@ -1079,13 +1079,8 @@ int32_t osKernelRestoreLock(int32_t lock)
 
     if ((lock == 0) || (lock == 1))
     {
-        // bring the kernel to the requested state, return the NEW state (0/1)
-        result = StkLockResultToCmsis(g_StkKernel.SetSchedulerLock(lock == 1));
-
-        if (result >= 0)
-        {
-            result = lock;
-        }
+        // bring the kernel to the requested state; RestoreSchedulerLock() already returns the NEW state (0/1) or error
+        result = StkLockResultToCmsis(stk::RestoreSchedulerLock(lock == 1));
     }
     else if (IsIrqContext())
     {

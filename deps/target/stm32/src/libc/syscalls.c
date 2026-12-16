@@ -7,15 +7,19 @@
  * License: MIT License, see LICENSE for a full text.
  */
 
+#include <stdio.h>
 #include <errno.h>
 #include <signal.h>
 #include <stddef.h>
+#include <stdarg.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/times.h>
 #include <sys/types.h>
 
 #include "diag/trace.h"
+#include "../diag/semihosting.h"
 
 /*! \file  syscalls.c
     \brief Minimal system calls of the C library (newlib) for the STK STM32Fx target.
@@ -82,4 +86,61 @@ STK_WEAK int _write(int fd, char *buf, int len)
     (void)buf;
     (void)len;
     STK_NOT_IMPLEMENTED(-1);
+}
+
+/*! \brief     Formatted output to the host console (limited by SEMIHOSTING_PRINTF_BUFFER).
+    \param[in] fmt: Format string.
+    \return    Number of characters which would have been written without the truncation.
+*/
+// note: commented out because increases requirement for a stack of thread tasks, printf() works via _write
+/*STK_WEAK int printf(const char *fmt, ...)
+{
+    char buffer[STK_SEMIHOSTING_PRINTF_BUFFER] = {};
+    int32_t n;
+ta
+    va_list va;
+    va_start(va, fmt);
+    n = vsnprintf(buffer, (sizeof(buffer) - 1U), fmt, va);
+    va_end(va);
+
+    if (n > 0)
+    {
+        // vsnprintf reports the untruncated length
+        const size_t len = ((size_t)n < sizeof(buffer)) ? (size_t)n : (sizeof(buffer) - 1U);
+        stk_semihosting_puts(buffer, len);
+    }
+
+    return n;
+}*/
+
+/*! \brief     Write a character to the host console.
+    \param[in] c: Character.
+    \return    Character written.
+*/
+#if defined(TRACE)
+STK_WEAK int putchar(int c)
+{
+    char ch = (char)c;
+    stk_semihosting_call(STK_SEMIHOSTING_SYS_WRITEC, &ch);
+    return c;
+}
+#endif
+
+/*! \brief  Read a character from the host console.
+    \return Character.
+*/
+#if defined(TRACE)
+STK_WEAK int getchar(void)
+{
+    return stk_semihosting_call(STK_SEMIHOSTING_SYS_READC, NULL);
+}
+#endif
+
+/*! \brief     Get the time from the host.
+    \param[out] _timer: Optional pointer to store the time to.
+    \return    Time in seconds since the Epoch.
+*/
+STK_WEAK time_t time(time_t *_timer)
+{
+    return stk_semihosting_call(STK_SEMIHOSTING_SYS_TIME, _timer);
 }

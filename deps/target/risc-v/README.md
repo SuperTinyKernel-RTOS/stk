@@ -265,12 +265,13 @@ and in the application; this removes platform interrupts 0–15 from the machine
 
   | Implemented | Behavior |
   |---|---|
-  | `printf()` | Formats into a 128-byte buffer (`SEMIHOSTING_PRINTF_BUFFER`, longer output truncated) and sends it with `SYS_WRITE0` |
+  | `_write()` | stdout/stderr (fd 1, 2) go to the debugger console with `SYS_WRITE0` (or `SYS_WRITE` on `:tt` with `STK_TRACE_SEMIHOSTING`); the C library's `printf()` formats through it, which keeps the stack usage of thread tasks low |
+  | `_isatty()` / `_fstat()` | fd 0-2 report a terminal/character device, so stdout is line-buffered and shows up in the console immediately |
   | `putchar()` / `getchar()` | `SYS_WRITEC` / `SYS_READC` |
   | `time()` | Host time in seconds via `SYS_TIME` |
 
   Other stubs (`_open`, `_close`, `_read`, `_lseek`, `_isatty`, `_getpid`, `_kill`, `_gettimeofday`, ...) are not
-  implemented: most halt the CPU in a `wfi` loop, `_write` and `_fstat` return `-1` with `ENOSYS`. Semihosting
+  implemented: most halt the CPU in a `wfi` loop. `_write`, `_fstat` and `_isatty` are weak, so an application can override them (e.g. with a UART). `printf()` is not overridden. Semihosting
   requires a debugger/emulator that handles `ebreak` as a semihosting call (e.g. QEMU with
   `-semihosting`); without one, `printf()` will trap.
 
@@ -287,4 +288,4 @@ rest of STK as `_STK_DEVICE_INC`.
    On RV64 keep building with `-mcmodel=medany` unless all memory is below `0x80000000`, in which case `medlow`
    is possible with `STK_RISCV_ALLOW_MEDLOW` (see [Toolchain flags](#toolchain-flags)).
 2. Provide the platform's timer/interrupt handlers by overriding the weak `riscv_mtvec_*` functions.
-3. Replace `semihosting.c` with a UART back-end (`_write`, `printf`, ...) for hardware without a debugger.
+3. Replace `semihosting.c` with a UART back-end (`_write`, ...) for hardware without a debugger.

@@ -286,7 +286,6 @@ static struct Context final : public PlatformContext
     void ReportTaskExit(TaskContext *task);
     void Stop();
     Word GetCallerSP() const;
-    TId GetTid() const;
     
 #if STK_TLS
     __stk_forceinline Word GetTls() 
@@ -606,26 +605,9 @@ Word Context::GetCallerSP() const
         }
     }
 
-    // expect to find the calling task inside  m_tasks
-    STK_ASSERT(caller_sp != 0);
+    // note: 0 for a thread which is not a task (main() before the start, TimerThread), see hw::GetCallerContext()
 
     return caller_sp;
-}
-
-TId Context::GetTid() const
-{
-    TId result;
-
-    if (m_started)
-    {
-        result = m_handler->OnGetTid(GetCallerSP());
-    }
-    else
-    {
-        result = TID_NONE;
-    }
-
-    return result;
 }
 
 void Context::ForceContextSwitch(TId id)
@@ -808,16 +790,6 @@ void PlatformX86Win32::SetEventOverrider(IEventOverrider *overrider, bool non_se
     GetContext().m_overrider = overrider;
 }
 
-Word PlatformX86Win32::GetCallerSP() const
-{
-    return GetContext().GetCallerSP();
-}
-
-TId PlatformX86Win32::GetTid() const
-{
-    return GetContext().GetTid();
-}
-
 #if STK_TLS
 Word stk::hw::GetTls()
 {
@@ -861,6 +833,15 @@ void stk::hw::SpinLock::Unlock()
 bool stk::hw::SpinLock::TryLock()
 {
     return HW_SpinLockTryLock(m_lock);
+}
+
+stk::hw::CallerContext stk::hw::GetCallerContext()
+{
+    CallerContext caller;
+    caller.SP  = GetContext().GetCallerSP();
+    caller.EXC = 0U; // there are no ISRs on this platform, see IsInsideISR()
+
+    return caller;
 }
 
 bool stk::hw::IsInsideISR()

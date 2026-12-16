@@ -23,9 +23,13 @@ else()
     message(FATAL_ERROR "stm32: TARGET_CORTEX_M0, TARGET_CORTEX_M3, TARGET_CORTEX_M4 or TARGET_CORTEX_M7 must be set!")
 endif()
 
-if (NOT TARGET_CPU_FAMILY)
-    set(TARGET_CPU_FAMILY ${STM32FX_DEFAULT_DEVICE})
-endif()
+set(TARGET_CPU_FAMILY "${STM32FX_DEFAULT_DEVICE}" CACHE STRING "Target STM32 CPU family")
+set_property(CACHE TARGET_CPU_FAMILY PROPERTY STRINGS
+    "STM32F051x8"
+    "STM32F103xB"
+    "STM32F407xx"
+    "STM32F746xx"
+)
 
 # CMSIS-Core, CMSIS device package and HAL driver are fetched from STMicroelectronics, see deps/scripts/deps.py
 set(STM32FX_ST_DIR            ${ROOT_DIR}/deps/ext/stm32)

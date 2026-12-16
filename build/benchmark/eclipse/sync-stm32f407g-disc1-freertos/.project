@@ -41,7 +41,12 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>src/sync-freertos</name>
+			<name>src/perf</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>src/perf-freertos</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -51,22 +56,7 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>src/sync/sync.cpp</name>
-			<type>1</type>
-			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.cpp</locationURI>
-		</link>
-		<link>
-			<name>src/sync/sync.h</name>
-			<type>1</type>
-			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.h</locationURI>
-		</link>
-		<link>
-			<name>src/perf</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>src/perf-freertos</name>
+			<name>src/sync-freertos</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -189,6 +179,16 @@
 			<name>src/perf-freertos/FreeRTOSConfig.h</name>
 			<type>1</type>
 			<locationURI>PARENT-2-PROJECT_LOC/perf-freertos/FreeRTOSConfig.h</locationURI>
+		</link>
+		<link>
+			<name>src/sync/sync.cpp</name>
+			<type>1</type>
+			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.cpp</locationURI>
+		</link>
+		<link>
+			<name>src/sync/sync.h</name>
+			<type>1</type>
+			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.h</locationURI>
 		</link>
 		<link>
 			<name>src/sync-freertos/main.cpp</name>
@@ -1904,6 +1904,11 @@
 			<name>deps/target/stm32/include/diag/trace.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/include/diag/trace.h</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/diag/semihosting.c</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/src/diag/semihosting.c</locationURI>
 		</link>
 		<link>
 			<name>deps/target/stm32/src/diag/semihosting.h</name>

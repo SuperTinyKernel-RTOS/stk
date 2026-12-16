@@ -86,7 +86,7 @@ STK_TEST_DECL_ASSERT;
 #define _STK_HRT_TEST_IDLE_JOB_MS    4    // max duration of a job which runs no timer callback (ms)
 
 #if defined(_STK_ARCH_RISC_V)
-    #define _STK_HRT_STACK_SIZE      Max<uint32_t>(384U, STK_STACK_SIZE_MIN)
+    #define _STK_HRT_STACK_SIZE      Max<uint32_t>(256U, STK_STACK_SIZE_MIN)
 #elif defined(__aarch64__) // 31 x 64-bit GPRs + 32 Advanced SIMD registers are saved on the stack of a task, printf() needs more
     #define _STK_HRT_STACK_SIZE      512
 #else

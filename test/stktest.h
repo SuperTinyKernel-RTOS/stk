@@ -74,6 +74,10 @@ extern void (*g_CriticalSectionEnterHook)();
 //! Panic value.
 extern EKernelPanicId g_PanicValue;
 
+//! Platform of the most recently initialized kernel (NULL if none), the source of the caller's SP for hw::GetCallerContext().
+class PlatformTestMock;
+extern PlatformTestMock *g_Platform;
+
 /*! \class TestAssertPassed
     \brief Throwable class for catching assertions from STK_ASSERT_HANDLER().
 */
@@ -137,12 +141,18 @@ public:
         m_stack_active      = NULL;
         m_overrider         = NULL;
         m_sleep_ticks       = 1U;
+        m_serve_switch      = false;
     }
 
     virtual ~PlatformTestMock()
     {
         STK_ASSERT(m_service == g_KernelService);
         g_KernelService = NULL;
+
+        if (g_Platform == this)
+        {
+            g_Platform = NULL;
+        }
     }
 
     void Initialize(IEventHandler *event_handler, IKernelService *service, uint32_t resolution_us, Stack *exit_trap) override
@@ -154,6 +164,7 @@ public:
         m_exit_trap     = exit_trap;
 
         g_KernelService = service;
+        g_Platform      = this;
     }
 
     void Start() override
@@ -233,14 +244,10 @@ public:
         m_event_handler->OnTaskExit(stack);
     }
 
-    size_t GetCallerSP() const override
+    //! SP of the "calling task": the active one, see hw::GetCallerContext() in stktest.cpp.
+    size_t GetCallerSP() const
     {
-        return m_stack_active->SP;
-    }
-
-    virtual TId GetTid() const override
-    {
-        return m_event_handler->OnGetTid(GetCallerSP());
+        return ((m_stack_active != NULL) ? m_stack_active->SP : 0U);
     }
 
     Timeout Suspend() override
@@ -260,9 +267,16 @@ public:
         m_core_freq[core_id] = frequency;
     }
 
-    void ForceContextSwitch(TId id)
+    void ForceContextSwitch(TId id) override
     {
-        STK_UNUSED(id);
+        // contract of IPlatform::ForceContextSwitch(): the kernel calls it with the critical section held
+        STK_ASSERT(g_CriticalSectionState != 0);
+
+        // by default the switch is left to the test, see m_serve_switch
+        if (m_serve_switch && m_event_handler->OnForceContextSwitch(id, m_stack_idle, m_stack_active))
+        {
+            ++m_context_switch_nr;
+        }
     }
 
     IKernelService  *m_service;
@@ -277,6 +291,7 @@ public:
     Stack           *m_stack_active;
     StackInfo        m_stack_info[STACK_EXIT_TRAP + 1];
     uint32_t         m_sleep_ticks;
+    bool             m_serve_switch; //!< serve ForceContextSwitch() right away, as the Cortex-M driver does
     uint32_t         m_core_freq[STK_ARCH_CPU_COUNT] = {};
 
 protected:

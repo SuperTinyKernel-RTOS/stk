@@ -496,14 +496,15 @@ static uint32_t                   g_ExitTaskTicks    = 0;
 
 static void ExitTaskRelaxCpu()
 {
-    g_ExitTaskPlatform->ProcessTick();
-    ++g_ExitTaskTicks;
-
-    // the exiting task has been removed by the tick: leave ExitTask() (it would loop forever otherwise)
+    // the exiting task has been removed by a tick: leave ExitTask() (it would loop forever otherwise),
+    // one spin later to prove that it keeps spinning
     if (g_ExitTaskStrategy->GetSize() == 1)
     {
         throw ExitTaskDone();
     }
+
+    g_ExitTaskPlatform->ProcessTick();
+    ++g_ExitTaskTicks;
 }
 
 TEST(Kernel, ExitTask)
@@ -3573,25 +3574,18 @@ TEST(Kernel, SyncNotEnabledFailsOnWait)
     g_TestContext.ExpectAssert(false);
     CHECK_EQUAL(WAIT_RESULT_FAIL, wresult);
 
+    // the kernel's implementation only asserts, its caller (the service) is what rejects the request in release
     try
     {
         g_TestContext.ExpectAssert(true);
         kernel.EventTaskWait(0, nullptr, nullptr, 0);
-        CHECK_TRUE(false); // kernel does not support waiting without KERNEL_SYNC;
+        CHECK_TRUE(false); // kernel does not support waiting without KERNEL_SYNC
     }
     catch (TestAssertPassed &pass)
     {
         CHECK(true);
         g_TestContext.ExpectAssert(false);
     }
-
-    // test return NULL
-    g_TestContext.ExpectAssert(true);
-    g_TestContext.RethrowAssertException(false);
-    wresult = kernel.EventTaskWait(0, nullptr, nullptr, 0);
-    g_TestContext.RethrowAssertException(true);
-    g_TestContext.ExpectAssert(false);
-    CHECK_EQUAL(WAIT_RESULT_FAIL, wresult);
 }
 
 TEST(Kernel, SyncNotEnabledFailsOnWakeSatisfied)
@@ -4839,7 +4833,7 @@ TEST(Kernel, SuspendResume)
 }
 
 // ---------------------------------------------------------------------------- //
-// IKernel::SetSchedulerLock(), IKernelService::LockScheduler() / UnlockScheduler() //
+// IKernelService::LockScheduler() / UnlockScheduler()                              //
 // / RestoreSchedulerLock() (CMSIS-RTOS2 osKernelLock family)                       //
 // ---------------------------------------------------------------------------- //
 
@@ -5014,8 +5008,9 @@ TEST(Kernel, LockFailsWhenKernelNotRunning)
     TaskMock<ACCESS_USER> task;
 
     // KSTATE_INACTIVE
-    CHECK_EQUAL(LOCK_FAIL, kernel.SetSchedulerLock(true));
-    CHECK_EQUAL(LOCK_FAIL, kernel.SetSchedulerLock(false));
+    // no IKernelService instance exists yet, therefore the kernel's implementation is called directly
+    CHECK_EQUAL(LOCK_FAIL, kernel.SetSchedulerLockImpl(stk::hw::GetCallerContext(), true));
+    CHECK_EQUAL(LOCK_FAIL, kernel.SetSchedulerLockImpl(stk::hw::GetCallerContext(), false));
     CHECK_EQUAL(IKernel::KSTATE_INACTIVE, kernel.GetState());
 
     kernel.Initialize();
@@ -5610,6 +5605,160 @@ TEST(Kernel, LockedTimeSliceNotExpiredKeepsRunningAfterUnlock)
     // slice (4) expires on the 4-th charged tick in total
     platform->ProcessTick();
     CHECK_EQUAL((Word)task2.GetStack(), active->SP);
+}
+
+// ---------------------------------------------------------------------------- //
+// Preemption of the signaling task by a woken one: the switch happens right away, //
+// without a tick. The platform mock serves ForceContextSwitch() (m_serve_switch)  //
+// and the relax-CPU handler runs on behalf of the task which was switched in,     //
+// while the waiting task is busy-waiting.                                         //
+// ---------------------------------------------------------------------------- //
+
+static struct PreemptContext
+{
+    PlatformTestMock *platform;
+    void            (*signal)();    //!< wakes the waiting task, called by the low priority task
+    Word              active_before; //!< SP of the active task before the signal
+    Word              active_after;  //!< SP of the active task right after the signal
+}
+g_Preempt;
+
+static void PreemptSignalRelaxCpu()
+{
+    g_RelaxCpuHandler = NULL;
+
+    g_Preempt.active_before = g_Preempt.platform->m_stack_active->SP;
+    g_Preempt.signal();
+    g_Preempt.active_after = g_Preempt.platform->m_stack_active->SP;
+}
+
+static void PreemptSetup(IKernel &kernel, void (*signal)())
+{
+    PlatformTestMock *const platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+    platform->m_serve_switch = true;
+
+    g_Preempt.platform      = platform;
+    g_Preempt.signal        = signal;
+    g_Preempt.active_before = 0U;
+    g_Preempt.active_after  = 0U;
+
+    g_RelaxCpuHandler = PreemptSignalRelaxCpu;
+}
+
+static sync::Semaphore  *g_PreemptSem   = NULL;
+static sync::EventFlags *g_PreemptFlags = NULL;
+
+static void PreemptSignalSemaphore() { g_PreemptSem->Signal(); }
+static void PreemptSetFlags()        { g_PreemptFlags->Set(1U); }
+
+TEST(Kernel, PreemptByWokenTask)
+{
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> lo;
+    TaskMockW<2, ACCESS_USER> hi;
+    sync::Semaphore sem;
+
+    kernel.Initialize();
+    kernel.AddTask(&lo);
+    kernel.AddTask(&hi);
+    kernel.Start(); // hi is the running one
+
+    g_PreemptSem = &sem;
+    PreemptSetup(kernel, PreemptSignalSemaphore);
+
+    CHECK_TRUE(sem.Wait());
+
+    CHECK_EQUAL_TEXT((Word)lo.GetStack(), g_Preempt.active_before, "the waiting task must be switched out");
+    CHECK_EQUAL_TEXT((Word)hi.GetStack(), g_Preempt.active_after, "the woken task must preempt the signaling one");
+    CHECK_EQUAL(0, g_CriticalSectionState);
+}
+
+// preemption-threshold: a woken task preempts only if its priority exceeds the threshold of the running task
+template <Weight _LoWeight>
+static void TestPreemptThreshold(bool expect_preempt)
+{
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
+    TaskMockW<_LoWeight, ACCESS_USER> lo;
+    TaskMockW<sched::SwitchStrategyPT32::MakeWeight(2, 2), ACCESS_USER> hi;
+    sync::EventFlags flags;
+
+    kernel.Initialize();
+    kernel.AddTask(&lo);
+    kernel.AddTask(&hi);
+    kernel.Start(); // hi is the running one
+
+    g_PreemptFlags = &flags;
+    PreemptSetup(kernel, PreemptSetFlags);
+
+    CHECK_EQUAL(1U, flags.Wait(1U));
+
+    CHECK_EQUAL((Word)lo.GetStack(), g_Preempt.active_before);
+    CHECK_EQUAL((Word)(expect_preempt ? hi.GetStack() : lo.GetStack()), g_Preempt.active_after);
+}
+
+TEST(Kernel, PreemptByWokenTaskAboveThreshold)
+{
+    TestPreemptThreshold<sched::SwitchStrategyPT32::MakeWeight(1, 1)>(true);
+}
+
+TEST(Kernel, NoPreemptByWokenTaskWithinThreshold)
+{
+    TestPreemptThreshold<sched::SwitchStrategyPT32::MakeWeight(1, 2)>(false);
+}
+
+// the signaling task is switched out by the preemption and then waits within the same critical section
+static struct SignalThenWaitContext
+{
+    KernelMock<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> *kernel;
+    SyncObjectMock *sobj;
+    Word            lo_sp;
+    EWaitResult     result;
+}
+g_SignalThenWait;
+
+static void SignalThenWaitWakeRelaxCpu()
+{
+    g_RelaxCpuHandler = NULL;
+
+    const sync::ScopedCriticalSection cs_;
+    g_SignalThenWait.sobj->WakeOne();
+}
+
+static void SignalThenWait()
+{
+    sync::ScopedCriticalSection cs_;
+
+    g_PreemptSem->Signal(); // the switch to the woken task is pended
+    g_RelaxCpuHandler = SignalThenWaitWakeRelaxCpu;
+    g_SignalThenWait.result = g_SignalThenWait.kernel->EventTaskWait(g_SignalThenWait.lo_sp,
+        g_SignalThenWait.sobj, &cs_, WAIT_INFINITE);
+}
+
+TEST(Kernel, WaitAfterPreemptingSignal)
+{
+    KernelMock<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> lo;
+    TaskMockW<2, ACCESS_USER> hi;
+    sync::Semaphore sem;
+    SyncObjectMock sobj;
+
+    kernel.Initialize();
+    kernel.AddTask(&lo);
+    kernel.AddTask(&hi);
+    kernel.Start(); // hi is the running one
+
+    g_PreemptSem            = &sem;
+    g_SignalThenWait.kernel = &kernel;
+    g_SignalThenWait.sobj   = &sobj;
+    g_SignalThenWait.lo_sp  = (Word)lo.GetStack();
+    g_SignalThenWait.result = WAIT_RESULT_FAIL;
+    PreemptSetup(kernel, SignalThenWait);
+
+    CHECK_TRUE(sem.Wait());
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, g_SignalThenWait.result);
+    CHECK_EQUAL_TEXT((Word)hi.GetStack(), g_Preempt.active_after, "the higher priority task keeps running");
+    CHECK_EQUAL(0, g_CriticalSectionState);
 }
 
 } // namespace stk

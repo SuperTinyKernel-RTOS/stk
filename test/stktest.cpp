@@ -19,6 +19,7 @@ IKernelService   *test::g_KernelService        = NULL;
 int32_t           test::g_CriticalSectionState = false;
 EKernelPanicId    test::g_PanicValue           = KERNEL_PANIC_NONE;
 bool              test::g_InsideISR            = false;
+PlatformTestMock *test::g_Platform             = NULL;
 void            (*test::g_CriticalSectionEnterHook)() = NULL;
 uintptr_t         g_Tls                        = 0;
 
@@ -127,6 +128,15 @@ void stk::hw::SetTls(uintptr_t tp)
 bool stk::hw::IsInsideISR()
 {
     return g_InsideISR;
+}
+
+stk::hw::CallerContext stk::hw::GetCallerContext()
+{
+    CallerContext ctx;
+    ctx.SP  = ((g_Platform != NULL) ? g_Platform->GetCallerSP() : 0U);
+    ctx.EXC = (g_InsideISR ? 1U : 0U); // any non-zero exception number denotes an ISR
+
+    return ctx;
 }
 
 int main(int argc, char **argv)

@@ -41,7 +41,12 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>src/sync-threadx</name>
+			<name>src/perf</name>
+			<type>2</type>
+			<locationURI>virtual:/virtual</locationURI>
+		</link>
+		<link>
+			<name>src/perf-threadx</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -51,22 +56,7 @@
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
 		<link>
-			<name>src/sync/sync.cpp</name>
-			<type>1</type>
-			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.cpp</locationURI>
-		</link>
-		<link>
-			<name>src/sync/sync.h</name>
-			<type>1</type>
-			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.h</locationURI>
-		</link>
-		<link>
-			<name>src/perf</name>
-			<type>2</type>
-			<locationURI>virtual:/virtual</locationURI>
-		</link>
-		<link>
-			<name>src/perf-threadx</name>
+			<name>src/sync-threadx</name>
 			<type>2</type>
 			<locationURI>virtual:/virtual</locationURI>
 		</link>
@@ -146,11 +136,6 @@
 			<locationURI>PARENT-2-PROJECT_LOC/perf/perf.h</locationURI>
 		</link>
 		<link>
-			<name>src/sync-threadx/main.cpp</name>
-			<type>1</type>
-			<locationURI>PARENT-2-PROJECT_LOC/sync-threadx/main.cpp</locationURI>
-		</link>
-		<link>
 			<name>src/perf-threadx/tx_initialize_low_level.c</name>
 			<type>1</type>
 			<locationURI>PARENT-2-PROJECT_LOC/perf-threadx/tx_initialize_low_level.c</locationURI>
@@ -159,6 +144,21 @@
 			<name>src/perf-threadx/tx_user.h</name>
 			<type>1</type>
 			<locationURI>PARENT-2-PROJECT_LOC/perf-threadx/tx_user.h</locationURI>
+		</link>
+		<link>
+			<name>src/sync/sync.cpp</name>
+			<type>1</type>
+			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.cpp</locationURI>
+		</link>
+		<link>
+			<name>src/sync/sync.h</name>
+			<type>1</type>
+			<locationURI>PARENT-2-PROJECT_LOC/sync/sync.h</locationURI>
+		</link>
+		<link>
+			<name>src/sync-threadx/main.cpp</name>
+			<type>1</type>
+			<locationURI>PARENT-2-PROJECT_LOC/sync-threadx/main.cpp</locationURI>
 		</link>
 		<link>
 			<name>deps/stm32/cmsis-core/.git</name>
@@ -2669,6 +2669,11 @@
 			<name>deps/target/stm32/include/diag/trace.h</name>
 			<type>1</type>
 			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/include/diag/trace.h</locationURI>
+		</link>
+		<link>
+			<name>deps/target/stm32/src/diag/semihosting.c</name>
+			<type>1</type>
+			<locationURI>PARENT-4-PROJECT_LOC/deps/target/stm32/src/diag/semihosting.c</locationURI>
 		</link>
 		<link>
 			<name>deps/target/stm32/src/diag/semihosting.h</name>

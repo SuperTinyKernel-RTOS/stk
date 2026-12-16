@@ -361,6 +361,14 @@ public:
         }
     }
 
+    /*! \brief     A woken task preempts the running one if its priority exceeds the preemption-threshold of the latter.
+        \see       ITaskSwitchStrategy::IsPreemptedBy
+    */
+    bool IsPreemptedBy(IKernelTask *running, IKernelTask *woken) override
+    {
+        return (GetTaskPriority(woken) > GetTaskThreshold(running));
+    }
+
     /*! \brief     Yield: hand the CPU to the next task of the same priority.
         \param[in] task: The yielding (running) task.
         \return    \c true: the task stays runnable and is not put to sleep by the kernel;

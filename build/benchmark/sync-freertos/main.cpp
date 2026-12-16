@@ -21,6 +21,7 @@ extern "C" void xPortSysTickHandler(void);
 // Tasks: workers + controller
 static StackType_t g_TaskStack[_STK_BENCH_TASK_MAX + 1][_STK_BENCH_STACK_SIZE] = {};
 static StaticTask_t g_Task[_STK_BENCH_TASK_MAX + 1] = {};
+
 static volatile uint32_t g_Ticks  = 0;
 static volatile uint32_t g_Done   = 0;  // number of workers which have finished the current test
 static volatile int32_t  g_Phase  = -1; // current test (ESyncTest), set by the controller
@@ -369,7 +370,7 @@ int main(int argc, char **argv)
 
     g_MutexShared      = xSemaphoreCreateRecursiveMutexStatic(&g_MutexSharedBuf);
     g_MutexPlainShared = xSemaphoreCreateMutexStatic(&g_MutexPlainSharedBuf);
-    g_FlagsRing   = xEventGroupCreateStatic(&g_FlagsRingBuf);
+    g_FlagsRing        = xEventGroupCreateStatic(&g_FlagsRingBuf);
 
     for (int32_t i = 0; i < _STK_BENCH_TASK_MAX; ++i)
     {
