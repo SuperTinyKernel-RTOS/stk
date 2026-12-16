@@ -68,7 +68,7 @@ class ScopedCriticalSection
 public:
     /*! \brief Enters critical section.
     */
-    explicit ScopedCriticalSection() : m_ses(hw::CriticalSection::DEFAULT_SESSION)
+    __stk_forceinline explicit ScopedCriticalSection() : m_ses(hw::CriticalSection::DEFAULT_SESSION)
     {
         Lock();
     }
@@ -76,7 +76,7 @@ public:
     /*! \brief Exits critical section.
         \note  MISRA deviation: [STK-DEV-005] Rule 10-3-2.
     */
-    STK_VIRT_DTOR ~ScopedCriticalSection()
+    __stk_forceinline STK_VIRT_DTOR ~ScopedCriticalSection()
     {
         Unlock();
     }
@@ -84,7 +84,7 @@ public:
 protected:
     STK_NONCOPYABLE_CLASS(ScopedCriticalSection);
 
-    void Lock() override
+    __stk_forceinline void Lock() override
     {
         m_ses = hw::CriticalSection::Enter(m_ses);
     }
@@ -95,7 +95,7 @@ protected:
         return true;
     }
 
-    void Unlock() override
+    __stk_forceinline void Unlock() override
     {
         hw::CriticalSection::Exit(m_ses);
     }
