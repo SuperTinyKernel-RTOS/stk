@@ -532,12 +532,12 @@ public:
     public:
         /*! \brief Enter the critical section.
         */
-        explicit ScopedLock() : m_ses(CriticalSection::Enter())
+        __stk_forceinline explicit ScopedLock() : m_ses(CriticalSection::Enter())
         {}
 
         /*! \brief Exit the critical section.
         */
-        ~ScopedLock()
+        __stk_forceinline ~ScopedLock()
         {
             CriticalSection::Exit(m_ses);
         }
