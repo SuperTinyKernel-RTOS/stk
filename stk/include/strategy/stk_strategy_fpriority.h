@@ -397,11 +397,8 @@ protected:
 
         m_tasks[prio].LinkBack(task);
 
-        // init pointer
         if (m_tasks[prio].GetSize() == 1U)
         {
-            m_prev[prio] = task;
-
             BitmapTraits::Set(m_ready_bitmap, prio);
 
             if ((m_current_prev == nullptr) || (prio > m_current_priority))
@@ -414,6 +411,10 @@ protected:
 
                 m_current_priority = prio;
                 m_current_prev = task;
+            }
+            else
+            {
+                m_prev[prio] = task;
             }
         }
     }
@@ -433,9 +434,10 @@ protected:
     */
     void RemoveActive(IKernelTask *task, const Priority prio)
     {
-        IKernelTask *next = (*task->GetNext());
-        const bool is_current_level = (prio == m_current_priority);
-        IKernelTask *cursor = is_current_level ? m_current_prev : m_prev[prio];
+        IKernelTask *const next         = (*task->GetNext());
+        const bool is_current_level     = (prio == m_current_priority);
+        IKernelTask **const cursor_slot = (is_current_level ? &m_current_prev : &m_prev[prio]);
+        IKernelTask *const cursor       = (*cursor_slot);
 
         m_tasks[prio].Unlink(task);
 
@@ -453,7 +455,7 @@ protected:
                 }
                 else
                 {
-                    // save no cursor for the removed level; restore the next-highest level's cursor.
+                    // save no cursor for the removed level; restore the next-highest level's cursor
                     m_current_priority = GetHighestReadyPriority(m_ready_bitmap);
                     m_current_prev     = m_prev[m_current_priority];
                 }
@@ -461,21 +463,8 @@ protected:
         }
         else if (cursor == task)
         {
-            // Step back so that the next GetNext() returns the removed task's successor.
-            cursor = (*next->GetPrev());
-
-            if (is_current_level)
-            {
-                m_current_prev = cursor;
-            }
-            else
-            {
-                m_prev[prio] = cursor;
-            }
-        }
-        else
-        {
-            // Cursor is on another task: leave the rotation untouched.
+            // step back so that the next GetNext() returns the removed task's successor
+            (*cursor_slot) = (*next->GetPrev());
         }
     }
 
