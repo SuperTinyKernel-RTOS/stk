@@ -72,6 +72,20 @@ namespace sched {
       (ITask::GetTimeSlice()) expires, it yields or it leaves the runnable set. Time-slicing only
       rotates tasks of the same priority, a lower priority level is never served instead.
 
+    \par Current-level slot cache
+    \c m_current_priority caches the highest ready level and \c m_current_slot points at its cursor
+    \c m_prev[m_current_priority], so GetNext() neither scans \c m_ready_bitmap nor computes the array
+    index. \c m_prev[] remains the only cursor storage (always up to date), the cache is just
+    re-pointed when the highest ready level changes. A null \c m_current_slot means no runnable tasks.
+
+    \par Threshold-free fast path
+    \c m_thr_total counts the runnable tasks whose configured threshold is above their priority. While it
+    is zero no hold can exist or start, so GetNext() skips the threshold read of the selected task and
+    is a plain round-robin step (the cached-holder check is a single null compare). A new hold started by
+    GetNext() is always the highest one (the level was not blocked by the cached holder), so the cached holder
+    is assigned directly; the other held-set changes (release, weight change, threshold change) rebuild it
+    with RefreshHighestHeld().
+
     \note  Uses WEIGHT_API (weight = encoded priority/threshold), SLEEP_EVENT_API,
            PRIORITY_INHERITANCE_API and NOSLEEP_YIELD_API, plus TIMESLICE_API if \a TIMESLICE
            is \c true.
@@ -137,7 +151,9 @@ public:
         \note  The bitmaps are value-initialized, so a user-defined \c ReadyBitmap must be default-constructible
                into the empty state.
     */
-    explicit SwitchStrategyPreemptionThreshold() : m_tasks(), m_sleep(), m_ready_bitmap(), m_held_bitmap(), m_advance_bitmap(), m_running(nullptr), m_prev(), m_held()
+    explicit SwitchStrategyPreemptionThreshold() : m_tasks(), m_sleep(), m_ready_bitmap(), m_held_bitmap(), m_advance_bitmap(), m_running(nullptr),
+          m_current_priority(static_cast<Priority>(MAX_PRIORITIES)), m_current_slot(nullptr), m_prev(), m_held(),
+          m_highest_held(nullptr), m_highest_held_threshold(0U), m_thr_total(0U)
     {
         STK_STATIC_ASSERT_DESC_N(MinPrio, MAX_PRIORITIES >= 1U, "MAX_PRIORITIES must be at least 1");
         STK_STATIC_ASSERT_DESC_N(MaxPrio, MAX_PRIORITIES <= static_cast<uint32_t>(BitmapTraits::CAPACITY), "MAX_PRIORITIES exceeds ReadyBitmap width");
@@ -190,7 +206,7 @@ public:
         }
         else
         {
-            RemoveActive(task, GetTaskPriority(task));
+            RemoveActive(task, GetTaskPriority(task), true);
         }
     }
 
@@ -210,19 +226,19 @@ public:
     {
         IKernelTask *next = nullptr;
 
-        if (!BitmapTraits::IsEmpty(m_ready_bitmap))
+        STK_ASSERT(BitmapTraits::IsEmpty(m_ready_bitmap) == (m_current_slot == nullptr));
+        STK_ASSERT((m_current_slot == nullptr) ||
+                   ((m_current_priority == GetHighestReadyPriority(m_ready_bitmap)) && (m_current_slot == &m_prev[m_current_priority])));
+
+        if (m_current_slot != nullptr)
         {
-            const Priority hi = GetHighestReadyPriority(m_ready_bitmap);
+            const Priority hi = m_current_priority;
 
-            if (!BitmapTraits::IsEmpty(m_held_bitmap))
+            // Cached highest-priority holder: bitmap scan and threshold decoding are
+            // performed only when the held set changes, not on this hot path.
+            if ((m_highest_held != nullptr) && (hi <= m_highest_held_threshold))
             {
-                IKernelTask *const holder = m_held[GetHighestReadyPriority(m_held_bitmap)];
-                STK_ASSERT(holder != nullptr);
-
-                if (hi <= GetTaskThreshold(holder))
-                {
-                    next = holder;
-                }
+                next = m_highest_held;
             }
 
             if (next == nullptr)
@@ -233,23 +249,46 @@ public:
                 {
                     // sticky: the cursor moves only when a rotation was requested for this level
                     advance = BitmapTraits::IsSet(m_advance_bitmap, hi);
-                    BitmapTraits::Clear(m_advance_bitmap, hi);
+
+                    if (advance)
+                    {
+                        BitmapTraits::Clear(m_advance_bitmap, hi);
+                    }
                 }
+
+                IKernelTask *&cursor = (*m_current_slot); // == m_prev[hi]
 
                 if (advance)
                 {
-                    next = (*m_prev[hi]->GetNext());
-                    m_prev[hi] = next;
+                    next   = (*cursor->GetNext());
+                    cursor = next;
                 }
                 else
                 {
-                    next = m_prev[hi];
+                    next = cursor;
                 }
 
-                if (GetTaskThreshold(next) > hi)
+                // a hold can start only if some runnable task has a threshold above its priority: while the
+                // global count is zero the (virtual) GetBaseWeight() call is skipped entirely, the step is plain RR.
+                // next belongs to level hi, so its priority is hi and max(threshold, hi) > hi <=> threshold > hi
+                if (m_thr_total != 0U)
                 {
-                    m_held[hi] = next;
-                    BitmapTraits::Set(m_held_bitmap, hi);
+                    const Priority thr = GetRawThreshold(next); // the only virtual call on this path
+
+                    if (thr > hi)
+                    {
+                        m_held[hi] = next;
+                        BitmapTraits::Set(m_held_bitmap, hi);
+
+                        // we get here only if the cached holder H (if any) did not block this level, i.e.
+                        // hi > threshold(H) >= level(H), and H is the highest-level holder; so hi is above every
+                        // existing holder level and the new holder is the highest one: no bitmap rescan needed;
+                        // its effective threshold max(thr, hi) is thr because thr > hi
+                        STK_ASSERT(GetHighestReadyPriority(m_held_bitmap) == hi);
+
+                        m_highest_held           = next;
+                        m_highest_held_threshold = thr;
+                    }
                 }
             }
         }
@@ -267,13 +306,13 @@ public:
 
         IKernelTask *first_task = nullptr;
 
-        if (BitmapTraits::IsEmpty(m_ready_bitmap))
+        if (m_current_slot == nullptr)
         {
             first_task = (*m_sleep.GetFirst());
         }
         else
         {
-            first_task = (*m_tasks[GetHighestReadyPriority(m_ready_bitmap)].GetFirst());
+            first_task = (*m_tasks[m_current_priority].GetFirst());
         }
 
         return first_task;
@@ -302,7 +341,7 @@ public:
         STK_ASSERT(task->IsSleeping());
         STK_ASSERT(task->GetHead() == &m_tasks[GetTaskPriority(task)]);
 
-        RemoveActive(task, GetTaskPriority(task));
+        RemoveActive(task, GetTaskPriority(task), true);
         m_sleep.LinkBack(task);
     }
 
@@ -340,15 +379,26 @@ public:
 
             if (old_prio == new_prio)
             {
-                // threshold-only change (IKernelService::SetWeight): no relinking needed
+                // threshold-only change (IKernelService::SetWeight): no relinking needed, the base weight
+                // changed so the global threshold-task count is recomputed exactly
+                RecountThresholdTasks();
                 UpdateHold(task, new_prio);
             }
             else
             {
-                const bool was_held = (m_held[old_prio] == task);
+                const bool was_held   = (m_held[old_prio] == task);
+                const bool had_thr    = (m_thr_total != 0U);
 
-                RemoveActive(task, old_prio);
+                // the base weight may have changed together with the priority (SetWeight), so the removal
+                // cannot decrement the count reliably: if any threshold task existed, recount afterwards
+                // (if none existed the removed task was not counted and AddActive() counts it correctly)
+                RemoveActive(task, old_prio, false);
                 AddActive(task);
+
+                if (had_thr)
+                {
+                    RecountThresholdTasks();
+                }
 
                 // migrate the hold to the new level if the task still has a protected band
                 // and the level's (single) hold slot is free
@@ -356,6 +406,7 @@ public:
                 {
                     m_held[new_prio] = task;
                     BitmapTraits::Set(m_held_bitmap, new_prio);
+                    RefreshHighestHeld();
                 }
             }
         }
@@ -396,6 +447,7 @@ public:
             {
                 m_held[prio] = nullptr;
                 BitmapTraits::Clear(m_held_bitmap, prio);
+                RefreshHighestHeld();
             }
 
             m_prev[prio] = task;
@@ -481,25 +533,45 @@ protected:
 
         m_tasks[prio].LinkBack(task);
 
+        if (IsThresholdTask(task, prio))
+        {
+            ++m_thr_total;
+        }
+
         if (m_tasks[prio].GetSize() == 1U)
         {
             m_prev[prio] = task;
             BitmapTraits::Set(m_ready_bitmap, prio);
+
+            // the level became ready: it becomes current if nothing was runnable or it outranks the current level
+            if ((m_current_slot == nullptr) || (prio > m_current_priority))
+            {
+                m_current_priority = prio;
+                m_current_slot     = &m_prev[prio];
+            }
         }
     }
 
     /*! \brief     Remove a task from its priority level's runnable list.
         \param[in] task: Runnable task to remove.
         \param[in] prio: Priority level the task was registered at.
+        \param[in] adjust_thr_count: \c true to decrement the global threshold-task count if the task is one,
+                   \c false if the caller recounts itself (the base weight may have changed).
         \note      Drops the running-task reference and the hold of the task, repositions the level
                    cursor (same rules as SwitchStrategyFixedPriority) and clears the ready bit if the
                    level becomes empty.
     */
-    void RemoveActive(IKernelTask *task, const Priority prio)
+    void RemoveActive(IKernelTask *task, const Priority prio, const bool adjust_thr_count)
     {
         IKernelTask *const next = (*task->GetNext());
 
         m_tasks[prio].Unlink(task);
+
+        // no threshold task anywhere (count is zero): nothing to decrement, the virtual call is skipped
+        if (adjust_thr_count && (m_thr_total != 0U) && IsThresholdTask(task, prio))
+        {
+            --m_thr_total;
+        }
 
         if (m_running == task)
         {
@@ -511,6 +583,7 @@ protected:
         {
             m_held[prio] = nullptr;
             BitmapTraits::Clear(m_held_bitmap, prio);
+            RefreshHighestHeld();
         }
 
         if (next == task)
@@ -521,6 +594,20 @@ protected:
             if __stk_constexpr_cpp17 (TIMESLICE)
             {
                 BitmapTraits::Clear(m_advance_bitmap, prio);
+            }
+
+            if (prio == m_current_priority)
+            {
+                if (BitmapTraits::IsEmpty(m_ready_bitmap))
+                {
+                    m_current_slot     = nullptr;
+                    m_current_priority = static_cast<Priority>(MAX_PRIORITIES);
+                }
+                else
+                {
+                    m_current_priority = GetHighestReadyPriority(m_ready_bitmap);
+                    m_current_slot     = &m_prev[m_current_priority];
+                }
             }
         }
         else if (m_prev[prio] == task)
@@ -559,6 +646,71 @@ protected:
         else
         {
             // nothing to update
+        }
+
+        // also refresh when the held task remains the same but its threshold changes
+        RefreshHighestHeld();
+    }
+
+    /*! \brief     Check that the task has a protected band at its level (configured threshold above \a prio).
+        \param[in] task: Task.
+        \param[in] prio: Priority level the task is (or was) registered at.
+    */
+    static __stk_forceinline bool IsThresholdTask(IKernelTask *task, const Priority prio)
+    {
+        return (GetRawThreshold(task) > prio);
+    }
+
+    /*! \brief Recompute \c m_thr_total exactly by walking all runnable lists.
+        \note  O(MAX_PRIORITIES + runnable tasks). Used only on rare events: a run-time threshold change, and a
+               priority change (priority inheritance) while at least one threshold task exists.
+    */
+    void RecountThresholdTasks()
+    {
+        size_t total = 0U;
+
+        for (uint16_t i = 0U; i < MAX_PRIORITIES; ++i)
+        {
+            if (m_tasks[i].GetSize() != 0U)
+            {
+                IKernelTask *const first = (*m_tasks[i].GetFirst());
+                IKernelTask *cur         = first;
+
+                do
+                {
+                    if (IsThresholdTask(cur, i))
+                    {
+                        ++total;
+                    }
+
+                    cur = (*cur->GetNext());
+                }
+                while (cur != first);
+            }
+        }
+
+        m_thr_total = total;
+    }
+
+    /*! \brief Rebuild the cached highest-priority held task after a held-set mutation.
+        \note  This is deliberately outside GetNext(); held-set changes are infrequent
+               compared with scheduler selection.
+    */
+    void RefreshHighestHeld()
+    {
+        if (BitmapTraits::IsEmpty(m_held_bitmap))
+        {
+            m_highest_held           = nullptr;
+            m_highest_held_threshold = 0U;
+        }
+        else
+        {
+            const Priority prio = GetHighestReadyPriority(m_held_bitmap);
+
+            m_highest_held = m_held[prio];
+            STK_ASSERT(m_highest_held != nullptr);
+
+            m_highest_held_threshold = GetTaskThreshold(m_highest_held);
         }
     }
 
@@ -605,14 +757,19 @@ protected:
 private:
     STK_NONCOPYABLE_CLASS(SwitchStrategyPreemptionThreshold);
 
-    IKernelTask::ListHeadType m_tasks[MAX_PRIORITIES]; //!< Runnable tasks per priority level.
-    IKernelTask::ListHeadType m_sleep;                 //!< Sleeping tasks.
-    ReadyBitmap               m_ready_bitmap;          //!< Bit i set when m_tasks[i] is non-empty.
-    ReadyBitmap               m_held_bitmap;           //!< Bit i set when m_held[i] is a task holding its preemption-threshold.
-    ReadyBitmap               m_advance_bitmap;        //!< Bit i set: next GetNext() at level i advances the cursor (TIMESLICE only).
-    IKernelTask              *m_running;               //!< Task returned by the last GetNext() (nullptr if none or it left the runnable set).
-    IKernelTask              *m_prev[MAX_PRIORITIES];  //!< Per-level round-robin cursor: last task returned by GetNext() (sticky mode: the selected task, kept until a rotation is requested).
-    IKernelTask              *m_held[MAX_PRIORITIES];  //!< Per-level task currently holding its threshold (at most one per level, as in ThreadX).
+    IKernelTask::ListHeadType m_tasks[MAX_PRIORITIES];  //!< Runnable tasks per priority level.
+    IKernelTask::ListHeadType m_sleep;                  //!< Sleeping tasks.
+    ReadyBitmap               m_ready_bitmap;           //!< Bit i set when m_tasks[i] is non-empty.
+    ReadyBitmap               m_held_bitmap;            //!< Bit i set when m_held[i] is a task holding its preemption-threshold.
+    ReadyBitmap               m_advance_bitmap;         //!< Bit i set: next GetNext() at level i advances the cursor (TIMESLICE only).
+    IKernelTask              *m_running;                //!< Task returned by the last GetNext() (nullptr if none or it left the runnable set).
+    Priority                  m_current_priority;       //!< Highest ready priority, MAX_PRIORITIES when nothing is runnable.
+    IKernelTask             **m_current_slot;           //!< &m_prev[m_current_priority], nullptr when nothing is runnable.
+    IKernelTask              *m_prev[MAX_PRIORITIES];   //!< Per-level round-robin cursor: last task returned by GetNext() (sticky mode: the selected task, kept until a rotation is requested). The only cursor storage, always up to date.
+    IKernelTask              *m_held[MAX_PRIORITIES];   //!< Per-level task currently holding its threshold (at most one per level, as in ThreadX).
+    IKernelTask              *m_highest_held;           //!< Cached highest-priority held task for the GetNext() hot path.
+    Priority                  m_highest_held_threshold; //!< Cached effective threshold of m_highest_held.
+    size_t                    m_thr_total;              //!< Number of runnable tasks (all levels) whose configured threshold is above their priority; zero means GetNext() never starts a hold.
 };
 
 /*! \typedef SwitchStrategyPT32
