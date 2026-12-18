@@ -1570,6 +1570,18 @@ protected:
     ~IPlatform() = default;
 };
 
+namespace detail {
+
+template <typename TTask>
+struct KernelTaskTraits
+{
+    static __stk_forceinline Weight GetCurrentWeight(const TTask *task) { return task->GetCurrentWeight(); }
+    static __stk_forceinline void   SetCurrentWeight(TTask *task, Weight w) { task->SetCurrentWeight(w); }
+    static __stk_forceinline Weight GetWeight(const TTask *task) { return task->GetWeight(); }
+};
+
+} // namespace detail
+
 /*! \class ITaskSwitchStrategy
     \brief Interface for a task switching strategy implementation.
     \note  Combines the Strategy and Iterator design patterns.

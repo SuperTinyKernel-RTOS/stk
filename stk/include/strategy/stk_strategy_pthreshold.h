@@ -222,7 +222,8 @@ public:
                    rotation was requested for the level (OnTaskYield(), OnTaskTimeSlice() or the
                    removal of the task the cursor was on), otherwise the same task is returned.
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNextImpl()
     {
         IKernelTask *next = nullptr;
 
@@ -273,7 +274,7 @@ public:
                 // next belongs to level hi, so its priority is hi and max(threshold, hi) > hi <=> threshold > hi
                 if (m_thr_total != 0U)
                 {
-                    const Priority thr = GetRawThreshold(next); // the only virtual call on this path
+                    const Priority thr = GetRawThreshold(static_cast<TTask *>(next)); // the only virtual call on this path
 
                     if (thr > hi)
                     {
@@ -295,7 +296,20 @@ public:
 
         m_running = next;
 
-        return next;
+        return static_cast<TTask *>(next);
+    }
+
+    IKernelTask *GetNext() override
+    {
+        return GetNextImpl<IKernelTask>();
+    }
+
+    // Fast/devirtualized entry point when the caller knows the concrete task type
+    // (e.g., Kernel::KernelTask), avoiding vtable dispatch on weight reads/writes.
+    template <typename TTask>
+    TTask *GetNextConcrete()
+    {
+        return GetNextImpl<TTask>();
     }
 
     /*! \brief     First task in the managed set (highest ready level, else first sleeping).
@@ -732,7 +746,8 @@ protected:
     }
 
     //! Configured threshold from the task's base weight (unaffected by priority inheritance).
-    static __stk_forceinline Priority GetRawThreshold(IKernelTask *task)
+    template <class TTask>
+    static __stk_forceinline Priority GetRawThreshold(TTask *task)
     {
         return DecodeThreshold(task->GetBaseWeight());
     }
