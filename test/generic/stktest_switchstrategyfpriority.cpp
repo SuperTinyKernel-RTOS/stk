@@ -33,7 +33,7 @@ TEST(SwitchStrategyFixedPriority, GetFirstEmpty)
     try
     {
         g_TestContext.ExpectAssert(true);
-        rr.GetFirst();
+        rr.GetFirst<IKernelTask>();
         CHECK_TEXT(false, "expecting assertion when empty");
     }
     catch (TestAssertPassed &pass)
@@ -47,7 +47,7 @@ TEST(SwitchStrategyFixedPriority, GetNextEmpty)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -56,44 +56,44 @@ TEST(SwitchStrategyFixedPriority, GetNextEmpty)
     CHECK_EQUAL(0, strategy->GetSize());
 
     // expect to return NULL which puts core into a sleep mode, current is ignored by this strategy
-    CHECK_EQUAL(0, strategy->GetNext());
+    CHECK_EQUAL(0, strategy->GetNext<IKernelTask>());
 }
 
 TEST(SwitchStrategyFixedPriority, EndlessNext)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *first = strategy->GetFirst();
+    IKernelTask *first = strategy->GetFirst<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, first->GetUserTask(), "expecting first task1");
 
-    IKernelTask *next = strategy->GetNext();
+    IKernelTask *next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "expecting next task1");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "expecting next task2");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "expecting next task3");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "expecting next task1 again (endless looping)");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "expecting next task2 again (endless looping)");
 
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "expecting next task3 again (endless looping)");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "expecting next task1 again (endless looping)");
 }
 
@@ -108,16 +108,16 @@ TEST(SwitchStrategyFixedPriority, Algorithm)
     // Add tasks
     kernel.AddTask(&task1);
 
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
-    IKernelTask *next = strategy->GetFirst();
+    IKernelTask *next = strategy->GetFirst<IKernelTask>();
 
     // --- Stage 1: 1 task only ---------------------------------------------
 
     // Always returns the same task
     for (int32_t i = 0; i < 5; i++)
     {
-        next = strategy->GetNext();
+        next = strategy->GetNext<IKernelTask>();
         CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Single task must always be selected");
     }
 
@@ -125,11 +125,11 @@ TEST(SwitchStrategyFixedPriority, Algorithm)
 
     kernel.AddTask(&task2);
 
-    next = strategy->GetNext(); // should still return task1 as task2 will be scheduled after this call
+    next = strategy->GetNext<IKernelTask>(); // should still return task1 as task2 will be scheduled after this call
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should be task1");
-    next = strategy->GetNext(); // should return task2
+    next = strategy->GetNext<IKernelTask>(); // should return task2
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "Next task should be task2");
-    next = strategy->GetNext(); // should wrap around to task1
+    next = strategy->GetNext<IKernelTask>(); // should wrap around to task1
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should wrap to task1");
 
     // --- Stage 3: add third task ------------------------------------------
@@ -137,11 +137,11 @@ TEST(SwitchStrategyFixedPriority, Algorithm)
     kernel.AddTask(&task3);
 
     // Expected sequence: task1 -> task2 -> task3 -> task1 ...
-    next = strategy->GetNext(); // task2
+    next = strategy->GetNext<IKernelTask>(); // task2
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "Next task should be task2");
-    next = strategy->GetNext(); // task3
+    next = strategy->GetNext<IKernelTask>(); // task3
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Next task should be task3");
-    next = strategy->GetNext(); // task1
+    next = strategy->GetNext<IKernelTask>(); // task1
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should wrap to task1");
 
     // --- Stage 4: remove a task -------------------------------------------
@@ -149,11 +149,11 @@ TEST(SwitchStrategyFixedPriority, Algorithm)
     kernel.RemoveTask(&task2);
 
     // Expected sequence: task1 -> task3 -> task1 -> task3 ...
-    next = strategy->GetNext(); // task3
+    next = strategy->GetNext<IKernelTask>(); // task3
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Next task should be task3 after removal");
-    next = strategy->GetNext(); // task1
+    next = strategy->GetNext<IKernelTask>(); // task1
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should be task1 after removal");
-    next = strategy->GetNext(); // task3
+    next = strategy->GetNext<IKernelTask>(); // task3
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Next task should wrap to task3");
 }
 
@@ -251,45 +251,45 @@ TEST(SwitchStrategyFixedPriority, YieldLegacyReturnsFalse)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext();
-    IKernelTask *k2 = strategy->GetNext();
-    IKernelTask *k3 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>();
+    IKernelTask *k3 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
     CHECK_EQUAL(&task2, k2->GetUserTask());
     CHECK_EQUAL(&task3, k3->GetUserTask());
 
     // not handled for any of the tasks (cursor is on task3 at this point)
-    CHECK_FALSE(strategy->OnTaskYield(k1));
-    CHECK_FALSE(strategy->OnTaskYield(k2));
-    CHECK_FALSE(strategy->OnTaskYield(k3));
+    CHECK_FALSE(strategy->OnTaskYield<IKernelTask>(k1));
+    CHECK_FALSE(strategy->OnTaskYield<IKernelTask>(k2));
+    CHECK_FALSE(strategy->OnTaskYield<IKernelTask>(k3));
 
     // all tasks are still runnable and the rotation is untouched: task3 -> task1 -> task2 -> task3
     CHECK_EQUAL(3, strategy->GetSize());
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "legacy yield must not move cursor (task1)");
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "legacy yield must not move cursor (task2)");
-    CHECK_EQUAL_TEXT(&task3, strategy->GetNext()->GetUserTask(), "legacy yield must not move cursor (task3)");
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "legacy yield must not move cursor (task1)");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "legacy yield must not move cursor (task2)");
+    CHECK_EQUAL_TEXT(&task3, strategy->GetNext<IKernelTask>()->GetUserTask(), "legacy yield must not move cursor (task3)");
 }
 
 TEST(SwitchStrategyFixedPriority, YieldLegacySingleTaskReturnsFalse)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
 
-    CHECK_FALSE(strategy->OnTaskYield(k1));
-    CHECK_EQUAL(&task1, strategy->GetNext()->GetUserTask());
+    CHECK_FALSE(strategy->OnTaskYield<IKernelTask>(k1));
+    CHECK_EQUAL(&task1, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 // ============================================================================ //
@@ -301,31 +301,31 @@ TEST(SwitchStrategyFixedPriority, YieldNoSleepHandsToSuccessor)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyFP32_NSY, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext(); // task1
-    IKernelTask *k2 = strategy->GetNext(); // task2
-    IKernelTask *k3 = strategy->GetNext(); // task3
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>(); // task1
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>(); // task2
+    IKernelTask *k3 = strategy->GetNext<IKernelTask>(); // task3
     CHECK_EQUAL(&task1, k1->GetUserTask());
     CHECK_EQUAL(&task2, k2->GetUserTask());
     CHECK_EQUAL(&task3, k3->GetUserTask());
 
     // cursor is on task3, task3 yields -> task1 (wrap-around)
-    CHECK_TRUE(strategy->OnTaskYield(k3));
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "expecting task1 after task3 yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k3));
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task1 after task3 yielded");
 
     // task1 yields -> task2
-    CHECK_TRUE(strategy->OnTaskYield(k1));
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "expecting task2 after task1 yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task2 after task1 yielded");
 
     // task2 yields -> task3
-    CHECK_TRUE(strategy->OnTaskYield(k2));
-    CHECK_EQUAL_TEXT(&task3, strategy->GetNext()->GetUserTask(), "expecting task3 after task2 yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k2));
+    CHECK_EQUAL_TEXT(&task3, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task3 after task2 yielded");
 
     // yielding task stays runnable
     CHECK_EQUAL(3, strategy->GetSize());
@@ -336,23 +336,23 @@ TEST(SwitchStrategyFixedPriority, YieldNoSleepMovesCursorOntoYieldingTask)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyFP32_NSY, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext(); // task1
-    IKernelTask *k2 = strategy->GetNext(); // task2 (cursor on task2)
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>(); // task1
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>(); // task2 (cursor on task2)
     CHECK_EQUAL(&task1, k1->GetUserTask());
     CHECK_EQUAL(&task2, k2->GetUserTask());
 
     // task1 yields while cursor is on task2: cursor jumps back to task1 -> task2 is selected again
-    CHECK_TRUE(strategy->OnTaskYield(k1));
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "expecting task2 (successor of task1)");
-    CHECK_EQUAL_TEXT(&task3, strategy->GetNext()->GetUserTask(), "expecting task3");
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "expecting task1");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task2 (successor of task1)");
+    CHECK_EQUAL_TEXT(&task3, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task3");
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task1");
 }
 
 // Alone at its level: yield is handled and the same task is selected again.
@@ -360,18 +360,18 @@ TEST(SwitchStrategyFixedPriority, YieldNoSleepSingleTask)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyFP32_NSY, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     for (int32_t i = 0; i < 3; i++)
     {
-        CHECK_TRUE(strategy->OnTaskYield(k1));
-        CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "alone at level: expecting task1 again");
+        CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+        CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "alone at level: expecting task1 again");
     }
 
     CHECK_EQUAL(1, strategy->GetSize());
@@ -383,32 +383,32 @@ TEST(SwitchStrategyFixedPriority, YieldNoSleepNeverSelectsLowerPriority)
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyFP32_NSY, PlatformTestMock> kernel;
     TaskMockW<1, ACCESS_USER> low;
     TaskMockW<2, ACCESS_USER> high1, high2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low);
     kernel.AddTask(&high1);
     kernel.AddTask(&high2);
 
-    IKernelTask *kh1 = strategy->GetNext();
-    IKernelTask *kh2 = strategy->GetNext();
+    IKernelTask *kh1 = strategy->GetNext<IKernelTask>();
+    IKernelTask *kh2 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&high1, kh1->GetUserTask());
     CHECK_EQUAL(&high2, kh2->GetUserTask());
 
     // high-priority tasks ping-pong via yield, low-priority task never runs
     for (int32_t i = 0; i < 4; i++)
     {
-        CHECK_TRUE(strategy->OnTaskYield(kh2));
-        CHECK_EQUAL_TEXT(&high1, strategy->GetNext()->GetUserTask(), "expecting high1");
+        CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(kh2));
+        CHECK_EQUAL_TEXT(&high1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting high1");
 
-        CHECK_TRUE(strategy->OnTaskYield(kh1));
-        CHECK_EQUAL_TEXT(&high2, strategy->GetNext()->GetUserTask(), "expecting high2");
+        CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(kh1));
+        CHECK_EQUAL_TEXT(&high2, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting high2");
     }
 
     // once the high level is empty the low task is scheduled
     kernel.RemoveTask(&high1);
     kernel.RemoveTask(&high2);
-    CHECK_EQUAL(&low, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&low, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 // Yielding low-priority task keeps its place in its own level only: higher level is still selected.
@@ -417,31 +417,31 @@ TEST(SwitchStrategyFixedPriority, YieldNoSleepLowPriorityYieldKeepsHigherSelecte
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyFP32_NSY, PlatformTestMock> kernel;
     TaskMockW<1, ACCESS_USER> low1, low2;
     TaskMockW<2, ACCESS_USER> high;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low1);
     kernel.AddTask(&low2);
     kernel.AddTask(&high);
 
-    IKernelTask *kh = strategy->GetNext();
+    IKernelTask *kh = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&high, kh->GetUserTask());
 
     // use GetFirst() chain of the low level: remove high temporarily is not possible, so obtain low tasks
     // through the kernel by removing the high task and re-adding it afterwards
     kernel.RemoveTask(&high);
-    IKernelTask *kl1 = strategy->GetNext();
-    IKernelTask *kl2 = strategy->GetNext();
+    IKernelTask *kl1 = strategy->GetNext<IKernelTask>();
+    IKernelTask *kl2 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&low1, kl1->GetUserTask());
     CHECK_EQUAL(&low2, kl2->GetUserTask());
     kernel.AddTask(&high);
 
-    CHECK_TRUE(strategy->OnTaskYield(kl2));
-    CHECK_EQUAL_TEXT(&high, strategy->GetNext()->GetUserTask(), "higher level must still win after low-level yield");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(kl2));
+    CHECK_EQUAL_TEXT(&high, strategy->GetNext<IKernelTask>()->GetUserTask(), "higher level must still win after low-level yield");
 
     // after high leaves, the yield made at the low level is honored: low2 yielded -> low1 next
     kernel.RemoveTask(&high);
-    CHECK_EQUAL_TEXT(&low1, strategy->GetNext()->GetUserTask(), "expecting low1 (successor of yielded low2)");
+    CHECK_EQUAL_TEXT(&low1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting low1 (successor of yielded low2)");
 }
 
 // Task that is not in its runnable list (sleeping) is not handled: kernel falls back to legacy yield.
@@ -467,7 +467,7 @@ static struct YieldSleepingContext
     bool                 result;
     size_t               size;
     PlatformTestMock    *platform;
-    ITaskSwitchStrategy *strategy;
+    sched::SwitchStrategyFP32_NSY *strategy;
 
     void Process()
     {
@@ -477,10 +477,10 @@ static struct YieldSleepingContext
         if (counter == 1)
         {
             // the only task is sleeping: runnable bitmap is empty and GetFirst() returns it from the sleep list
-            IKernelTask *sleeping = strategy->GetFirst();
+            IKernelTask *sleeping = strategy->GetFirst<IKernelTask>();
 
             size   = strategy->GetSize();
-            result = strategy->OnTaskYield(sleeping);
+            result = strategy->OnTaskYield<IKernelTask>(sleeping);
             called = true;
         }
 
@@ -524,16 +524,16 @@ TEST(SwitchStrategyFixedPriority, TimeSliceNotSupported)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task, k1->GetUserTask());
 
     // not handled for any of the tasks (not supported by this strategy)
-    CHECK_FALSE(strategy->OnTaskTimeSlice(k1));
+    CHECK_FALSE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
 }
 
 // ============================================================================ //
@@ -549,7 +549,7 @@ static void CheckHighPriorities()
     TaskMockW<1, ACCESS_USER>    low;
     TaskMockW<40, ACCESS_USER>   mid1, mid2;
     TaskMockW<HIGH, ACCESS_USER> high;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low);
@@ -557,20 +557,20 @@ static void CheckHighPriorities()
     kernel.AddTask(&mid2);
     kernel.AddTask(&high);
 
-    CHECK_EQUAL_TEXT(&high, strategy->GetNext()->GetUserTask(), "expecting high");
-    CHECK_EQUAL_TEXT(&high, strategy->GetNext()->GetUserTask(), "expecting high again");
+    CHECK_EQUAL_TEXT(&high, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting high");
+    CHECK_EQUAL_TEXT(&high, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting high again");
 
     kernel.RemoveTask(&high);
-    CHECK_EQUAL_TEXT(&mid1, strategy->GetNext()->GetUserTask(), "expecting mid1");
-    CHECK_EQUAL_TEXT(&mid2, strategy->GetNext()->GetUserTask(), "expecting mid2");
-    CHECK_EQUAL_TEXT(&mid1, strategy->GetNext()->GetUserTask(), "expecting mid1 again");
+    CHECK_EQUAL_TEXT(&mid1, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting mid1");
+    CHECK_EQUAL_TEXT(&mid2, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting mid2");
+    CHECK_EQUAL_TEXT(&mid1, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting mid1 again");
 
     kernel.RemoveTask(&mid1);
     kernel.RemoveTask(&mid2);
-    CHECK_EQUAL_TEXT(&low, strategy->GetNext()->GetUserTask(), "expecting low");
+    CHECK_EQUAL_TEXT(&low, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting low");
 
     kernel.AddTask(&high);
-    CHECK_EQUAL_TEXT(&high, strategy->GetNext()->GetUserTask(), "expecting re-added high");
+    CHECK_EQUAL_TEXT(&high, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting re-added high");
 }
 
 TEST(SwitchStrategyFixedPriority, Priority64)

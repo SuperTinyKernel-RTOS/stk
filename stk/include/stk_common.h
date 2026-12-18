@@ -1571,13 +1571,44 @@ protected:
 };
 
 /*! \class ITaskSwitchStrategy
-    \brief Interface for a task switching strategy implementation.
+    \brief Base of a task switching strategy implementation (compile-time interface).
     \note  Combines the Strategy and Iterator design patterns.
            - Strategy: concrete subclasses encapsulate the scheduling policy (round-robin, EDF,
              rate-monotonic, weighted round-robin, etc.) independently of the kernel.
            - Iterator: GetFirst() and GetNext() expose a stateful forward-iterator over the
              runnable task set. The cursor is owned by the concrete implementation and is
              not exposed directly, iteration is therefore not re-entrant.
+
+    The strategy is a template argument of the kernel (\a Kernel::TStrategy) and is never accessed polymorphically
+    by the kernel, therefore its task-related functions are NOT virtual: they are member templates parametrized by
+    the task type \a TTask (a type derived from IKernelTask). The kernel instantiates them with its final task type
+    (Kernel::KernelTask), which makes every per-task call made by the strategy (IKernelTask::GetWeight(),
+    IsSleeping(), ...) a direct (inlinable) call. Anything else which holds only an IKernelTask pointer instantiates
+    them with \c IKernelTask, e.g. \c strategy->GetNext<IKernelTask>(), the calls are then dispatched virtually
+    on the task, as before.
+
+    Only GetSize() is virtual: it is the single function which can be used through the type-erased
+    IKernel::GetSwitchStrategy() (an IKernel pointer does not know the strategy type).
+
+    Concrete strategy must provide (all public; \a TTask is a template parameter in each function below):
+    \code
+    template <class TTask> void   AddTask(TTask *task);                  // add task to the managed set, kernel calls it for every new task
+    template <class TTask> void   RemoveTask(TTask *task);               // remove task from the managed set, either runnable or sleeping
+    template <class TTask> TTask *GetFirst();                            // first task of the managed set, NULL if empty
+    template <class TTask> TTask *GetNext();                             // advance the iterator, return next runnable task or NULL (see below)
+    size_t                        GetSize() const override;              // number of managed tasks: runnable and sleeping
+    template <class TTask> void   OnTaskSleep(TTask *task);              // Sleep API: task became sleeping/blocked, remove it from the runnable set
+    template <class TTask> void   OnTaskWake(TTask *task);               // Sleep API: task is runnable again, re-insert it into the runnable set
+    \endcode
+    and may provide the following functions, otherwise the defaults of this class are used (see their descriptions):
+    OnTaskYield(), IsPreemptedBy(), OnTaskTimeSlice(), OnTaskDeadlineMissed() and OnTaskWeightChange().
+    Provided functions hide the defaults of this class, they are not overrides.
+
+    GetNext() advances the internal iterator and returns the next active task to schedule, or \c NULL if no runnable
+    tasks are available (in which case the kernel transitions to \a FSM_STATE_SLEEPING). The cursor is not re-entrant,
+    concurrent calls from multiple contexts are not supported. AddTask() and RemoveTask() are called from the concrete
+    implementation of IKernel only. OnTaskSleep() and OnTaskWake() are the Sleep API, implementations shall remove
+    (insert) the task from (into) the runnable set there.
 
     Implementation must declare the following compile-time constants for reporting
     its capabilities to the kernel (place inside EConfig enum):
@@ -1603,49 +1634,14 @@ protected:
 class ITaskSwitchStrategy
 {
 public:
-    /*! \brief     Add task.
-        \note      Kernel tasks are added by the concrete implementation of IKernel.
-        \param[in] task: Pointer to the task to add.
-    */
-    virtual void AddTask(IKernelTask *task) = 0;
-
-    /*! \brief     Remove task.
-        \note      Kernel tasks are removed from the concrete implementation of IKernel.
-        \param[in] task: Pointer to the task to remove.
-    */
-    virtual void RemoveTask(IKernelTask *task) = 0;
-
-    /*! \brief     Get first task.
-        \return    Pointer to the first task in the managed set, or \c NULL if no tasks have been added.
-    */
-    virtual IKernelTask *GetFirst() = 0;
-    
-    /*! \brief     Advance the internal iterator and return the next runnable task.
-        \return    Pointer to the next active task to schedule, or \c NULL if no runnable tasks are available
-                   (in which case the kernel transitions to \a FSM_STATE_SLEEPING).
-        \note      Implementations maintain an internal cursor. This method is not re-entrant, concurrent
-                   calls from multiple contexts are not supported.
-    */
-    virtual IKernelTask *GetNext() = 0;
-
     /*! \brief     Get number of tasks currently managed by this strategy.
         \return    Total number of tasks in the set (runnable and idle).
+        \note      The only virtual function: callable through IKernel::GetSwitchStrategy() without knowing the strategy type.
     */
     virtual size_t GetSize() const = 0;
 
-    /*! \brief     Notification that a task has entered sleep/blocked state.
-        \param[in] task: Pointer to the sleeping task,
-        \note      Sleep API. Implementations shall remove the task from runnable set here.
-    */
-    virtual void OnTaskSleep(IKernelTask *task) = 0;
-
-    /*! \brief     Notification that a task is becoming runnable again.
-        \param[in] task: Pointer to the waking task
-        \note      Sleep API. Implementations shall re-insert the task into the runnable set here.
-    */
-    virtual void OnTaskWake(IKernelTask *task) = 0;
-
     /*! \brief     Notification that the running task called Yield() (non-HRT kernel modes only).
+        \tparam    TTask: Task type, derived from IKernelTask.
         \param[in] task: Pointer to the yielding task, currently in the runnable set.
         \return    \c true if the strategy handled the yield itself: the task stays runnable (it is
                    NOT put to sleep) and the strategy must arrange for the following GetNext() to
@@ -1655,19 +1651,22 @@ public:
         \note      Never called in KERNEL_HRT mode, where Yield() signals job completion.
         \see       SwitchStrategyPreemptionThreshold::OnTaskYield
     */
-    virtual bool OnTaskYield(IKernelTask *task)
+    template <class TTask>
+    bool OnTaskYield(TTask *task)
     {
         STK_UNUSED(task);
         return false;
     }
 
     /*! \brief     Check whether a task which has just been woken shall preempt the running task.
+        \tparam    TTask: Task type, derived from IKernelTask.
         \param[in] running: Currently running task.
         \param[in] woken: Task which was made runnable (OnTaskWake() was delivered already).
         \return    \c true to switch right away, \c false (default) to wait for the next regular switch.
         \note      Must not change the state of the strategy. The task to switch to is selected by GetNext().
     */
-    virtual bool IsPreemptedBy(IKernelTask *running, IKernelTask *woken)
+    template <class TTask>
+    bool IsPreemptedBy(TTask *running, TTask *woken)
     {
         STK_UNUSED(running);
         STK_UNUSED(woken);
@@ -1675,6 +1674,7 @@ public:
     }
 
     /*! \brief     Notification that the running task's time slice expired (KERNEL_TIMESLICE only).
+        \tparam    TTask: Task type, derived from IKernelTask.
         \param[in] task: Pointer to the running task, currently in the runnable set.
         \return    \c true if the strategy rotated to a same-priority peer (the following GetNext()
                    returns it); \c false to keep running the task (no peer, or the task is not
@@ -1683,7 +1683,8 @@ public:
         \note      Called from the tick handler. Only invoked when \c TIMESLICE_API == 1.
         \see       SwitchStrategyPreemptionThreshold::OnTaskTimeSlice
     */
-    virtual bool OnTaskTimeSlice(IKernelTask *task)
+    template <class TTask>
+    bool OnTaskTimeSlice(TTask *task)
     {
         STK_UNUSED(task);
         return false;
@@ -1691,6 +1692,7 @@ public:
 
     /*! \brief     Notification that a task has exceeded its HRT deadline; returns whether
                    the strategy can recover without a hard fault.
+        \tparam    TTask: Task type, derived from IKernelTask.
         \param[in] task: The task whose deadline was missed. Must not be \c nullptr.
         \return    \c true  — the strategy has absorbed the overrun (e.g. by escalating its
                               scheduling mode): the kernel must \e not call
@@ -1709,13 +1711,15 @@ public:
         \note      The base implementation returns \c false (unrecoverable), which is the
                    correct default for strategies that do not implement overrun recovery.
     */
-    virtual bool OnTaskDeadlineMissed(IKernelTask *task)
+    template <class TTask>
+    bool OnTaskDeadlineMissed(TTask *task)
     {
         STK_UNUSED(task);
         return false;
     }
 
     /*! \brief     Notification that a runnable task's scheduling weight has changed.
+        \tparam    TTask: Task type, derived from IKernelTask.
         \param[in] task: The task whose weight was just updated via SetWeight().
         \param[in] old_weight: The previous weight of this task (required to remove it from
                    the priority list belonging to that weight).
@@ -1726,12 +1730,13 @@ public:
                    its old priority-level list to the new one and updates m_ready_bitmap.
         \note      Called from within a critical section (see hw::CriticalSection).
     */
-    virtual void OnTaskWeightChange(IKernelTask *task, Weight old_weight)
+    template <class TTask>
+    void OnTaskWeightChange(TTask *task, Weight old_weight)
     {
         STK_UNUSED(task);
         STK_UNUSED(old_weight);
     }
-    
+
 protected:
     /*! \brief Destructor.
         \note  Protected by design. Prevents unsafe polymorphic delete.
@@ -1989,7 +1994,9 @@ public:
     virtual IPlatform *GetPlatform() = 0;
 
     /*! \brief     Get switch strategy instance.
-        \return    Pointer to the ITaskSwitchStrategy concrete class instance.
+        \return    Pointer to the ITaskSwitchStrategy concrete class instance. Only GetSize() is callable through
+                   this pointer type, concrete Kernel class returns a pointer to its concrete strategy type
+                   (covariant return) which gives access to all functions of the strategy.
     */
     virtual ITaskSwitchStrategy *GetSwitchStrategy() = 0;
     

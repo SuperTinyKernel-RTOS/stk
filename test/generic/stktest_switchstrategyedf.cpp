@@ -33,7 +33,7 @@ TEST(SwitchStrategyEDF, GetFirstEmpty)
     try
     {
         g_TestContext.ExpectAssert(true);
-        rr.GetFirst();
+        rr.GetFirst<IKernelTask>();
         CHECK_TEXT(false, "expecting assertion when empty");
     }
     catch (TestAssertPassed &pass)
@@ -47,7 +47,7 @@ TEST(SwitchStrategyEDF, GetNextEmpty)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyEDF, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -56,14 +56,14 @@ TEST(SwitchStrategyEDF, GetNextEmpty)
     CHECK_EQUAL(0, strategy->GetSize());
 
     // expect to return NULL which puts core into a sleep mode, current is ignored by this strategy
-    CHECK_EQUAL(0, strategy->GetNext());
+    CHECK_EQUAL(0, strategy->GetNext<IKernelTask>());
 }
 
 TEST(SwitchStrategyEDF, PriorityNext)
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 3, sched::SwitchStrategyEDF, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -73,24 +73,24 @@ TEST(SwitchStrategyEDF, PriorityNext)
     kernel.AddTask(&task3, 100, 100, 0); // earliest deadline
 
     // EDF must select the task with the earliest relative deadline
-    IKernelTask *next = strategy->GetNext();
+    IKernelTask *next = strategy->GetNext<IKernelTask>();
 
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "EDF must select task with earliest relative deadline");
 
     // Repeated GetNext must still select the same task
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "EDF must continue selecting earliest-deadline task");
 
     // Remove earliest-deadline task
     kernel.RemoveTask(&task3);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "after removal, task2 has earliest relative deadline");
 
     // Remove next earliest
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "only remaining task must be selected");
 }
 
@@ -98,7 +98,7 @@ TEST(SwitchStrategyEDF, Algorithm)
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 3, sched::SwitchStrategyEDF, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -106,12 +106,12 @@ TEST(SwitchStrategyEDF, Algorithm)
 
     kernel.AddTask(&task1, 300, 300, 0);
 
-    IKernelTask *next = strategy->GetFirst();
+    IKernelTask *next = strategy->GetFirst<IKernelTask>();
 
     // Single task -> always returned
     for (int32_t i = 0; i < 5; i++)
     {
-        next = strategy->GetNext();
+        next = strategy->GetNext<IKernelTask>();
         CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "single task must always be selected");
     }
 
@@ -120,36 +120,36 @@ TEST(SwitchStrategyEDF, Algorithm)
     kernel.AddTask(&task2, 200, 200, 0); // earlier deadline than task1
 
     // EDF must pick the task with earliest relative deadline
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 with earlier deadline should preempt task1");
 
     // Still highest-priority task keeps running until removed or asleep
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 remains earliest-deadline task");
 
     // --- Stage 3: Add third task -----------------------------------------
 
     kernel.AddTask(&task3, 100, 100, 0); // earliest deadline
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "task3 with earliest deadline should run first");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "task3 continues to run as earliest-deadline task");
 
     // --- Stage 4: Remove tasks -------------------------------------------
 
     kernel.RemoveTask(&task3);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 becomes earliest-deadline after task3 removal");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 continues as earliest-deadline task");
 
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "task1 remains as only task");
 }
 
@@ -167,7 +167,7 @@ TEST(SwitchStrategyEDF, RelativeDeadlineEvolution)
     kernel.Start();
 
     // Obtain kernel task
-    IKernelTask *ktask = kernel.GetSwitchStrategy()->GetFirst();
+    IKernelTask *ktask = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE_TEXT(ktask != nullptr, "Kernel task must exist");
 
     // --- At release -------------------------------------------------------
@@ -290,32 +290,32 @@ TEST(SwitchStrategyEDF, YieldNotSupported)
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 1, sched::SwitchStrategyEDF, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task, 2, 2, 0);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task, k1->GetUserTask());
 
     // not handled for any of the tasks (not supported by this strategy)
-    CHECK_FALSE(strategy->OnTaskYield(k1));
+    CHECK_FALSE(strategy->OnTaskYield<IKernelTask>(k1));
 }
 
 TEST(SwitchStrategyEDF, TimeSliceNotSupported)
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 1, sched::SwitchStrategyEDF, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task, 2, 2, 0);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task, k1->GetUserTask());
 
     // not handled for any of the tasks (not supported by this strategy)
-    CHECK_FALSE(strategy->OnTaskTimeSlice(k1));
+    CHECK_FALSE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
 }
 
 } // namespace stk

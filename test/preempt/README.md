@@ -15,7 +15,7 @@ Source: `test/preempt/test_preempt.cpp`
 ```
 
 ```cpp
-bool ITaskSwitchStrategy::IsPreemptedBy(IKernelTask *running, IKernelTask *woken); // strategy decision
+template <class TTask> bool ITaskSwitchStrategy::IsPreemptedBy(TTask *running, TTask *woken); // strategy decision
 void IPlatform::ForceContextSwitch(TId id);                                        // driver: pend the switch
 ```
 

@@ -238,10 +238,12 @@ inline EWaitResult SemaphoreT<T>::WaitEx(Timeout timeout_ticks)
     // NO_WAIT with no token available is reported as an immediately-expired timeout
     EWaitResult result = WAIT_RESULT_TIMEOUT;
 
+    T count = m_count;
+
     // fast path: resource is available
-    if (m_count != 0U)
+    if (count != 0U)
     {
-        m_count = static_cast<T>(m_count - 1U);
+        m_count = static_cast<T>(count - 1U);
         result = WAIT_RESULT_SIGNAL;
     }
     // slow path: block until Signal() or timeout
@@ -301,7 +303,9 @@ inline bool SemaphoreT<T>::TrySignalLimited(const T limit)
 
     if (m_wait_list.IsEmpty())
     {
-        if (m_count >= limit)
+        T count = m_count;
+
+        if (count >= limit)
         {
             // counter already saturated and no one is waiting to hand the token to directly
             success = false;
@@ -309,7 +313,7 @@ inline bool SemaphoreT<T>::TrySignalLimited(const T limit)
         else
         {
             // no one is waiting, save signal for later
-            m_count = static_cast<T>(m_count + 1U);
+            m_count = static_cast<T>(count + 1U);
         }
     }
     else

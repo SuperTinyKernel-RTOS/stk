@@ -236,8 +236,8 @@ TEST(Basic, ISwitchStrategyStub)
 
     // these are just stubs for interface noop functions to achieve 100% coverage, providing nullptr
     // for ITasks should be noop too
-    ss.OnTaskDeadlineMissed(nullptr);
-    ss.OnTaskWeightChange(nullptr, NO_WEIGHT);
+    ss.OnTaskDeadlineMissed<IKernelTask>(nullptr);
+    ss.OnTaskWeightChange<IKernelTask>(nullptr, NO_WEIGHT);
 }
 
 // ============================================================================ //

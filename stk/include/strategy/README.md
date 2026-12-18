@@ -2,7 +2,7 @@
 
 **Path:** `stk/include/strategy/`
 
-Each strategy is a standalone header-only class that implements the `ITaskSwitchStrategy` interface. The kernel is templated on the strategy type, so you select a scheduling policy at compile time with zero runtime overhead.
+Each strategy is a standalone header-only class that derives from `ITaskSwitchStrategy`. The kernel is templated on the strategy type, so you select a scheduling policy at compile time with zero runtime overhead. Strategy functions are non-virtual templates on the task type (`GetNext<TTask>()`, `OnTaskSleep(TTask *)`, ...): the kernel passes its final task type so per-task calls are direct, other code calls them with `IKernelTask`, e.g. `strategy->GetNext<IKernelTask>()`.
 
 All strategies and the priority bitmap types live in the `stk::sched` namespace. Names in the tables and descriptions below are given without the `stk::sched::` prefix.
 

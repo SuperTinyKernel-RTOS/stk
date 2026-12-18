@@ -98,8 +98,10 @@ public:
         \note      List order determines tie-breaking: when two tasks share the same relative
                    deadline, the one closer to the list head (added earlier, unless it has
                    since slept and woken, see OnTaskWake()) wins.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->GetHead() == nullptr);
@@ -112,8 +114,10 @@ public:
                    \c m_tasks or \c m_sleep (asserted).
         \note      Dispatch is by list membership check. No cursor or bitmap state is affected
                    because EDF maintains no per-task scheduling state outside list membership.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(GetSize() != 0U);
@@ -144,7 +148,8 @@ public:
         \note      This method is called once per kernel tick. On an n-task system it
                    performs n−1 comparisons and n \c GetHrtRelativeDeadline() calls per tick.
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = nullptr;
 
@@ -154,12 +159,12 @@ public:
 
             next = start; // initialize earliest found task to the first one
 
-            Timeout earliest = next->GetHrtRelativeDeadline();
+            Timeout earliest = static_cast<TTask *>(next)->GetHrtRelativeDeadline();
             IKernelTask *itr = (*start->GetNext());
 
             while (itr != start)
             {
-                const Timeout deadline = itr->GetHrtRelativeDeadline();
+                const Timeout deadline = static_cast<TTask *>(itr)->GetHrtRelativeDeadline();
 
                 if (deadline < earliest)
                 {
@@ -171,7 +176,7 @@ public:
             }
         }
 
-        return next;
+        return static_cast<TTask *>(next);
     }
 
     /*! \brief     Get first task in the managed set (reference task for the kernel).
@@ -179,12 +184,16 @@ public:
                    in \c m_sleep. Asserts if the combined set is empty (GetSize() == 0).
         \note      Returns the list-head task regardless of its deadline. The kernel uses it when it
                    starts and when all tasks are sleeping; EDF ordering applies to GetNext() only.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
         STK_ASSERT(GetSize() != 0U);
         
-        return (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+        IKernelTask *const first = (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+
+        return static_cast<TTask *>(first);
     }
 
     /*! \brief  Get total number of tasks managed by this strategy.
@@ -200,8 +209,10 @@ public:
         \note      Unlinks from \c m_tasks and appends to \c m_sleep. No cursor or bitmap
                    state is affected — EDF maintains no per-task cursor, so this is a
                    simpler operation than the equivalent in RR or FP strategies.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskSleep(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskSleep(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->IsSleeping());
@@ -218,8 +229,10 @@ public:
                    bitmap is updated (unlike SwitchStrategyFixedPriority). The waking task's
                    deadline urgency is determined naturally by GetHrtRelativeDeadline() on
                    the next GetNext() call.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWake(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskWake(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(!task->IsSleeping());
@@ -230,6 +243,7 @@ public:
     }
 
 protected:
+
     STK_NONCOPYABLE_CLASS(SwitchStrategyEDF);
 
     IKernelTask::ListHeadType m_tasks; //!< Runnable tasks eligible for scheduling. Scanned in full by GetNext() each tick to find the minimum relative deadline.

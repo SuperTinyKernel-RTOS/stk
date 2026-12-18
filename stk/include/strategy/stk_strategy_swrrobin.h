@@ -109,8 +109,10 @@ public:
                    to the runnable set. This gives all newly-added tasks an equal starting
                    position in the selection cycle.
         \note      Delegates to AddActive() which also increments \c m_total_weight.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT((task->GetWeight() > 0) && (task->GetWeight() <= 0x7FFFFF)); // must not be negative, max 24-bit number
@@ -127,8 +129,10 @@ public:
                    decrements \c m_total_weight. If the task is in \c m_sleep, simply
                    unlinks it (\c m_total_weight is not adjusted since sleeping tasks are
                    already excluded from the weight sum).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT((task->GetHead() == &m_tasks) || (task->GetHead() == &m_sleep));
@@ -158,7 +162,8 @@ public:
         \note      The assertion `next != NULL` guards against a logic error where
                    \c m_tasks is non-empty but no task was picked (should never occur).
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = nullptr;
 
@@ -182,8 +187,9 @@ public:
 
             do
             {
-                const int32_t candidate_weight = itr->GetCurrentWeight() + itr->GetWeight();
-                itr->SetCurrentWeight(candidate_weight); // yielding task still accrues weight
+                TTask *const task              = static_cast<TTask *>(itr);
+                const int32_t candidate_weight = task->GetCurrentWeight() + task->GetWeight();
+                task->SetCurrentWeight(candidate_weight); // yielding task still accrues weight
 
                 if __stk_constexpr_cpp17 (NoSleepYield)
                 {
@@ -214,16 +220,16 @@ public:
                     STK_ASSERT(skip != nullptr);
 
                     next       = skip;
-                    max_weight = skip->GetCurrentWeight();
+                    max_weight = static_cast<TTask *>(skip)->GetCurrentWeight();
                 }
             }
 
             STK_ASSERT(next != nullptr);
 
-            next->SetCurrentWeight(max_weight - m_total_weight);
+            static_cast<TTask *>(next)->SetCurrentWeight(max_weight - m_total_weight);
         }
 
-        return next;
+        return static_cast<TTask *>(next);
     }
 
     /*! \brief     Get first task in the managed set (reference task for the kernel, used when it starts and when all tasks sleep).
@@ -231,12 +237,16 @@ public:
                    in \c m_sleep. Asserts if the combined set is empty (GetSize() == 0).
         \note      Preference is given to runnable tasks. The sleep fallback allows the kernel to
                    identify any task even when all are currently sleeping.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
         STK_ASSERT(GetSize() != 0U);
         
-        return (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+        IKernelTask *const first = (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+
+        return static_cast<TTask *>(first);
     }
 
     /*! \brief  Get the total number of tasks managed by this strategy.
@@ -252,8 +262,10 @@ public:
         \note      Moves the task from \c m_tasks to \c m_sleep via RemoveActive(), which
                    also decrements \c m_total_weight by the task's static weight. Sleeping
                    tasks do not participate in weight distribution until they wake.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskSleep(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskSleep(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->IsSleeping());
@@ -274,8 +286,10 @@ public:
                    tasks that had been blocking on I/O or synchronization objects, and mimics
                    the fairness behaviour of plain Round-Robin for equal-weight tasks.
         \note      After the boost, delegates to AddActive() which increments \c m_total_weight.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWake(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskWake(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(!task->IsSleeping());
@@ -298,8 +312,10 @@ public:
                    i.e. sleep the task for YIELD_TICKS.
         \note      The exclusion is one-shot and is dropped if the task leaves the runnable set
                    before the next GetNext() (see RemoveActive()).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool OnTaskYield(IKernelTask *task) override
+    template <class TTask>
+    bool OnTaskYield(TTask *task)
     {
         if __stk_constexpr_cpp17 (NoSleepYield)
         {
@@ -330,7 +346,8 @@ private:
         \note      Increments \c m_total_weight by the task's static weight so that the
                    post-selection deduction in GetNext() remains correct.
     */
-    void AddActive(IKernelTask *task)
+    template <class TTask>
+    void AddActive(TTask *task)
     {
         m_tasks.LinkBack(task);
         m_total_weight += task->GetWeight();
@@ -343,7 +360,8 @@ private:
                    OnTaskWake() remain proportionally correct for the remaining tasks.
                    With \c NoSleepYield also drops a pending yield exclusion of this task.
     */
-    void RemoveActive(IKernelTask *task)
+    template <class TTask>
+    void RemoveActive(TTask *task)
     {
         if __stk_constexpr_cpp17 (NoSleepYield)
         {

@@ -323,6 +323,38 @@ public:
 
         bool unlinked = false;
 
+        // open list: patch the neighbours and the ends, nothing to repair afterwards
+        if __stk_constexpr_cpp17 (!TClosedLoop)
+        {
+            DLEntryType *const next = entry->m_next;
+            DLEntryType *const prev = entry->m_prev;
+
+            if (prev != nullptr)
+            {
+                prev->m_next = next;
+            }
+            else
+            {
+                m_first = next;
+            }
+
+            if (next != nullptr)
+            {
+                next->m_prev = prev;
+            }
+            else
+            {
+                m_last = prev;
+            }
+
+            entry->m_head = nullptr;
+            entry->m_next = nullptr;
+            entry->m_prev = nullptr;
+            --m_count;
+            unlinked = true;
+        }
+        else
+
         if __stk_constexpr_cpp17 (TClosedLoop)
         {
             // fast path: removing from a ring with 2+ entries. Splicing the neighbours together keeps
@@ -404,6 +436,31 @@ public:
         STK_ASSERT(!entry->IsLinked());
 
         bool linked = false;
+
+        // open list, append (LinkBack): the common case of the wait and sleep lists
+        if __stk_constexpr_cpp17 (!TClosedLoop)
+        {
+            if ((next == nullptr) && (prev == m_last))
+            {
+                entry->m_head = this;
+                entry->m_prev = prev;
+                entry->m_next = nullptr;
+
+                if (prev != nullptr)
+                {
+                    prev->m_next = entry;
+                }
+                else
+                {
+                    m_first = entry;
+                }
+
+                m_last = entry;
+                ++m_count;
+                linked = true;
+            }
+        }
+        else
 
         if __stk_constexpr_cpp17 (TClosedLoop)
         {

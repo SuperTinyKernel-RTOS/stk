@@ -110,8 +110,10 @@ public:
                       the scan reaches the end of the list.
         \note      Tasks with equal keys are ordered by registration time: later-added tasks go
                    behind earlier-added tasks with the same key.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->GetHead() == nullptr);
@@ -130,10 +132,10 @@ public:
                 switch (TStrategyType)
                 {
                 case MSS_TYPE_RATE:
-                    higher_priority = (task->GetHrtPeriodicity() < itr->GetHrtPeriodicity());
+                    higher_priority = (task->GetHrtPeriodicity() < static_cast<TTask *>(itr)->GetHrtPeriodicity());
                     break;
                 case MSS_TYPE_DEADLINE:
-                    higher_priority = (task->GetHrtDeadline() < itr->GetHrtDeadline());
+                    higher_priority = (task->GetHrtDeadline() < static_cast<TTask *>(itr)->GetHrtDeadline());
                     break;
                 default:
                     STK_ASSERT(false);
@@ -168,8 +170,10 @@ public:
         \note      Unlike RR, SWRR, EDF, and FP strategies there is no separate sleep list:
                    all tasks, runnable and sleeping, reside in \c m_tasks, so this method
                    simply unlinks the task unconditionally without a list-membership check.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(GetSize() != 0U);
@@ -187,7 +191,8 @@ public:
                    Complexity is O(k) where k is the number of sleeping tasks at the front of
                    the list (i.e. higher-priority tasks currently between activations).
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = nullptr;
 
@@ -199,7 +204,7 @@ public:
             // periodic activations; return the first task ready to run
             do
             {
-                if (!itr->IsSleeping())
+                if (!static_cast<TTask *>(itr)->IsSleeping())
                 {
                     next = itr;
                     break; // list is sorted by priority; no need to continue
@@ -211,7 +216,7 @@ public:
         }
 
         // nullptr means all tasks are sleeping, return idle signal to kernel
-        return next;
+        return static_cast<TTask *>(next);
     }
 
     /*! \brief     Get the first task in the managed set (reference task for the kernel, used when it starts and when all tasks sleep).
@@ -220,12 +225,16 @@ public:
         \note      Because all tasks (runnable and sleeping) reside in \c m_tasks there is no
                    sleep-list fallback path, unlike RR, SWRR, EDF, and FP strategies. The
                    returned task may be sleeping and is not necessarily the one to run, GetNext() decides.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
         STK_ASSERT(m_tasks.GetSize() != 0U);
 
-        return (*m_tasks.GetFirst());
+        IKernelTask *const first = (*m_tasks.GetFirst());
+
+        return static_cast<TTask *>(first);
     }
 
     /*! \brief     Get the total number of tasks managed by this strategy.
@@ -241,8 +250,10 @@ public:
         \note      This strategy uses SLEEP_EVENT_API = 0. Sleeping tasks remain in \c m_tasks
                    in their sorted position and are detected by IsSleeping() in GetNext().
                    Calling this method indicates a kernel/strategy configuration mismatch.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskSleep(IKernelTask */*task*/) override
+    template <class TTask>
+    void OnTaskSleep(TTask */*task*/)
     {
         // Sleep API unsupported: RM/DM keeps a single sorted non-volatile list.
         STK_ASSERT(false);
@@ -250,8 +261,10 @@ public:
 
     /*! \brief     Not supported, asserts unconditionally.
         \note      This strategy uses SLEEP_EVENT_API = 0. See OnTaskSleep() for rationale.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWake(IKernelTask */*task*/) override
+    template <class TTask>
+    void OnTaskWake(TTask */*task*/)
     {
         // Sleep API unsupported: RM/DM keeps a single sorted non-volatile list.
         STK_ASSERT(false);
@@ -259,6 +272,7 @@ public:
 
 private:
     STK_NONCOPYABLE_CLASS(SwitchStrategyMonotonic);
+
 
     IKernelTask::ListHeadType m_tasks; //!< All tasks (runnable and sleeping) in priority order. GetNext() skips sleeping tasks via IsSleeping(). AddTask() maintains sort order.
 };
@@ -327,7 +341,7 @@ public:
         Usage example:
         \code
         // Analyse 3 HRT tasks registered with a Rate-Monotonic kernel.
-        auto *rm = static_cast<stk::sched::SwitchStrategyRM *>(kernel.GetSwitchStrategy());
+        auto *rm = kernel.GetSwitchStrategy(); // concrete kernel returns its concrete strategy, e.g. SwitchStrategyRM *
         auto result = stk::sched::SchedulabilityCheck::IsSchedulableWCRT<3>(rm);
         STK_ASSERT(result); // assert all tasks meet their deadlines
         \endcode
@@ -347,6 +361,7 @@ public:
     /*! \brief               Perform WCRT schedulability analysis on the task set registered with \a strategy.
         \tparam TTaskCount:  Number of tasks to analyse. Must equal the number of tasks currently
                              registered with \a strategy (asserted at runtime: idx == TTaskCount).
+        \tparam TStrategy:   Monotonic strategy type (deduced).
         \param[in] strategy: Pointer to the monotonic scheduling strategy whose task list is analysed.
                              Must not be \c nullptr and must have at least one task registered.
         \return              A SchedulabilityCheckResult<TTaskCount> containing the schedulability
@@ -359,14 +374,30 @@ public:
                              fires; with assertions disabled at most \a TTaskCount tasks are analysed
                              and entries of the result beyond the analysed tasks are zero-initialised.
      */
-    template <uint32_t TTaskCount>
-    static inline SchedulabilityCheckResult<TTaskCount> IsSchedulableWCRT(const ITaskSwitchStrategy *strategy)
+    template <uint32_t TTaskCount, class TStrategy>
+    static inline SchedulabilityCheckResult<TTaskCount> IsSchedulableWCRT(const TStrategy *strategy)
     {
         STK_ASSERT(strategy != nullptr);
-        STK_ASSERT(const_cast<ITaskSwitchStrategy *>(strategy)->GetFirst() != nullptr);
 
-        const IKernelTask::ListHeadType *const ktasks = const_cast<ITaskSwitchStrategy *>(strategy)->GetFirst()->GetHead();
+        const IKernelTask *const first = const_cast<TStrategy *>(strategy)->template GetFirst<IKernelTask>();
 
+        STK_ASSERT(first != nullptr);
+
+        return IsSchedulableWCRTList<TTaskCount>(first->GetHead());
+    }
+
+    /*! \brief               Perform WCRT schedulability analysis on a sorted task list.
+        \tparam TTaskCount:  Number of tasks to analyse, see IsSchedulableWCRT().
+        \param[in] ktasks:   Head of the priority-sorted task list of the monotonic strategy, i.e.
+                             IKernelTask::GetHead() of any task of the set. Lets a caller which holds only a
+                             type-erased IKernel (e.g. C interface, see IKernel::EnumerateKernelTasks()) run
+                             the analysis without knowing the strategy type.
+        \return              Same as IsSchedulableWCRT().
+        \see                 IsSchedulableWCRT
+     */
+    template <uint32_t TTaskCount>
+    static inline SchedulabilityCheckResult<TTaskCount> IsSchedulableWCRTList(const IKernelTask::ListHeadType *ktasks)
+    {
         STK_ASSERT(ktasks != nullptr);
         STK_ASSERT(ktasks->GetSize() <= TTaskCount);
 
