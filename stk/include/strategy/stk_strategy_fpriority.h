@@ -61,13 +61,13 @@ namespace sched {
     task is alone at its level, it is selected again (no context switch): a yield never hands the
     CPU to a lower priority level, unlike the legacy sleep-based yield.
 
-    \par Priority detection — O(1) bitmap
+    \par Current-priority cursor cache
     \c m_ready_bitmap is a bitmask (of type \c ReadyBitmap) where bit \c i is set whenever priority
-    level \c i has at least one runnable task. GetNext() and GetFirst() locate the highest set bit via
-    PriorityBitmapTraits<ReadyBitmap>::HighestSet(): O(1) for native 32-bit and 64-bit bitmaps (a 64-bit
-    scan is two 32-bit scans) and for PriorityBitmap<> (summary word + one word scan). The bitmap is kept consistent by AddActive() (bit set) and RemoveActive()
-    (bit cleared on last removal). All bitmap access goes through PriorityBitmapTraits, so the bitmap type
-    can be replaced without touching the scheduling logic.
+    level \c i has at least one runnable task. \c m_current_prev caches the round-robin cursor for
+    the currently highest runnable priority, allowing GetNext() to avoid indexing \c m_prev[].
+    \c m_current_priority identifies that level. The cache is switched when a higher-priority level
+    becomes non-empty or the current highest level becomes empty. A null \c m_current_prev means no
+    runnable tasks. Bitmap operations remain delegated to PriorityBitmapTraits.
 
     \note  Uses the Weight API (WEIGHT_API = 1): \c GetWeight() is interpreted as the task's
            priority level. The strategy itself never calls SetCurrentWeight() / GetCurrentWeight()
@@ -123,7 +123,9 @@ public:
         \note  \c m_ready_bitmap is value-initialized, so a user-defined \c ReadyBitmap must be default-constructible
                into the empty state.
     */
-    explicit SwitchStrategyFixedPriority() : m_tasks(), m_sleep(), m_ready_bitmap(), m_prev()
+    explicit SwitchStrategyFixedPriority()
+        : m_tasks(), m_sleep(), m_ready_bitmap(), m_current_priority(static_cast<Priority>(MAX_PRIORITIES)),
+          m_current_prev(nullptr), m_prev()
     {
         STK_STATIC_ASSERT_DESC_N(MinPrio, MAX_PRIORITIES >= 1U, "MAX_PRIORITIES must be at least 1");
         STK_STATIC_ASSERT_DESC_N(MaxPrio, MAX_PRIORITIES <= static_cast<uint32_t>(BitmapTraits::CAPACITY), "MAX_PRIORITIES exceeds ReadyBitmap width");
@@ -142,10 +144,11 @@ public:
                    passing a task whose GetWeight() is out of range is a programming error.
         \note      Delegates to AddActive() which appends the task to \c m_tasks[prio], sets
                    \c m_ready_bitmap bit \c prio if this is the first task at that level, and
-                   initializes \c m_prev[prio].
-        \note      Tail-cursor invariant (same as RR): if \c m_prev[prio] was already pointing at
-                   the tail before insertion, it is advanced to the new tail so GetNext() will
-                   include the new task in the very next rotation at this priority level.
+                   initializes the per-level cursor. It also updates the cached current-priority cursor
+                   if this level becomes the highest runnable level.
+        \note      Tail-cursor invariant (same as RR): if the effective cursor for this level was
+                   pointing at the tail before insertion, it is advanced to the new tail so GetNext()
+                   will include the new task in the very next rotation at this priority level.
     */
     void AddTask(IKernelTask *task) override
     {
@@ -154,7 +157,8 @@ public:
         STK_ASSERT(IsWeightValid(task->GetWeight()));
 
         const Priority prio = GetTaskPriority(task);
-        const bool is_tail = (m_prev[prio] == m_tasks[prio].GetLast());
+        IKernelTask *cursor = ((prio == m_current_priority) ? m_current_prev : m_prev[prio]);
+        const bool is_tail = (cursor == m_tasks[prio].GetLast());
 
         AddActive(task);
 
@@ -162,6 +166,10 @@ public:
         if (is_tail)
         {
             m_prev[prio] = task;
+            if (prio == m_current_priority)
+            {
+                m_current_prev = task;
+            }
         }
     }
 
@@ -191,23 +199,21 @@ public:
 
     /*! \brief     Select and return the next task to run.
         \return    The next task in the highest runnable priority level's round-robin rotation,
-                   or \c nullptr if no runnable tasks exist (\c m_ready_bitmap is empty, kernel sleeps).
-        \note      Priority selection is O(1) via GetHighestReadyPriority() on \c m_ready_bitmap.
-                   Within the selected level the cursor (\c m_prev[prio]) is advanced by one
-                   position in the closed-loop list, implementing round-robin within the level.
+                   or \c nullptr if no runnable tasks exist (\c m_current_prev is null, kernel sleeps).
+        \note      The current-level cursor is cached in \c m_current_prev, so this hot path does
+                   not index \c m_prev[] or scan the ready bitmap. The per-level cursor is saved to
+                   \c m_prev[] only when switching away from that priority level.
         \note      Tasks at a lower priority are never returned while any higher-priority task
-                   has its bitmap bit set — preemption is enforced entirely by the bitmap lookup.
+                   is runnable. The cached current priority is changed on runnable-set transitions.
     */
     IKernelTask *GetNext() override
     {
-        IKernelTask *next = nullptr;
+        IKernelTask *next = m_current_prev;
 
-        if (!BitmapTraits::IsEmpty(m_ready_bitmap))
+        if (next != nullptr)
         {
-            const Priority prio = GetHighestReadyPriority(m_ready_bitmap);
-
-            next = (*m_prev[prio]->GetNext());
-            m_prev[prio] = next;
+            next = (*next->GetNext());
+            m_current_prev = next;
         }
 
         return next;
@@ -217,9 +223,9 @@ public:
         \return    The first task in the highest runnable priority level if any task is runnable
                    (bitmap non-empty); otherwise the first task in \c m_sleep.
                    Asserts if the combined set is empty (GetSize() == 0).
-        \note      Uses \c m_ready_bitmap to determine whether any runnable task exists, consistent
-                   with GetNext(). The sleep fallback allows the kernel to identify any task even
-                   when all are currently sleeping.
+        \note      Uses the cached current cursor to determine whether any runnable task exists,
+                   consistent with GetNext(). The sleep fallback allows the kernel to identify any
+                   task even when all are currently sleeping.
     */
     IKernelTask *GetFirst() override
     {
@@ -227,14 +233,13 @@ public:
 
         IKernelTask *first_task = nullptr;
 
-        if (BitmapTraits::IsEmpty(m_ready_bitmap))
+        if (m_current_prev == nullptr)
         {
             first_task = (*m_sleep.GetFirst());
         }
         else
         {
-            const Priority prio = GetHighestReadyPriority(m_ready_bitmap);
-            first_task = (*m_tasks[prio].GetFirst());
+            first_task = (*m_tasks[m_current_priority].GetFirst());
         }
 
         return first_task;
@@ -259,8 +264,8 @@ public:
     /*! \brief     Notification that a task has entered the sleeping state.
         \param[in] task: The task that is now sleeping. Must be in \c m_tasks[priority] (asserted).
         \note      Delegates to RemoveActive() which unlinks the task from its priority level list,
-                   updates the per-level cursor, and clears bit \c prio in \c m_ready_bitmap if this
-                   was the last runnable task at that level. Then appends the task to \c m_sleep.
+                   updates the per-level/current cursor, and clears bit \c prio in \c m_ready_bitmap if
+                   this was the last runnable task at that level. Then appends the task to \c m_sleep.
     */
     void OnTaskSleep(IKernelTask *task) override
     {
@@ -275,7 +280,8 @@ public:
     /*! \brief     Notification that a task has become runnable again.
         \param[in] task: The task that woke up. Must be in \c m_sleep (asserted).
         \note      Unlinks the task from \c m_sleep and delegates to AddActive() which appends
-                   it to \c m_tasks[priority] and sets the bitmap bit if the level was empty.
+                   it to \c m_tasks[priority], sets the bitmap bit if the level was empty, and updates
+                   the cached current cursor if it becomes the highest runnable level.
         \note      Unlike SwitchStrategySmoothWeightedRoundRobin, no priority boost is applied.
                    The waking task re-enters its natural priority level and waits its turn in
                    the round-robin rotation at that level. Its preemption guarantee is provided
@@ -349,8 +355,16 @@ public:
 
             if (task->GetHead() == &m_tasks[prio])
             {
-                m_prev[prio] = task; // GetNext() will return task's successor at this level (or task itself if alone)
-                handled      = true;
+                if (prio == m_current_priority)
+                {
+                    m_current_prev = task;
+                }
+                else
+                {
+                    m_prev[prio] = task;
+                }
+
+                handled = true; // GetNext() returns task's successor at this level (or task itself if alone)
             }
 
             return handled;
@@ -372,11 +386,10 @@ protected:
     /*! \brief     Append a task to its priority level's runnable list and update the bitmap.
         \param[in] task: Task to make runnable.
         \note      Appends to the back of \c m_tasks[prio].
-        \note      Bitmap and cursor are only updated when the level was previously empty
-                   (GetSize() == 1 after LinkBack): \c m_ready_bitmap bit \c prio is set and
-                   \c m_prev[prio] is initialized to \c task. Subsequent additions at the same
-                   level leave the cursor untouched (the tail-adjustment in AddTask() handles
-                   the cursor for non-first additions).
+        \note      Bitmap and per-level cursor are updated when the level was previously empty
+                   (GetSize() == 1 after LinkBack). If this is the first runnable level or it has
+                   higher priority than the current level, the current-level cursor cache is switched
+                   to this level. When switching away, the old current cursor is saved in m_prev[].
     */
     void AddActive(IKernelTask *task)
     {
@@ -384,12 +397,25 @@ protected:
 
         m_tasks[prio].LinkBack(task);
 
-        // init pointer
         if (m_tasks[prio].GetSize() == 1U)
         {
-            m_prev[prio] = task;
-
             BitmapTraits::Set(m_ready_bitmap, prio);
+
+            if ((m_current_prev == nullptr) || (prio > m_current_priority))
+            {
+                if (m_current_prev != nullptr)
+                {
+                    // preserve the cursor of the previously selected priority level.
+                    m_prev[m_current_priority] = m_current_prev;
+                }
+
+                m_current_priority = prio;
+                m_current_prev = task;
+            }
+            else
+            {
+                m_prev[prio] = task;
+            }
         }
     }
 
@@ -399,37 +425,46 @@ protected:
         \note      Cursor update algorithm (same as SwitchStrategyRoundRobin::RemoveActive, applied
                    per priority level):
                    - Capture \c next = task->GetNext() \e before unlinking.
-                   - If \c next != \c task (other tasks remain at this level) and the cursor
-                     \c m_prev[prio] pointed at the removed task: set
-                     \c m_prev[prio] = next->GetPrev() so GetNext() returns \c next
-                     without skipping it. If the cursor pointed at another task it is left
-                     untouched so that the rotation is not disturbed.
-                   - If \c next == \c task (last task at this level): set \c m_prev[prio] = NULL
-                     and clear bit \c prio in \c m_ready_bitmap. GetNext() will then select the
-                     next highest set bit, falling through to a lower priority level.
+                   - For the current level, the live cursor is \c m_current_prev; for other levels,
+                     it is \c m_prev[prio]. If that cursor points at the removed task, step it back
+                     to the predecessor of the successor so the next GetNext() returns the successor.
+                   - If \c next == \c task (last task at this level), clear its cursor and bitmap bit.
+                     If this was the current level, select the next highest ready level from the
+                     remaining bitmap and restore its saved cursor, or clear the current cache.
     */
     void RemoveActive(IKernelTask *task, const Priority prio)
     {
-        IKernelTask *next = (*task->GetNext());
+        IKernelTask *const next         = (*task->GetNext());
+        const bool is_current_level     = (prio == m_current_priority);
+        IKernelTask **const cursor_slot = (is_current_level ? &m_current_prev : &m_prev[prio]);
+        IKernelTask *const cursor       = (*cursor_slot);
 
         m_tasks[prio].Unlink(task);
 
-        // update pointer
         if (next == task)
         {
             m_prev[prio] = nullptr;
-
-            // this will cause a switch to a lower priority task list
             BitmapTraits::Clear(m_ready_bitmap, prio);
+
+            if (is_current_level)
+            {
+                if (BitmapTraits::IsEmpty(m_ready_bitmap))
+                {
+                    m_current_prev     = nullptr;
+                    m_current_priority = static_cast<Priority>(MAX_PRIORITIES);
+                }
+                else
+                {
+                    // save no cursor for the removed level; restore the next-highest level's cursor
+                    m_current_priority = GetHighestReadyPriority(m_ready_bitmap);
+                    m_current_prev     = m_prev[m_current_priority];
+                }
+            }
         }
-        else if (m_prev[prio] == task)
+        else if (cursor == task)
         {
-            // cursor was on the removed task: step back so that GetNext() returns its successor
-            m_prev[prio] = (*next->GetPrev());
-        }
-        else
-        {
-            // cursor is on another task: leave the rotation untouched
+            // step back so that the next GetNext() returns the removed task's successor
+            (*cursor_slot) = (*next->GetPrev());
         }
     }
 
@@ -480,8 +515,10 @@ private:
 
     IKernelTask::ListHeadType m_tasks[MAX_PRIORITIES]; //!< Per-priority runnable task lists. m_tasks[i] holds all runnable tasks at priority level i.
     IKernelTask::ListHeadType m_sleep;                 //!< Sleeping (blocked) tasks. Priority is retained in GetWeight() and restored on OnTaskWake().
-    ReadyBitmap               m_ready_bitmap;          //!< Bitmask of non-empty priority levels: bit i is set when m_tasks[i] has at least one runnable task. Updated by AddActive() (bit set) and RemoveActive() (bit cleared on last removal).
-    IKernelTask              *m_prev[MAX_PRIORITIES];  //!< Per-priority round-robin cursor. m_prev[i] is the most recently scheduled task at level i, or \c nullptr when level i is empty. GetNext() advances from this position.
+    ReadyBitmap               m_ready_bitmap;          //!< Bitmask of non-empty priority levels: bit i is set when m_tasks[i] has at least one runnable task.
+    Priority                  m_current_priority;      //!< Currently highest runnable priority, or MAX_PRIORITIES when no tasks are runnable.
+    IKernelTask              *m_current_prev;          //!< Live round-robin cursor for m_current_priority; nullptr when no tasks are runnable.
+    IKernelTask              *m_prev[MAX_PRIORITIES];  //!< Saved per-priority cursor. The current level's live cursor is held in m_current_prev and saved here when switching away.
 };
 
 /*! \typedef SwitchStrategyFP32
