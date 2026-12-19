@@ -3968,6 +3968,163 @@ TEST(Kernel, SyncWaitWakeInOneTick)
     CHECK_EQUAL(true, mutex.m_locked);
 }
 
+// Wake(sobj, false) with several waiters: the waiter is chosen by KernelService::SelectWaiter() according to the wait
+// order of the sync object. With a single waiter there is nothing to choose from and SelectWaiter() is not called.
+static struct SyncWakeOneOfSeveralContext
+{
+    SyncWakeOneOfSeveralContext()
+    {
+        Reset();
+    }
+
+    void Reset()
+    {
+        counter           = 0;
+        platform          = NULL;
+        sobj              = NULL;
+        boost_second      = false;
+        first_tid         = TID_NONE;
+        second_tid        = TID_NONE;
+        woken[0]          = TID_NONE;
+        woken[1]          = TID_NONE;
+        waiters_before    = 0;
+        waiters_after_one = 0;
+        waiters_after_two = 0;
+        second_result     = WAIT_RESULT_FAIL;
+    }
+
+    uint32_t          counter;
+    PlatformTestMock *platform;
+    SyncObjectMock   *sobj;
+    bool              boost_second;      // raise the weight of the second waiter above the first one while both wait
+    TId               first_tid;         // the task which started waiting first
+    TId               second_tid;        // the task which started waiting second
+    TId               woken[2];          // result of the 1st and of the 2nd Wake(sobj, false)
+    size_t            waiters_before;    // wait list size before the 1st Wake()
+    size_t            waiters_after_one; // wait list size after the 1st Wake()
+    size_t            waiters_after_two; // wait list size after the 2nd Wake()
+    EWaitResult       second_result;     // result of the Wait() of the second task
+
+    void Process()
+    {
+        platform->ProcessTick();
+        ++counter;
+
+        IKernelService *const service = IKernelService::GetInstance();
+
+        if (counter == 1)
+        {
+            // the first task is blocked in Wait() and the tick has switched to the other one: it waits for
+            // the same object (nested call, it returns when the second task is woken)
+            second_tid = service->GetTid();
+
+            MutexMock mutex;
+            MutexMock::ScopedLock guard(mutex);
+
+            second_result = service->Wait(sobj, &mutex, 10);
+        }
+        else
+        if (counter == 2)
+        {
+            // both tasks wait here, the first one is the first in the wait list
+            waiters_before = sobj->GetWaitList().GetSize();
+
+            if (boost_second)
+            {
+                service->SetWeight(second_tid, 10);
+            }
+
+            // 2 waiters: the waiter is selected by the wait order of the sync object
+            woken[0]          = service->Wake(sobj, false);
+            waiters_after_one = sobj->GetWaitList().GetSize();
+
+            // 1 waiter: nothing to choose from
+            woken[1]          = service->Wake(sobj, false);
+            waiters_after_two = sobj->GetWaitList().GetSize();
+        }
+        else
+        {
+            // noop
+        }
+    }
+}
+g_SyncWakeOneOfSeveral;
+
+static void SyncWakeOneOfSeveralRelaxCpu()
+{
+    g_SyncWakeOneOfSeveral.Process();
+}
+
+static void Test_SyncWakeOneOfSeveral(EWaitOrder order, bool boost_second, bool expect_second_first)
+{
+    // FP32 runs the task with the higher weight first: task2 starts waiting first, task1 second
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+    TaskMockW<1, ACCESS_USER> task1;
+    TaskMockW<2, ACCESS_USER> task2;
+
+    MutexMock mutex;
+    SyncObjectMock sobj;
+    sobj.SetWaitOrder(order);
+
+    g_SyncWakeOneOfSeveral.Reset();
+    g_SyncWakeOneOfSeveral.platform     = platform;
+    g_SyncWakeOneOfSeveral.sobj         = &sobj;
+    g_SyncWakeOneOfSeveral.boost_second = boost_second;
+
+    decltype(g_RelaxCpuHandler) prev_handler = g_RelaxCpuHandler;
+    g_RelaxCpuHandler = SyncWakeOneOfSeveralRelaxCpu;
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    g_SyncWakeOneOfSeveral.first_tid = IKernelService::GetInstance()->GetTid();
+
+    MutexMock::ScopedLock guard(mutex);
+
+    const EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, 10);
+
+    g_RelaxCpuHandler = prev_handler;
+
+    const SyncWakeOneOfSeveralContext &ctx = g_SyncWakeOneOfSeveral;
+
+    CHECK_TRUE(ctx.first_tid != TID_NONE);
+    CHECK_TRUE(ctx.second_tid != TID_NONE);
+    CHECK_TRUE(ctx.first_tid != ctx.second_tid);
+
+    // both waiters were queued, every Wake() released exactly one of them
+    CHECK_EQUAL(2, ctx.waiters_before);
+    CHECK_EQUAL(1, ctx.waiters_after_one);
+    CHECK_EQUAL(0, ctx.waiters_after_two);
+
+    // the wait order decides who is released first, the other one is released by the next Wake()
+    CHECK_EQUAL((expect_second_first ? ctx.second_tid : ctx.first_tid), ctx.woken[0]);
+    CHECK_EQUAL((expect_second_first ? ctx.first_tid : ctx.second_tid), ctx.woken[1]);
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, wresult);
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, ctx.second_result);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralFifo)
+{
+    // arrival order, even though the weight of the second waiter is the higher one
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_FIFO, true, false);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralPriority)
+{
+    // the second waiter has got the higher weight while waiting and is released first
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_PRIORITY, true, true);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralPriorityEqualWeightsKeepArrivalOrder)
+{
+    // weights are 2 (first waiter) and 1 (second waiter): the first one is the heaviest as well
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_PRIORITY, false, false);
+}
+
 TEST(Kernel, CheckWeightLessApi)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
