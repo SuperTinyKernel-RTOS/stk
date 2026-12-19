@@ -38,6 +38,47 @@ TEST(Kernel, MaxTasks)
     CHECK_EQUAL(TASKS, result);
 }
 
+// exposes the tick mask (one bit per task slot which needs tick work) and UpdateTaskState() which walks it
+template <uint32_t TASKS>
+struct TickMaskKernel : public Kernel<KERNEL_STATIC, TASKS, sched::SwitchStrategyRR, PlatformTestMock>
+{
+    typedef Kernel<KERNEL_STATIC, TASKS, sched::SwitchStrategyRR, PlatformTestMock> Base;
+
+    void SetSlotBit(size_t index)
+    {
+        this->m_tick_mask = static_cast<typename Base::TickMaskType>(
+            static_cast<typename Base::TickMaskType>(1) << index);
+    }
+
+    uint64_t GetMask() const { return static_cast<uint64_t>(this->m_tick_mask); }
+
+    Timeout Update() { return this->UpdateTaskState(1); }
+
+    static bool   IsMaskMode() { return Base::IsTickMaskMode(); }
+    static size_t SlotsMax()   { return Base::TASKS_MAX; }
+};
+
+// The tick mask is wider than the task storage (32/64 bits for up to TASKS slots): a bit above the last slot does not
+// belong to any task. It can not be set by the kernel itself, UpdateTaskState() stops at it instead of indexing the
+// task storage out of bounds (defensive).
+TEST(Kernel, UpdateTaskStateStopsAtMaskBitBeyondTaskStorage)
+{
+    TickMaskKernel<2> kernel;
+    kernel.Initialize();
+
+    CHECK_TRUE(TickMaskKernel<2>::IsMaskMode());
+    CHECK_EQUAL(2, TickMaskKernel<2>::SlotsMax());
+
+    // slots are 0 and 1, bit 2 is the first one beyond the task storage
+    kernel.SetSlotBit(2);
+    CHECK_EQUAL(4, kernel.GetMask());
+
+    kernel.Update();
+
+    // nothing was visited, so nothing was cleared either
+    CHECK_EQUAL(4, kernel.GetMask());
+}
+
 TEST(Kernel, State)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
@@ -4223,6 +4264,123 @@ TEST(Kernel, SyncFindWeightHigherThan)
 
     // no task is waiting here
     CHECK_EQUAL(NO_WEIGHT, sobj.FindWeightHigherThan(0));
+}
+
+// IKernelService::InheritWeight(tid, sobj) / RestoreWeight(tid, sobj) with a task which is really waiting for the object
+// (the highest weight among the waiters is what the owner of the object inherits)
+static struct SyncInheritWeightFromWaiterContext
+{
+    SyncInheritWeightFromWaiterContext()
+    {
+        Reset();
+    }
+
+    void Reset()
+    {
+        counter  = 0;
+        platform = NULL;
+        sobj     = NULL;
+        owner    = TID_NONE;
+        waiter   = TID_NONE;
+        kowner   = NULL;
+    }
+
+    uint32_t          counter;
+    PlatformTestMock *platform;
+    SyncObjectMock   *sobj;
+    TId               owner;  // task1 (weight 1), owns the object
+    TId               waiter; // task2 (weight 2), waits for the object
+    IKernelTask      *kowner;
+
+    void Process()
+    {
+        platform->ProcessTick();
+        ++counter;
+
+        // the waiter is blocked on the object now
+        if (counter == 1)
+        {
+            IKernelService *const service = IKernelService::GetInstance();
+
+            CHECK_EQUAL(1, sobj->GetWaitList().GetSize());
+            CHECK_EQUAL(NO_WEIGHT, kowner->GetCurrentWeight());
+
+            // the waiter's weight is not higher than its own weight: nothing to inherit
+            CHECK_FALSE(service->InheritWeight(waiter, sobj));
+
+            // the owner inherits the weight of the waiter
+            CHECK_TRUE(service->InheritWeight(owner, sobj));
+            CHECK_EQUAL(2, kowner->GetCurrentWeight());
+            CHECK_EQUAL(2, kowner->GetWeight());
+            CHECK_EQUAL(1, kowner->GetBaseWeight());
+
+            // inherits again: the effective weight is equal to the one of the waiter already
+            CHECK_FALSE(service->InheritWeight(owner, sobj));
+            CHECK_EQUAL(2, kowner->GetCurrentWeight());
+
+            // the waiter is still there: the boost stays, the floor is the base weight (1) of the owner
+            service->RestoreWeight(owner, sobj);
+            CHECK_EQUAL(2, kowner->GetCurrentWeight());
+            CHECK_EQUAL(2, kowner->GetWeight());
+
+            // restore without the object: back to own weight
+            service->RestoreWeight(owner);
+            CHECK_EQUAL(NO_WEIGHT, kowner->GetCurrentWeight());
+            CHECK_EQUAL(1, kowner->GetWeight());
+
+            // boost again for the check after the wait
+            CHECK_TRUE(service->InheritWeight(owner, sobj));
+            CHECK_EQUAL(2, kowner->GetCurrentWeight());
+        }
+    }
+}
+g_SyncInheritWeightFromWaiter;
+
+static void SyncInheritWeightFromWaiterRelaxCpu()
+{
+    g_SyncInheritWeightFromWaiter.Process();
+}
+
+TEST(Kernel, SyncInheritWeightFromWaiter)
+{
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+    TaskMockW<1, ACCESS_USER> task1;
+    TaskMockW<2, ACCESS_USER> task2;
+
+    MutexMock mutex;
+    SyncObjectMock sobj;
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    IKernelTask *ktasks[2];
+    ArrayView<IKernelTask *> ktasks_view(ktasks, 2);
+    kernel.EnumerateKernelTasks(ktasks_view);
+
+    g_SyncInheritWeightFromWaiter.Reset();
+    g_SyncInheritWeightFromWaiter.platform = platform;
+    g_SyncInheritWeightFromWaiter.sobj     = &sobj;
+    g_SyncInheritWeightFromWaiter.owner    = task1.GetTid();
+    g_SyncInheritWeightFromWaiter.waiter   = task2.GetTid();
+    g_SyncInheritWeightFromWaiter.kowner   = ktasks[0];
+    g_RelaxCpuHandler = SyncInheritWeightFromWaiterRelaxCpu;
+
+    MutexMock::ScopedLock guard(mutex);
+
+    // the running task (task2, the heaviest one) waits, the check is done while it is blocked
+    const EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, 5);
+
+    CHECK_EQUAL(WAIT_RESULT_TIMEOUT, wresult);
+    CHECK_EQUAL(0, sobj.GetWaitList().GetSize());
+
+    // nobody waits any longer: nothing is left to inherit, the owner drops the boost
+    IKernelService::GetInstance()->RestoreWeight(task1.GetTid(), &sobj);
+
+    CHECK_EQUAL(NO_WEIGHT, ktasks[0]->GetCurrentWeight());
+    CHECK_EQUAL(1, ktasks[0]->GetWeight());
 }
 
 TEST(Kernel, SyncInheritWeight)

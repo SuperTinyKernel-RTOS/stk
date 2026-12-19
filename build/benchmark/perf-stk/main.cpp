@@ -14,7 +14,7 @@
 using namespace stk;
 
 #define STK_BENCH_USE_PT32 (0)
-#define STK_BENCH_USE_FP32 (0)
+#define STK_BENCH_USE_FP32 (1)
 
 #if STK_BENCH_USE_PT32
     typedef sched::SwitchStrategyPT32_TS StrategyType;

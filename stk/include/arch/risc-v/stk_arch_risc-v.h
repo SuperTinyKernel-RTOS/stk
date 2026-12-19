@@ -21,7 +21,7 @@ namespace stk {
 /*! \class PlatformRiscV
     \brief Concrete implementation of IPlatform driver for RISC-V processors.
 */
-class PlatformRiscV : public IPlatform
+class PlatformRiscV final : public IPlatform
 {
 public:
     /*! \brief Destructor.

@@ -283,7 +283,7 @@ TEST(Sync, SyncDefaultWaitOrder)
 
 typedef Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> SyncTickListKernelBase;
 
-// exposes the list of sync objects the kernel calls Tick() on every tick (see Kernel::UpdateSyncObjects)
+// exposes the list of sync objects the kernel ticks the waiters of on every tick (see Kernel::UpdateSyncObjects)
 struct SyncTickListKernel : public SyncTickListKernelBase
 {
     size_t GetTickListSize() { return m_sync_list->GetSize(); }
@@ -336,7 +336,7 @@ static struct SyncDestroyContext
             tick_list_before = kernel->GetTickListSize();
 
             // wake the waiter: it is removed from the wait list immediately, but the object stays in
-            // the kernel's tick list until the next tick unlinks it (Tick() returns false)
+            // the kernel's tick list until the next tick unlinks it (the wait list is empty)
             IKernelService::GetInstance()->Wake(sobj, false);
 
             if (destroy_on_wake)
@@ -394,7 +394,7 @@ TEST(Sync, SyncObjectBase_DestroyAfterWakeBeforeTick)
     // the kernel linked the object into its tick list when the wait started
     CHECK_EQUAL(1, g_SyncDestroyContext.tick_list_before);
 
-    // regression: the destructor must leave the tick list, otherwise the next tick calls Tick() on a destroyed object
+    // regression: the destructor must leave the tick list, otherwise the next tick walks the wait list of a destroyed object
     CHECK_EQUAL(0, g_SyncDestroyContext.tick_list_after);
     CHECK_EQUAL(0, kernel.GetTickListSize());
 }

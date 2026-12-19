@@ -303,7 +303,7 @@ protected:
     /*! \brief Destructor.
         \note  Protected by design. Prevents unsafe polymorphic delete.
         \note  Detaches the object from the kernel's tick list. The kernel links an object into that list
-               when the first task waits on it and unlinks it lazily, from a Tick() call that returns false,
+               when the first task waits on it and unlinks it lazily, from the tick which finds its wait list empty,
                so an object whose last waiter was just woken stays linked until the next tick. Destroying it
                in that window would leave a dangling entry which the tick handler walks.
         \note  Enters a critical section: the kernel walks the tick list from the tick ISR.
@@ -353,61 +353,6 @@ protected:
     IWaitObject::ListHeadType m_wait_list;  //!< Tasks blocked on this object (arrival order).
     EWaitOrder                m_wait_order; //!< Policy used to select the next waiter to serve.
 };
-
-//! Implementation of ISyncObject::Tick, see \a ISyncObject. Placed here as it depends on hw namespace.
-inline bool ISyncObject::Tick(Timeout elapsed_ticks)
-{
-    IWaitObject::ListHeadType &wlist = GetMutableWaitList();
-
-    // note: ScopedCriticalSection usage
-    //
-    // Single-core: no critical section needed - Tick() runs from the tick ISR,
-    // which cannot be re-entered on the local core.
-    //
-    // Multi-core: critical section is required because the tick handler on
-    // each core may call Tick() concurrently for the same sync object,
-    // and ISyncObject::Tick() is not re-entrant.
-#if (STK_ARCH_CPU_COUNT > 1)
-    const hw::CriticalSection::ScopedLock cs_;
-#endif
-
-    IWaitObject *itr = detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
-
-    while (itr != nullptr)
-    {
-        IWaitObject *const next = detail::DListCast::ListEntryToParent<IWaitObject>(itr->GetNext());
-
-        if (!itr->Tick(elapsed_ticks))
-        {
-            itr->Wake(true);
-        }
-
-        itr = next;
-    }
-
-    return !wlist.IsEmpty();
-}
-
-//! Implementation of ISyncObject::FindWeightHigherThan, see \a ISyncObject. Placed here as it depends on \a GetUserTaskFromTid.
-inline Weight ISyncObject::FindWeightHigherThan(Weight comp) const
-{
-    Weight max_weight = NO_WEIGHT;
-    const IWaitObject *itr = detail::DListCast::ListEntryToParent<const IWaitObject>(GetWaitList().GetFirst());
-
-    while (itr != nullptr)
-    {
-        // effective weight (run-time override and inherited boost included), same as used by FindNextWaiter
-        const Weight w = itr->GetKernelTask()->GetWeight();
-        if (w > max_weight)
-        {
-            max_weight = w;
-        }
-            
-        itr = detail::DListCast::ListEntryToParent<const IWaitObject>(itr->GetNext());
-    }
-
-    return ((max_weight > comp) ? max_weight : NO_WEIGHT);
-}
 
 namespace detail {
 

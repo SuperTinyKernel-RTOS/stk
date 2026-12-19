@@ -15,7 +15,7 @@
 
       - Wake() of a blocked task issued from another core, racing with the forced context switch of the
         task which is entering its wait (Kernel::OnForceContextSwitch),
-      - Wake() racing with the tick of the owning core (UpdateTaskState, ISyncObject::Tick) incl. the
+      - Wake() racing with the tick of the owning core (UpdateTaskState, UpdateSyncObjects) incl. the
         timeout of the very same wait (signal vs timeout race, wait object unlinked twice),
       - blocking in both directions (reader on an empty pipe, writer on a full pipe).
 

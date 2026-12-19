@@ -600,11 +600,11 @@ protected:
             /*! \class WaitRequest
                 \brief Payload stored in the sync object's kernel-side list entry while a task is waiting.
                 \note  KERNEL_SYNC mode only. Holds the sync object to register with the kernel's
-                       m_sync_list so it receives per-tick Tick() calls for timeout tracking.
+                       m_sync_list so that the timeouts of its waiters are advanced on every tick.
             */
             struct WaitRequest
             {
-                ISyncObject *sync_obj; //!< Sync object whose Tick() will be called each kernel tick.
+                ISyncObject *sync_obj; //!< Sync object whose waiters are ticked on each kernel tick.
             };
 
             /*! \brief  Get the TId of the task that owns this wait object.
@@ -1469,6 +1469,50 @@ protected:
             return result;
         }
 
+        /*! \brief     Advance the timeouts of the waiters of a sync object and wake the ones which have expired.
+            \param[in] sobj: Sync object registered in the kernel's tick list.
+            \param[in] elapsed_ticks: Ticks since the previous call (always 1 in non-tickless mode).
+            \return    \c true if the object still has waiters and needs further ticks, \c false if its wait list is
+                       empty (the kernel then unlinks it from the tick list until the next waiter is added).
+            \note      The wait list is walked through the final wait object type of this kernel: Tick() and Wake() of
+                       every waiter are direct (inlinable) calls. The only virtual call per object is the access to its
+                       wait list, no call is made into the sync object itself (see ISyncObject::GetMutableWaitList()).
+        */
+        bool TickSyncObject(ISyncObject *const sobj, const Timeout elapsed_ticks)
+        {
+            IWaitObject::ListHeadType &wlist = GetMutableWaitList(sobj);
+
+            // note: critical section
+            //
+            // Single-core: no critical section needed - this runs from the tick ISR, which cannot be re-entered
+            // on the local core.
+            //
+            // Multi-core: critical section is required because the tick handler on each core may walk the same
+            // sync object concurrently, and the walk is not re-entrant.
+        #if (STK_ARCH_CPU_COUNT > 1)
+            const hw::CriticalSection::ScopedLock cs_;
+        #endif
+
+            typename KernelTask::WaitObject *itr =
+                detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
+
+            while (itr != nullptr)
+            {
+                // read before waking: a woken wait object is unlinked from the list
+                typename KernelTask::WaitObject *const next =
+                    detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(itr->GetNext());
+
+                if (!itr->Tick(elapsed_ticks))
+                {
+                    itr->Wake(true);
+                }
+
+                itr = next;
+            }
+
+            return !wlist.IsEmpty();
+        }
+
         //! Wake the task of a wait object, returns true if it shall preempt the running task.
         bool WakeTaskOfWaitObject(typename KernelTask::WaitObject *const obj)
         {
@@ -1734,7 +1778,7 @@ protected:
                 // the highest weight of the remaining waiters if it is higher than the effective weight of the
                 // inheriting task (NO_WEIGHT otherwise, which is ignored)
                 inherited = ((task != nullptr) &&
-                    m_kernel->OnInheritWeight(task, sobj->FindWeightHigherThan(task->GetWeight())));
+                    m_kernel->OnInheritWeight(task, Kernel::FindWaiterWeightHigherThan(sobj, task->GetWeight())));
             }
             else
             {
@@ -3436,6 +3480,38 @@ protected:
         return task->GetWeight(); // effective: inherited weight while boosted, otherwise base
     }
 
+    /*! \brief     Find the highest weight among the waiters of a sync object which is higher than \a comp.
+        \param[in] sobj: Sync object (its wait list is walked).
+        \param[in] comp: Weight to compare with.
+        \return    The highest weight if it is higher than \a comp, \a NO_WEIGHT otherwise.
+        \note      The wait list is walked through the final wait object type of this kernel, therefore every per-waiter
+                   call (the task of the wait object, its weight) is direct.
+        \note      All kernels sharing a sync object (AMP) are of the same type, see WakeTaskOfWaitObject().
+    */
+    static Weight FindWaiterWeightHigherThan(const ISyncObject *sobj, const Weight comp)
+    {
+        STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
+
+        Weight max_weight = NO_WEIGHT;
+
+        const typename KernelTask::WaitObject *itr =
+            detail::DListCast::ListEntryToParent<const typename KernelTask::WaitObject>(sobj->GetWaitList().GetFirst());
+
+        while (itr != nullptr)
+        {
+            // effective weight (run-time override and inherited boost included), same as used by SelectWaiter
+            const Weight w = itr->GetKernelTaskImpl()->GetWeight();
+            if (w > max_weight)
+            {
+                max_weight = w;
+            }
+
+            itr = detail::DListCast::ListEntryToParent<const typename KernelTask::WaitObject>(itr->GetNext());
+        }
+
+        return ((max_weight > comp) ? max_weight : NO_WEIGHT);
+    }
+
     bool OnInheritWeight(KernelTask *const task, Weight weight)
     {
         STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
@@ -3549,7 +3625,7 @@ protected:
             // restore to original or boost from wait objects: the floor is the BASE weight (what the task has
             // without any boost), the effective weight would still include the boost of the waiter that has just
             // left the wait list and would hide the remaining waiters whose weight does not exceed it
-            task->SetCurrentWeight(sobj != nullptr ? sobj->FindWeightHigherThan(task->GetBaseWeight()) : NO_WEIGHT);
+            task->SetCurrentWeight(sobj != nullptr ? FindWaiterWeightHigherThan(sobj, task->GetBaseWeight()) : NO_WEIGHT);
 
             m_strategy.OnTaskWeightChange(task, prev_weight);
         }
@@ -3788,6 +3864,83 @@ protected:
         return result;
     }
 
+    /*! \brief         Update a single task slot's sleep/yield state, HRT duration, and tickless wakeup budget.
+        \param[in]     task: Kernel task storage entry for the slot.
+        \param[in]     slot_index: Slot index within \c m_task_storage and \c m_tick_mask.
+        \param[in]     elapsed_ticks: Number of ticks elapsed since the previous call.
+        \param[in,out] sleep_ticks: Running minimum remaining sleep ticks in tickless mode; updated
+                       via \c task->GetSleepTicks() when the task is busy.
+        \note          If the task was removed during the update, the slot is skipped for tickless sleep
+                       accounting (\c sleep_ticks is left unchanged).
+    */
+    __stk_forceinline void UpdateTaskSlot(KernelTask *const task, const size_t slot_index,
+        const Timeout elapsed_ticks, Timeout &sleep_ticks)
+    {
+        // read volatile members once: the caller holds off every other writer for the whole tick
+        const Timeout time_sleep = task->m_time_sleep;
+        uint32_t state = 0U;
+
+        if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
+        {
+            // single load, the non NSY mode loads it inside IsSleeping branch
+            state = task->m_state;
+
+            // a pending yield is consumed by this tick (the strategy already moved its cursor)
+            if ((state & KernelTask::STATE_YIELD_PENDING) != 0U)
+            {
+                state &= ~KernelTask::STATE_YIELD_PENDING;
+                task->m_state = state;
+            }
+        }
+
+        if (KernelTask::IsSleeping(time_sleep))
+        {
+            // when NSY mode is available the state is already read
+            if __stk_constexpr_cpp17 (!TStrategy::NOSLEEP_YIELD_API)
+            {
+                state = task->m_state;
+            }
+
+            // fast path: plain sleep with nothing pending
+            if ((state & (KernelTask::STATE_REMOVE_PENDING | KernelTask::STATE_SLEEP_PENDING |
+                          KernelTask::STATE_SUSPEND_PENDING)) == 0U)
+            {
+                if (!KernelTask::IsSleepInfinite(time_sleep))
+                {
+                    AdvanceTaskSleep(task, time_sleep + elapsed_ticks);
+                }
+                else
+                {
+                    // blocked/suspended for good: only Wake() ends it and it marks the task again
+                    ClearTickWork(slot_index);
+                }
+            }
+            else if (!UpdatePendingTaskState(task, state, time_sleep, elapsed_ticks))
+            {
+                return; // task was removed, nothing left to account for
+            }
+        }
+        else
+        {
+            if __stk_constexpr_cpp17 (IsHrtMode())
+            {
+                task->HrtUpdateDuration(this, elapsed_ticks);
+            }
+
+            // runnable (or woken, or yield consumed): no tick work until ScheduleSleep/ScheduleYield marks it again
+            ClearTickWork(slot_index);
+        }
+
+        // get the number of ticks the driver has to keep CPU in Idle
+        if __stk_constexpr_cpp17 (IsTicklessMode())
+        {
+            if ((sleep_ticks > 1) && task->IsBusy())
+            {
+                sleep_ticks = task->GetSleepTicks(sleep_ticks);
+            }
+        }
+    }
+
     /*! \brief     Update task state: process removals, deliver sleep/wake notifications, advance
                    sleep timers, and track HRT durations.
         \param[in] elapsed_ticks: Number of ticks elapsed since the previous call.
@@ -3802,7 +3955,7 @@ protected:
                    OnTaskSleep() to the strategy and does NOT advance m_time_sleep, otherwise a 1-tick sleep
                    would collapse to zero (OnTaskSleep and OnTaskWake back-to-back). The entry tick is
                    always a single, uncoalesced tick, because the task was running up to that point
-                   (asserted below).
+                   (asserted in UpdatePendingTaskState()).
         \note      If Wake() raced in before the entry tick (STATE_WAKE_PENDING), OnTaskSleep() is followed by
                    the normal advance and OnTaskWake() in the same pass, so the two stay paired.
         \note      Tasks sleeping with WAIT_INFINITE (IsSleepInfinite()) are not advanced, only Wake() ends
@@ -3813,85 +3966,27 @@ protected:
     {
         Timeout sleep_ticks = detail::GetInitialSleepTicks<IsTicklessMode()>();
 
-        // visit only the slots which need tick work (sleeping or yielding); HRT (duration accounting of
-        // runnable tasks) and tickless (sleep time of all tasks) need every slot, as do kernels with >64 slots
-        TickMaskType pending = m_tick_mask;
-        for (size_t i = 0U; (IsTickMaskMode() ? (pending != 0U) : (i < TASKS_MAX)); ++i, pending >>= 1U)
+        if __stk_constexpr_cpp17 (IsTickMaskMode())
         {
-            if __stk_constexpr_cpp17 (IsTickMaskMode())
+            TickMaskType pending = m_tick_mask;
+
+            while (pending != static_cast<TickMaskType>(0U))
             {
-                // check if not in the mask and skip
-                if ((pending & 1U) == 0U)
+                const uint32_t i = CountTrailingZeros(pending);
+                if (i >= TASKS_MAX)
                 {
-                    continue;
+                    break;
                 }
+
+                pending &= static_cast<TickMaskType>(pending - static_cast<TickMaskType>(1U));
+                UpdateTaskSlot(&m_task_storage[i], i, elapsed_ticks, sleep_ticks);
             }
-
-            KernelTask *const task = &m_task_storage[i];
-
-            // read volatile members once: the caller holds off every other writer for the whole tick
-            const Timeout time_sleep = task->m_time_sleep;
-            uint32_t state = 0U;
-
-            if __stk_constexpr_cpp17 (TStrategy::NOSLEEP_YIELD_API)
+        }
+        else
+        {
+            for (size_t i = 0U; i < TASKS_MAX; ++i)
             {
-                // single load, the non NSY mode loads it inside IsSleeping branch
-                state = task->m_state;
-
-                // a pending yield is consumed by this tick (the strategy already moved its cursor)
-                if ((state & KernelTask::STATE_YIELD_PENDING) != 0U)
-                {
-                    state &= ~KernelTask::STATE_YIELD_PENDING;
-                    task->m_state = state;
-                }
-            }
-
-            if (KernelTask::IsSleeping(time_sleep))
-            {
-                // when NSY mode is available the state is already read
-                if __stk_constexpr_cpp17 (!TStrategy::NOSLEEP_YIELD_API)
-                {
-                    state = task->m_state;
-                }
-
-                // fast path: plain sleep with nothing pending
-                if ((state & (KernelTask::STATE_REMOVE_PENDING | KernelTask::STATE_SLEEP_PENDING |
-                              KernelTask::STATE_SUSPEND_PENDING)) == 0U)
-                {
-                    if (!KernelTask::IsSleepInfinite(time_sleep))
-                    {
-                        AdvanceTaskSleep(task, time_sleep + elapsed_ticks);
-                    }
-                    else
-                    {
-                        // blocked/suspended for good: only Wake() ends it and it marks the task again
-                        ClearTickWork(i);
-                    }
-                }
-                else
-                if (!UpdatePendingTaskState(task, state, time_sleep, elapsed_ticks))
-                {
-                    continue; // task was removed
-                }
-            }
-            else
-            {
-                if __stk_constexpr_cpp17 (IsHrtMode())
-                {
-                    task->HrtUpdateDuration(this, elapsed_ticks);
-                }
-
-                // runnable (or woken, or yield consumed): no tick work until ScheduleSleep/ScheduleYield marks it again
-                ClearTickWork(i);
-            }
-
-            // get the number of ticks the driver has to keep CPU in Idle
-            if __stk_constexpr_cpp17 (IsTicklessMode())
-            {
-                if ((sleep_ticks > 1) && task->IsBusy())
-                {
-                    sleep_ticks = task->GetSleepTicks(sleep_ticks);
-                }
+                UpdateTaskSlot(&m_task_storage[i], i, elapsed_ticks, sleep_ticks);
             }
         }
 
@@ -3908,7 +4003,7 @@ protected:
         {
             ISyncObject::ListEntryType *const next = itr->GetNext();
 
-            if (!detail::DListCast::ListEntryToParent<ISyncObject>(itr)->Tick(elapsed_ticks))
+            if (!m_service.TickSyncObject(detail::DListCast::ListEntryToParent<ISyncObject>(itr), elapsed_ticks))
             {
                 m_sync_list[0].Unlink(itr);
             }
@@ -4255,8 +4350,9 @@ protected:
 
     /*! \typedef SyncObjectList
         \brief   Intrusive list of active ISyncObject instances registered with this kernel.
-                 Each sync object in this list receives a Tick() call every kernel tick for
-                 timeout tracking. Allocated only when KERNEL_SYNC is set (zero-size otherwise).
+                 The waiters of each sync object in this list are ticked every kernel tick for
+                 timeout tracking (see KernelService::TickSyncObject). Allocated only when KERNEL_SYNC
+                 is set (zero-size otherwise).
     */
     typedef ISyncObject::ListHeadType SyncObjectList;
 

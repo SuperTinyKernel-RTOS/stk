@@ -22,7 +22,7 @@ namespace stk {
     \brief Concrete implementation of IPlatform driver for the x86 Win32 platform.
     \note  Implemented for simulation purpose on Windows platform.
 */
-class PlatformX86Win32 : public IPlatform
+class PlatformX86Win32 final : public IPlatform
 {
 public:
     /*! \brief Destructor.

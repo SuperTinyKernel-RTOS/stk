@@ -875,27 +875,6 @@ public:
     */
     virtual void RemoveWaitObject(IWaitObject *wobj) = 0;
 
-    /*! \brief     Called by kernel on every system tick to handle timeout logic of waiting tasks.
-        \param[in] elapsed_ticks: Number of ticks elapsed between this and previous calls, in case of
-                   KERNEL_TICKLESS mode this value can be >1, for non-tickless mode it is always 1.
-        \return    \c true if this synchronization object still has waiters with a finite timeout and
-                   requires further tick calls. \c false if the wait list is empty or all remaining
-                   waiters have infinite timeouts, signaling to the kernel that it may stop calling
-                   Tick() for this object until a new waiter is added.
-        \note      When this method returns \c false, the kernel unlinks this object from its active
-                   sync list. It will be re-linked automatically when the next waiter is added via
-                   AddWaitObject().
-        \note      Does not need to be called inside critical section.
-    */
-    virtual bool Tick(Timeout elapsed_ticks);
-
-    /*! \brief     Find higher weight within linked wait objects.
-        \param[in] comp: Weight to compare with.
-        \return    Higher weight value than \a comp, or \a NO_WEIGHT if there is no object with a higher weight.
-        \note      Must be called inside the critical section (see \a hw::CriticalSection, \a sync::ScopedCriticalSection).
-    */
-    Weight FindWeightHigherThan(Weight comp) const;
-
     /*! \brief     Select the waiter which is served next.
         \param[in] wlist: Wait list (kept in arrival order).
         \param[in] order: Selection policy, WAIT_ORDER_AUTO is resolved by the kernel to the order
@@ -1019,6 +998,10 @@ protected:
     virtual void WakeAll() = 0;
 
     /*! \brief     Get list of tasks blocked on this object.
+        \note      The kernel walks this list on every system tick to advance the timeouts of the waiters (the object
+                   is registered in the kernel's tick list when the first task waits on it and unregistered once the
+                   list is empty). There is no per-object tick function: the walk is compiled for the wait object type
+                   of the kernel, so that it needs no virtual call per waiter.
     */
     virtual IWaitObject::ListHeadType &GetMutableWaitList() = 0;
 };

@@ -258,8 +258,6 @@ Second, it declares and implements the portable `stk::hw` namespace used through
 | `hw::WriteVolatile64<T>(addr, val)`            | Lock-free 64-bit volatile write (hi before lo)                |
 | `STK_KERNEL_PANIC(id)`                         | Trigger hardware breakpoint then call `STK_PANIC_HANDLER(id)` |
 
-`ISyncObject::Tick()` is also implemented here because it requires the `hw::CriticalSection` SMP guard.
-
 `hw::HiResClock` is instance-based: each caller (task, ISR) owns its own instance, so there is no shared driver state and no critical section is needed. The time origin is architecture-specific: only on ARM Cortex-M3+ does it start at construction, the other back-ends are stateless (Cortex-M0/M0+: kernel start; RISC-V: `mtime`/`mcycle` origin; x86-Win32: first use), so measure intervals as the difference of two readings. An instance is not re-entrant (do not share one between contexts), requires a Privileged/Secure context, and on Cortex-M3+ must be polled at least once per 2^32 CPU cycles to catch a wrap of the 32-bit DWT counter. The C binding exposes it as `stk_hires_clock_t` (see the C interface README).
 
 ---

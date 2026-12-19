@@ -731,5 +731,274 @@ TEST(PriorityBitmapTraits, DefaultTypeMatchesPriorityCount)
     CHECK_EQUAL(1024U, SelectedCapacity<1024>());
 }
 
+// ============================================================================ //
+// ====================== CountLeadingZeros/CountTrailingZeros ================ //
+// ============================================================================ //
+
+// Naive loop-based references, independent of the compiler builtins/intrinsics used by the implementation.
+template <typename T>
+static uint32_t RefCountLeadingZeros(T value)
+{
+    const uint32_t bits = static_cast<uint32_t>(sizeof(T) * 8U);
+    uint32_t n = 0U;
+
+    for (int32_t i = static_cast<int32_t>(bits) - 1; i >= 0; --i)
+    {
+        if (((static_cast<uint64_t>(value) >> static_cast<uint32_t>(i)) & 1ULL) != 0ULL)
+            break;
+        ++n;
+    }
+
+    return n;
+}
+
+template <typename T>
+static uint32_t RefCountTrailingZeros(T value)
+{
+    const uint32_t bits = static_cast<uint32_t>(sizeof(T) * 8U);
+    uint32_t n = 0U;
+
+    for (uint32_t i = 0U; i < bits; ++i)
+    {
+        if (((static_cast<uint64_t>(value) >> i) & 1ULL) != 0ULL)
+            break;
+        ++n;
+    }
+
+    return n;
+}
+
+// Single bit at every position: CLZ = (bits - 1 - i), CTZ = i.
+template <typename T>
+static void CheckEverySingleBit()
+{
+    const uint32_t bits = static_cast<uint32_t>(sizeof(T) * 8U);
+
+    for (uint32_t i = 0U; i < bits; ++i)
+    {
+        const T v = static_cast<T>(static_cast<T>(1U) << i);
+
+        CHECK_EQUAL(bits - 1U - i, stk::CountLeadingZeros(v));
+        CHECK_EQUAL(i, stk::CountTrailingZeros(v));
+    }
+}
+
+// All bits from position i upward set (CLZ = bits - 1 - top bit, CTZ = i) and all bits up to position i set
+// (CTZ = 0, CLZ = bits - 1 - i): exercises values where more than one bit is set.
+template <typename T>
+static void CheckBitRuns()
+{
+    const uint32_t bits = static_cast<uint32_t>(sizeof(T) * 8U);
+    const T all = static_cast<T>(~static_cast<T>(0U));
+
+    for (uint32_t i = 0U; i < bits; ++i)
+    {
+        const T high_run = static_cast<T>(all << i);                   // bits [i .. top]
+        const T low_run  = static_cast<T>(all >> (bits - 1U - i));     // bits [0 .. i]
+
+        CHECK_EQUAL(0U, stk::CountLeadingZeros(high_run));
+        CHECK_EQUAL(i,  stk::CountTrailingZeros(high_run));
+
+        CHECK_EQUAL(bits - 1U - i, stk::CountLeadingZeros(low_run));
+        CHECK_EQUAL(0U,            stk::CountTrailingZeros(low_run));
+    }
+}
+
+// Value with exactly two bits set (lo < hi): CLZ is defined by hi, CTZ by lo. Covers all pairs, which includes pairs
+// that straddle the 16/32-bit halves handled separately by the 32-bit-host and fallback implementations.
+template <typename T>
+static void CheckBitPairs()
+{
+    const uint32_t bits = static_cast<uint32_t>(sizeof(T) * 8U);
+
+    for (uint32_t lo = 0U; lo < bits; ++lo)
+    {
+        for (uint32_t hi = lo + 1U; hi < bits; ++hi)
+        {
+            const T v = static_cast<T>((static_cast<T>(1U) << lo) | (static_cast<T>(1U) << hi));
+
+            CHECK_EQUAL(bits - 1U - hi, stk::CountLeadingZeros(v));
+            CHECK_EQUAL(lo,             stk::CountTrailingZeros(v));
+        }
+    }
+}
+
+// Compare with the naive references for every value of a narrow type.
+template <typename T>
+static void CheckExhaustive()
+{
+    const uint32_t count = 1U << (sizeof(T) * 8U);
+
+    for (uint32_t i = 1U; i < count; ++i)
+    {
+        const T v = static_cast<T>(i);
+
+        CHECK_EQUAL(RefCountLeadingZeros(v),  stk::CountLeadingZeros(v));
+        CHECK_EQUAL(RefCountTrailingZeros(v), stk::CountTrailingZeros(v));
+    }
+}
+
+// Compare with the naive references for a deterministic pseudo-random spread of values, each additionally masked
+// to a random width so that every possible leading/trailing zero count is hit many times.
+template <typename T>
+static void CheckPseudoRandom()
+{
+    const uint32_t bits = static_cast<uint32_t>(sizeof(T) * 8U);
+    uint64_t state = 0x9E3779B97F4A7C15ULL;
+
+    for (uint32_t n = 0U; n < 20000U; ++n)
+    {
+        // xorshift64*
+        state ^= state >> 12U;
+        state ^= state << 25U;
+        state ^= state >> 27U;
+        const uint64_t r = state * 0x2545F4914F6CDD1DULL;
+
+        const uint32_t drop_hi = static_cast<uint32_t>(r >> 58U) % bits; // 0..bits-1 high bits cleared
+        const uint32_t drop_lo = static_cast<uint32_t>(r >> 52U) % bits; // 0..bits-1 low bits cleared
+
+        T v = static_cast<T>(r);
+        v = static_cast<T>(static_cast<T>(v << drop_hi) >> drop_hi);     // clear the top drop_hi bits
+        v = static_cast<T>(static_cast<T>(v >> drop_lo) << drop_lo);     // clear the bottom drop_lo bits
+
+        if (v == static_cast<T>(0U))
+            v = static_cast<T>(static_cast<T>(1U) << drop_lo);           // CLZ/CTZ require a non-zero value
+
+        CHECK_EQUAL(RefCountLeadingZeros(v),  stk::CountLeadingZeros(v));
+        CHECK_EQUAL(RefCountTrailingZeros(v), stk::CountTrailingZeros(v));
+    }
+}
+
+TEST_GROUP(CountZeros)
+{
+    void setup() {}
+    void teardown() {}
+};
+
+TEST(CountZeros, KnownValues8)
+{
+    CHECK_EQUAL(7U, stk::CountLeadingZeros(static_cast<uint8_t>(0x01U)));
+    CHECK_EQUAL(0U, stk::CountLeadingZeros(static_cast<uint8_t>(0x80U)));
+    CHECK_EQUAL(0U, stk::CountLeadingZeros(static_cast<uint8_t>(0xFFU)));
+    CHECK_EQUAL(4U, stk::CountLeadingZeros(static_cast<uint8_t>(0x0FU)));
+
+    CHECK_EQUAL(0U, stk::CountTrailingZeros(static_cast<uint8_t>(0x01U)));
+    CHECK_EQUAL(7U, stk::CountTrailingZeros(static_cast<uint8_t>(0x80U)));
+    CHECK_EQUAL(0U, stk::CountTrailingZeros(static_cast<uint8_t>(0xFFU)));
+    CHECK_EQUAL(4U, stk::CountTrailingZeros(static_cast<uint8_t>(0xF0U)));
+}
+
+TEST(CountZeros, KnownValues16)
+{
+    CHECK_EQUAL(15U, stk::CountLeadingZeros(static_cast<uint16_t>(0x0001U)));
+    CHECK_EQUAL(0U,  stk::CountLeadingZeros(static_cast<uint16_t>(0x8000U)));
+    CHECK_EQUAL(8U,  stk::CountLeadingZeros(static_cast<uint16_t>(0x00FFU)));
+
+    CHECK_EQUAL(0U,  stk::CountTrailingZeros(static_cast<uint16_t>(0x0001U)));
+    CHECK_EQUAL(15U, stk::CountTrailingZeros(static_cast<uint16_t>(0x8000U)));
+    CHECK_EQUAL(8U,  stk::CountTrailingZeros(static_cast<uint16_t>(0xFF00U)));
+}
+
+TEST(CountZeros, KnownValues32)
+{
+    CHECK_EQUAL(31U, stk::CountLeadingZeros(static_cast<uint32_t>(0x00000001UL)));
+    CHECK_EQUAL(0U,  stk::CountLeadingZeros(static_cast<uint32_t>(0x80000000UL)));
+    CHECK_EQUAL(16U, stk::CountLeadingZeros(static_cast<uint32_t>(0x0000FFFFUL)));
+    CHECK_EQUAL(4U,  stk::CountLeadingZeros(static_cast<uint32_t>(0x0FFFFFFFUL)));
+
+    CHECK_EQUAL(0U,  stk::CountTrailingZeros(static_cast<uint32_t>(0x00000001UL)));
+    CHECK_EQUAL(31U, stk::CountTrailingZeros(static_cast<uint32_t>(0x80000000UL)));
+    CHECK_EQUAL(16U, stk::CountTrailingZeros(static_cast<uint32_t>(0xFFFF0000UL)));
+    CHECK_EQUAL(28U, stk::CountTrailingZeros(static_cast<uint32_t>(0xF0000000UL)));
+}
+
+TEST(CountZeros, KnownValues64)
+{
+    CHECK_EQUAL(63U, stk::CountLeadingZeros(static_cast<uint64_t>(0x0000000000000001ULL)));
+    CHECK_EQUAL(0U,  stk::CountLeadingZeros(static_cast<uint64_t>(0x8000000000000000ULL)));
+    CHECK_EQUAL(32U, stk::CountLeadingZeros(static_cast<uint64_t>(0x00000000FFFFFFFFULL)));
+    CHECK_EQUAL(31U, stk::CountLeadingZeros(static_cast<uint64_t>(0x0000000100000000ULL)));
+
+    CHECK_EQUAL(0U,  stk::CountTrailingZeros(static_cast<uint64_t>(0x0000000000000001ULL)));
+    CHECK_EQUAL(63U, stk::CountTrailingZeros(static_cast<uint64_t>(0x8000000000000000ULL)));
+    CHECK_EQUAL(32U, stk::CountTrailingZeros(static_cast<uint64_t>(0x0000000100000000ULL)));
+    CHECK_EQUAL(31U, stk::CountTrailingZeros(static_cast<uint64_t>(0x0000000080000000ULL)));
+}
+
+// Regression: the portable 64-bit CountLeadingZeros fallback once used thresholds with the low 32 bits zeroed
+// (0x0FFFFFFF00000000, ...) for the last three steps, which returned 3 for this value instead of 4.
+TEST(CountZeros, Clz64LowerHalfSetRegression)
+{
+    CHECK_EQUAL(4U, stk::CountLeadingZeros(static_cast<uint64_t>(0x0FFFFFFFF0000001ULL)));
+    CHECK_EQUAL(2U, stk::CountLeadingZeros(static_cast<uint64_t>(0x3FFFFFFFFFFFFFFFULL)));
+    CHECK_EQUAL(1U, stk::CountLeadingZeros(static_cast<uint64_t>(0x7FFFFFFF12345678ULL)));
+    CHECK_EQUAL(3U, stk::CountLeadingZeros(static_cast<uint64_t>(0x1FFFFFFF00000001ULL)));
+    CHECK_EQUAL(0U, stk::CountLeadingZeros(static_cast<uint64_t>(0xFFFFFFFFFFFFFFFFULL)));
+}
+
+TEST(CountZeros, ReturnTypes)
+{
+    static_assert(std::is_same<decltype(stk::CountLeadingZeros(static_cast<uint32_t>(1U))), uint32_t>::value,
+        "CountLeadingZeros must return uint32_t");
+    static_assert(std::is_same<decltype(stk::CountTrailingZeros(static_cast<uint32_t>(1U))), uint8_t>::value,
+        "CountTrailingZeros must return uint8_t");
+}
+
+TEST(CountZeros, SingleBit)
+{
+    CheckEverySingleBit<uint8_t>();
+    CheckEverySingleBit<uint16_t>();
+    CheckEverySingleBit<uint32_t>();
+    CheckEverySingleBit<uint64_t>();
+    CheckEverySingleBit<unsigned int>();
+    CheckEverySingleBit<unsigned long>();
+    CheckEverySingleBit<unsigned long long>();
+    CheckEverySingleBit<size_t>();
+}
+
+TEST(CountZeros, BitRuns)
+{
+    CheckBitRuns<uint8_t>();
+    CheckBitRuns<uint16_t>();
+    CheckBitRuns<uint32_t>();
+    CheckBitRuns<uint64_t>();
+}
+
+TEST(CountZeros, BitPairs)
+{
+    CheckBitPairs<uint8_t>();
+    CheckBitPairs<uint16_t>();
+    CheckBitPairs<uint32_t>();
+    CheckBitPairs<uint64_t>();
+}
+
+TEST(CountZeros, ExhaustiveNarrowTypes)
+{
+    CheckExhaustive<uint8_t>();
+    CheckExhaustive<uint16_t>();
+}
+
+TEST(CountZeros, PseudoRandomWideTypes)
+{
+    CheckPseudoRandom<uint32_t>();
+    CheckPseudoRandom<uint64_t>();
+}
+
+// Used by the scheduler (UpdateTaskState) and the priority bitmap: the highest set bit index is (bits-1) - CLZ and
+// the lowest set bit index is CTZ, so for a single-bit value both must agree.
+TEST(CountZeros, ClzCtzConsistency)
+{
+    for (uint32_t i = 0U; i < 64U; ++i)
+    {
+        const uint64_t v = (1ULL << i);
+
+        CHECK_EQUAL(63U - stk::CountLeadingZeros(v), static_cast<uint32_t>(stk::CountTrailingZeros(v)));
+    }
+}
+
+// note: the zero-input STK_ASSERT is not tested: both functions are noexcept, so the TestAssertPassed exception
+//       thrown by the test assert handler would terminate the process, and with rethrow disabled the call would
+//       reach __builtin_clz(0)/__builtin_ctz(0) which is undefined behaviour.
+
 } // namespace stk
 } // namespace test
