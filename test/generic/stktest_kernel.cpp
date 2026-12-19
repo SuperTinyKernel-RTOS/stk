@@ -4119,6 +4119,12 @@ TEST(Kernel, SyncWakeOneOfSeveralPriority)
     Test_SyncWakeOneOfSeveral(WAIT_ORDER_PRIORITY, true, true);
 }
 
+TEST(Kernel, SyncWakeOneOfSeveralAuto)
+{
+    // WAIT_ORDER_AUTO is resolved by the kernel to the hint of its strategy: FP32 declares WAIT_ORDER_PRIORITY
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_AUTO, true, true);
+}
+
 TEST(Kernel, SyncWakeOneOfSeveralPriorityEqualWeightsKeepArrivalOrder)
 {
     // weights are 2 (first waiter) and 1 (second waiter): the first one is the heaviest as well
