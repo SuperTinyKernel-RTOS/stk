@@ -547,6 +547,69 @@ TEST(DList, Relink)
     CHECK_EQUAL(&list2, e3.GetHead());
 }
 
+// Link() with prev == last and next == first: the generic (non fast-path) insertion of an entry between the last
+// and the first entry of the ring, which must append the entry after the last one (LinkBack() and LinkFront()
+// never get here, they are served by the fast paths or by prev == NULL).
+TEST(DList, LinkBetweenLastAndFirst)
+{
+    ListHead list;
+    ListEntry e1(1), e2(2), e3(3), e4(4);
+
+    list.LinkBack(e1);
+    list.LinkBack(e2);
+    list.LinkBack(e3);
+
+    list.Link(&e4, list.GetFirst(), list.GetLast());
+
+    CHECK_EQUAL(4, list.GetSize());
+    CHECK_EQUAL(&list, e4.GetHead());
+    CHECK_EQUAL(&e1, list.GetFirst());
+    CHECK_EQUAL(&e4, list.GetLast());
+
+    // ring must be intact in both directions
+    CHECK_EQUAL(&e2, e1.GetNext());
+    CHECK_EQUAL(&e3, e2.GetNext());
+    CHECK_EQUAL(&e4, e3.GetNext());
+    CHECK_EQUAL(&e1, e4.GetNext());
+
+    CHECK_EQUAL(&e4, e1.GetPrev());
+    CHECK_EQUAL(&e1, e2.GetPrev());
+    CHECK_EQUAL(&e2, e3.GetPrev());
+    CHECK_EQUAL(&e3, e4.GetPrev());
+
+    // order is preserved when the list is drained
+    CHECK_EQUAL(&e1, list.PopFront());
+    CHECK_EQUAL(&e2, list.PopFront());
+    CHECK_EQUAL(&e3, list.PopFront());
+    CHECK_EQUAL(&e4, list.PopFront());
+    CHECK_TRUE(list.IsEmpty());
+}
+
+// Same as above for a ring made of a single entry, where first == last and the entry points to itself.
+TEST(DList, LinkBetweenLastAndFirstSingle)
+{
+    ListHead list;
+    ListEntry e1(1), e2(2);
+
+    list.LinkBack(e1);
+
+    list.Link(&e2, list.GetFirst(), list.GetLast());
+
+    CHECK_EQUAL(2, list.GetSize());
+    CHECK_EQUAL(&list, e2.GetHead());
+    CHECK_EQUAL(&e1, list.GetFirst());
+    CHECK_EQUAL(&e2, list.GetLast());
+
+    CHECK_EQUAL(&e2, e1.GetNext());
+    CHECK_EQUAL(&e1, e2.GetNext());
+    CHECK_EQUAL(&e2, e1.GetPrev());
+    CHECK_EQUAL(&e1, e2.GetPrev());
+
+    CHECK_EQUAL(&e1, list.PopFront());
+    CHECK_EQUAL(&e2, list.PopFront());
+    CHECK_TRUE(list.IsEmpty());
+}
+
 // ============================================================================ //
 // ========================== PriorityBitmapTraits ========================== //
 // ============================================================================ //

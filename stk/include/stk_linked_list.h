@@ -495,8 +495,10 @@ public:
             {
                 m_first = entry;
             }
-            else if (m_first == entry->m_next)
+            else if ((m_first == entry->m_next) && (m_last != entry->m_prev))
             {
+                // entry became the new first one (when it is also placed after the last one, i.e. between the last
+                // and the first entry of a ring, it is appended and the first one is kept)
                 m_first = entry;
             }
             else
