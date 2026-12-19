@@ -1289,7 +1289,8 @@ public:
 
     STK_VIRT_DTOR ~NoHintStrategy() = default;
 
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         const bool tail = (m_prev == m_tasks.GetLast());
 
@@ -1301,7 +1302,8 @@ public:
         }
     }
 
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         if (task->GetHead() == &m_tasks)
         {
@@ -1313,7 +1315,8 @@ public:
         }
     }
 
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = m_prev;
 
@@ -1323,12 +1326,15 @@ public:
             m_prev = next;
         }
 
-        return next;
+        return static_cast<TTask *>(next);
     }
 
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
-        return (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+        IKernelTask *const first = (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+
+        return static_cast<TTask *>(first);
     }
 
     size_t GetSize() const override
@@ -1336,13 +1342,15 @@ public:
         return m_tasks.GetSize() + m_sleep.GetSize();
     }
 
-    void OnTaskSleep(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskSleep(TTask *task)
     {
         RemoveActive(task);
         m_sleep.LinkBack(task);
     }
 
-    void OnTaskWake(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskWake(TTask *task)
     {
         m_sleep.Unlink(task);
         m_tasks.LinkBack(task);

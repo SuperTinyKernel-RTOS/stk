@@ -33,7 +33,7 @@ TEST(SwitchStrategyMonotonic, GetFirstEmpty)
     try
     {
         g_TestContext.ExpectAssert(true);
-        rr.GetFirst();
+        rr.GetFirst<IKernelTask>();
         CHECK_TEXT(false, "expecting assertion when empty");
     }
     catch (TestAssertPassed &pass)
@@ -47,7 +47,7 @@ TEST(SwitchStrategyMonotonic, SleepNotSupported)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyRM, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -55,7 +55,7 @@ TEST(SwitchStrategyMonotonic, SleepNotSupported)
     try
     {
         g_TestContext.ExpectAssert(true);
-        strategy->OnTaskSleep(strategy->GetFirst());
+        strategy->OnTaskSleep<IKernelTask>(strategy->GetFirst<IKernelTask>());
         CHECK_TEXT(false, "expecting assertion - OnTaskSleep not supported");
     }
     catch (TestAssertPassed &pass)
@@ -67,7 +67,7 @@ TEST(SwitchStrategyMonotonic, SleepNotSupported)
     try
     {
         g_TestContext.ExpectAssert(true);
-        strategy->OnTaskWake(strategy->GetFirst());
+        strategy->OnTaskWake<IKernelTask>(strategy->GetFirst<IKernelTask>());
         CHECK_TEXT(false, "expecting assertion - OnTaskWake not supported");
     }
     catch (TestAssertPassed &pass)
@@ -79,15 +79,15 @@ TEST(SwitchStrategyMonotonic, SleepNotSupported)
     // we need this workaround to pass 100% coverage test by blocking the exception
     g_TestContext.ExpectAssert(true);
     g_TestContext.RethrowAssertException(false);
-    strategy->OnTaskSleep(strategy->GetFirst());
-    strategy->OnTaskWake(strategy->GetFirst());
+    strategy->OnTaskSleep<IKernelTask>(strategy->GetFirst<IKernelTask>());
+    strategy->OnTaskWake<IKernelTask>(strategy->GetFirst<IKernelTask>());
 }
 
 TEST(SwitchStrategyMonotonic, GetNextEmpty)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyRM, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -96,7 +96,7 @@ TEST(SwitchStrategyMonotonic, GetNextEmpty)
     CHECK_EQUAL(0, strategy->GetSize());
 
     // expect to return NULL which puts core into a sleep mode, current is ignored by this strategy
-    CHECK_EQUAL(0, strategy->GetNext());
+    CHECK_EQUAL(0, strategy->GetNext<IKernelTask>());
 }
 
 template <class _SwitchStrategy>
@@ -104,7 +104,7 @@ static void TestPriorityNext()
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 3, _SwitchStrategy, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -113,23 +113,23 @@ static void TestPriorityNext()
     kernel.AddTask(&task2, 200, 200, 0);
 
     // Highest priority task must be selected first
-    IKernelTask *next = strategy->GetFirst();
+    IKernelTask *next = strategy->template GetFirst<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "task3 must be selected as highest priority");
 
     // GetNext must always return highest-priority READY task
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Highest priority task must repeat (no round-robin)");
 
     // Remove highest priority
     kernel.RemoveTask(&task3);
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 becomes highest priority after task3 removal");
 
     // Remove next highest
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "task1 remains as only task");
 }
 
@@ -148,7 +148,7 @@ static void TestAlgorithm()
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 3, _SwitchStrategy, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -156,12 +156,12 @@ static void TestAlgorithm()
 
     kernel.AddTask(&task1, 300, 300, 0);
 
-    IKernelTask *next = strategy->GetFirst();
+    IKernelTask *next = strategy->template GetFirst<IKernelTask>();
 
     // Single task -> always returned
     for (int32_t i = 0; i < 5; i++)
     {
-        next = strategy->GetNext();
+        next = strategy->template GetNext<IKernelTask>();
         CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Single task must always be selected");
     }
 
@@ -169,35 +169,35 @@ static void TestAlgorithm()
 
     kernel.AddTask(&task2, 200, 200, 0); // higher priority than task1
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "Higher priority task2 should preempt task1");
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "Highest priority task always runs");
 
     // --- Stage 3: Add third task -----------------------------------------
 
     kernel.AddTask(&task3, 100, 100, 0); // highest priority
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Highest priority task3 should run first");
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Highest priority task always runs");
 
     // --- Stage 4: Remove a task ------------------------------------------
 
     kernel.RemoveTask(&task3);
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 becomes highest priority after task3 removal");
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "task2 remains highest priority");
 
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->template GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "task1 remains as only task");
 }
 
@@ -258,32 +258,32 @@ TEST(SwitchStrategyMonotonic, YieldNotSupported)
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 1, sched::SwitchStrategyRM, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task, 2, 2, 0);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task, k1->GetUserTask());
 
     // not handled for any of the tasks (not supported by this strategy)
-    CHECK_FALSE(strategy->OnTaskYield(k1));
+    CHECK_FALSE(strategy->OnTaskYield<IKernelTask>(k1));
 }
 
 TEST(SwitchStrategyMonotonic, TimeSliceNotSupported)
 {
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 1, sched::SwitchStrategyRM, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task, 2, 2, 0);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task, k1->GetUserTask());
 
     // not handled for any of the tasks (not supported by this strategy)
-    CHECK_FALSE(strategy->OnTaskTimeSlice(k1));
+    CHECK_FALSE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
 }
 
 } // namespace stk

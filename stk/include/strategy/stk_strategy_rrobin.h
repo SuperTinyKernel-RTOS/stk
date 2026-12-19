@@ -77,8 +77,10 @@ public:
         \note      Cursor invariant: if \c m_prev was pointing at the tail before insertion (or the list
                    was empty), it is moved to the new tail. GetNext() then continues with the head and the
                    new task waits for its turn at the end of the current rotation.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->GetHead() == nullptr);
@@ -99,8 +101,10 @@ public:
                    \c m_tasks or \c m_sleep (asserted).
         \note      If the task is in \c m_tasks, delegates to RemoveActive() which also
                    updates the cursor. If the task is in \c m_sleep, simply unlinks it.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(GetSize() != 0);
@@ -124,8 +128,10 @@ public:
                    from the last task back to the first, producing continuous round-robin rotation.
         \note      If the cursor itself is \c nullptr (all tasks were sleeping and none have woken),
                    the method returns \c nullptr immediately without touching \c m_prev.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = m_prev;
 
@@ -135,7 +141,7 @@ public:
             m_prev = next;
         }
 
-        return next;
+        return static_cast<TTask *>(next);
     }
 
     /*! \brief     Get first task in the managed set (reference task for the kernel, used when it starts and when all tasks sleep).
@@ -143,12 +149,16 @@ public:
                    in \c m_sleep. Asserts if the combined set is empty (GetSize() == 0).
         \note      Preference is given to runnable tasks. The sleep fallback allows the kernel to
                    identify any task even when all are currently sleeping.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
         STK_ASSERT(GetSize() != 0U);
 
-        return (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+        IKernelTask *const first = (*(!m_tasks.IsEmpty() ? m_tasks.GetFirst() : m_sleep.GetFirst()));
+
+        return static_cast<TTask *>(first);
     }
 
     /*! \brief  Get total number of tasks managed by this strategy.
@@ -163,8 +173,10 @@ public:
         \param[in] task: The task that is now sleeping. Must be in \c m_tasks (asserted).
         \note      Moves the task from \c m_tasks to \c m_sleep via RemoveActive(), which
                    also updates the cursor so GetNext() continues correctly.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskSleep(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskSleep(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->IsSleeping());
@@ -179,8 +191,10 @@ public:
         \note      Moves the task from \c m_sleep to \c m_tasks via AddActive(), which
                    also restores the cursor if it was null (i.e. this is the first
                    runnable task after a period where all tasks were sleeping).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWake(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskWake(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(!task->IsSleeping());
@@ -196,8 +210,10 @@ public:
                    NOT put to sleep) and the strategy must arrange for the following GetNext() to
                    return another task according to its own policy; \c false (default) if the kernel
                    shall perform the legacy yield, i.e. sleep the task for YIELD_TICKS.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool OnTaskYield(IKernelTask *task) override
+    template <class TTask>
+    bool OnTaskYield(TTask *task)
     {
         if __stk_constexpr_cpp17 (NoSleepYield)
         {

@@ -534,7 +534,7 @@ inline T EventFlagsT<T>::Clear(T flags)
         const hw::CriticalSection::ScopedLock cs_;
 
         result = m_flags;
-        m_flags = static_cast<T>(m_flags & static_cast<T>(~flags));
+        m_flags = static_cast<T>(result & static_cast<T>(~flags));
     }
 
     return result;
@@ -550,7 +550,7 @@ inline T EventFlagsT<T>::And(T mask)
     const hw::CriticalSection::ScopedLock cs_;
 
     const T result = m_flags;
-    m_flags = static_cast<T>(m_flags & mask);
+    m_flags = static_cast<T>(result & mask);
 
     return result;
 }
@@ -743,10 +743,12 @@ inline EWaitResult EventFlagsT<T>::Sync(SyncContext &ctx, T set_flags, T wait_fl
 
             if (IsSatisfied(wait_flags, OPT_WAIT_ALL))
             {
+                const T snapshot = m_flags;
+
                 // this task completes the rendezvous (last arriver, or flags satisfied by a plain Set()):
                 // publish the snapshot, clear the group flags once and release every blocked participant
-                ctx.m_snapshot = m_flags;
-                m_flags = static_cast<T>(m_flags & static_cast<T>(~wait_flags));
+                ctx.m_snapshot = snapshot;
+                m_flags = static_cast<T>(snapshot & static_cast<T>(~wait_flags));
                 ++ctx.m_gen;
 
                 // release all blocked participants: their recorded condition (wait_flags) is no longer met

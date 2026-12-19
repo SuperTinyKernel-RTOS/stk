@@ -102,7 +102,7 @@ TEST(Kernel, AddTask)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
 
     kernel.Initialize();
@@ -113,7 +113,7 @@ TEST(Kernel, AddTask)
 
     CHECK_EQUAL(1, strategy->GetSize()); // Expecting 1 kernel task
 
-    IKernelTask *ktask = strategy->GetFirst();
+    IKernelTask *ktask = strategy->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask != NULL); // Expecting added kernel task
 
     CHECK_EQUAL(&task, ktask->GetUserTask()); // Expecting just added user task
@@ -195,7 +195,7 @@ TEST(Kernel, AddTaskWhenStarted)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -220,7 +220,7 @@ TEST(Kernel, AddTaskWhenStartedNsy)
 {
     KernelDynNsyMock kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -256,7 +256,7 @@ TEST(Kernel, AddTaskWhenStartedResultSameTask)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -271,7 +271,7 @@ TEST(Kernel, AddTaskWhenStartedResultPoolFull)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -303,7 +303,7 @@ TEST(Kernel, AddTaskFromIsr)
 {
     KernelMock<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -329,7 +329,7 @@ TEST(Kernel, AddTaskFromIsrResultPoolFull)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -352,7 +352,7 @@ TEST(Kernel, AddTaskFromIsrResultSameTask)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -375,7 +375,7 @@ TEST(Kernel, AddTaskFromIsrBeforeStart)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -512,7 +512,7 @@ TEST(Kernel, ExitTask)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     ExitTaskTaskMock task1;
     TaskMock<ACCESS_USER> task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -550,7 +550,7 @@ TEST(Kernel, CancelTaskWaitOfExitingTask)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -697,7 +697,7 @@ TEST(Kernel, TaskExitWhileYieldPending)
     KernelMock<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR_NSY, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
     Stack *&active = platform->m_stack_active;
 
     kernel.Initialize();
@@ -926,17 +926,17 @@ TEST(Kernel, RemoveTask)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
 
     kernel.RemoveTask(&task1);
-    CHECK_EQUAL_TEXT(&task2, strategy->GetFirst()->GetUserTask(), "Expecting task2 as first");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetFirst<IKernelTask>()->GetUserTask(), "Expecting task2 as first");
 
     kernel.RemoveTask(&task1);
-    CHECK_EQUAL_TEXT(&task2, strategy->GetFirst()->GetUserTask(), "Expecting task2 as first (duplicate task1 removal attempt)");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetFirst<IKernelTask>()->GetUserTask(), "Expecting task2 as first (duplicate task1 removal attempt)");
 
     kernel.RemoveTask(&task2);
     CHECK_EQUAL_TEXT(0, strategy->GetSize(), "Expecting none tasks");
@@ -1454,7 +1454,7 @@ TEST(Kernel, YieldNsyAfterWakeFromSleepTrap)
     KernelStaticNsyMock kernel;
     TaskMock<ACCESS_USER> task1, task2;
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
     Stack *&active = platform->m_stack_active;
 
     kernel.Initialize();
@@ -3103,13 +3103,13 @@ TEST(Kernel, HrtApiForNonHrtTask)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task);
     kernel.Start();
 
-    IKernelTask *ktask = strategy->GetFirst();
+    IKernelTask *ktask = strategy->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask != NULL); // Expecting added kernel task
 
     g_TestContext.ExpectAssert(true);
@@ -3208,7 +3208,7 @@ TEST(Kernel, HrtTaskCompleted)
     Kernel<KERNEL_DYNAMIC | KERNEL_HRT, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task, 1, 1, 0);
@@ -3320,15 +3320,16 @@ public:
     StrategyDeadlineMissedMock() : m_rr(), m_recover(false), m_missed_calls(0), m_missed_task(nullptr)
     {}
 
-    void         AddTask(IKernelTask *task) override     { m_rr.AddTask(task); }
-    void         RemoveTask(IKernelTask *task) override  { m_rr.RemoveTask(task); }
-    IKernelTask *GetFirst() override                     { return m_rr.GetFirst(); }
-    IKernelTask *GetNext() override                      { return m_rr.GetNext(); }
-    size_t       GetSize() const override                { return m_rr.GetSize(); }
-    void         OnTaskSleep(IKernelTask *task) override { m_rr.OnTaskSleep(task); }
-    void         OnTaskWake(IKernelTask *task) override  { m_rr.OnTaskWake(task); }
+    template <class TTask> void   AddTask(TTask *task)     { m_rr.AddTask(task); }
+    template <class TTask> void   RemoveTask(TTask *task)  { m_rr.RemoveTask(task); }
+    template <class TTask> TTask *GetFirst()               { return m_rr.GetFirst<TTask>(); }
+    template <class TTask> TTask *GetNext()                { return m_rr.GetNext<TTask>(); }
+    size_t                        GetSize() const override { return m_rr.GetSize(); }
+    template <class TTask> void   OnTaskSleep(TTask *task) { m_rr.OnTaskSleep(task); }
+    template <class TTask> void   OnTaskWake(TTask *task)  { m_rr.OnTaskWake(task); }
 
-    bool OnTaskDeadlineMissed(IKernelTask *task) override
+    template <class TTask>
+    bool OnTaskDeadlineMissed(TTask *task)
     {
         ++m_missed_calls;
         m_missed_task = task;
@@ -3505,7 +3506,7 @@ TEST(Kernel, HrtOnlyAPI)
     kernel.Start();
 
     // Obtain kernel task
-    IKernelTask *ktask = kernel.GetSwitchStrategy()->GetFirst();
+    IKernelTask *ktask = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE_TEXT(ktask != nullptr, "Kernel task must exist");
 
     try
@@ -3967,17 +3968,180 @@ TEST(Kernel, SyncWaitWakeInOneTick)
     CHECK_EQUAL(true, mutex.m_locked);
 }
 
+// Wake(sobj, false) with several waiters: the waiter is chosen by KernelService::SelectWaiter() according to the wait
+// order of the sync object. With a single waiter there is nothing to choose from and SelectWaiter() is not called.
+static struct SyncWakeOneOfSeveralContext
+{
+    SyncWakeOneOfSeveralContext()
+    {
+        Reset();
+    }
+
+    void Reset()
+    {
+        counter           = 0;
+        platform          = NULL;
+        sobj              = NULL;
+        boost_second      = false;
+        first_tid         = TID_NONE;
+        second_tid        = TID_NONE;
+        woken[0]          = TID_NONE;
+        woken[1]          = TID_NONE;
+        waiters_before    = 0;
+        waiters_after_one = 0;
+        waiters_after_two = 0;
+        second_result     = WAIT_RESULT_FAIL;
+    }
+
+    uint32_t          counter;
+    PlatformTestMock *platform;
+    SyncObjectMock   *sobj;
+    bool              boost_second;      // raise the weight of the second waiter above the first one while both wait
+    TId               first_tid;         // the task which started waiting first
+    TId               second_tid;        // the task which started waiting second
+    TId               woken[2];          // result of the 1st and of the 2nd Wake(sobj, false)
+    size_t            waiters_before;    // wait list size before the 1st Wake()
+    size_t            waiters_after_one; // wait list size after the 1st Wake()
+    size_t            waiters_after_two; // wait list size after the 2nd Wake()
+    EWaitResult       second_result;     // result of the Wait() of the second task
+
+    void Process()
+    {
+        platform->ProcessTick();
+        ++counter;
+
+        IKernelService *const service = IKernelService::GetInstance();
+
+        if (counter == 1)
+        {
+            // the first task is blocked in Wait() and the tick has switched to the other one: it waits for
+            // the same object (nested call, it returns when the second task is woken)
+            second_tid = service->GetTid();
+
+            MutexMock mutex;
+            MutexMock::ScopedLock guard(mutex);
+
+            second_result = service->Wait(sobj, &mutex, 10);
+        }
+        else
+        if (counter == 2)
+        {
+            // both tasks wait here, the first one is the first in the wait list
+            waiters_before = sobj->GetWaitList().GetSize();
+
+            if (boost_second)
+            {
+                service->SetWeight(second_tid, 10);
+            }
+
+            // 2 waiters: the waiter is selected by the wait order of the sync object
+            woken[0]          = service->Wake(sobj, false);
+            waiters_after_one = sobj->GetWaitList().GetSize();
+
+            // 1 waiter: nothing to choose from
+            woken[1]          = service->Wake(sobj, false);
+            waiters_after_two = sobj->GetWaitList().GetSize();
+        }
+        else
+        {
+            // noop
+        }
+    }
+}
+g_SyncWakeOneOfSeveral;
+
+static void SyncWakeOneOfSeveralRelaxCpu()
+{
+    g_SyncWakeOneOfSeveral.Process();
+}
+
+static void Test_SyncWakeOneOfSeveral(EWaitOrder order, bool boost_second, bool expect_second_first)
+{
+    // FP32 runs the task with the higher weight first: task2 starts waiting first, task1 second
+    Kernel<KERNEL_STATIC | KERNEL_SYNC, 2, sched::SwitchStrategyFP32, PlatformTestMock> kernel;
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+    TaskMockW<1, ACCESS_USER> task1;
+    TaskMockW<2, ACCESS_USER> task2;
+
+    MutexMock mutex;
+    SyncObjectMock sobj;
+    sobj.SetWaitOrder(order);
+
+    g_SyncWakeOneOfSeveral.Reset();
+    g_SyncWakeOneOfSeveral.platform     = platform;
+    g_SyncWakeOneOfSeveral.sobj         = &sobj;
+    g_SyncWakeOneOfSeveral.boost_second = boost_second;
+
+    decltype(g_RelaxCpuHandler) prev_handler = g_RelaxCpuHandler;
+    g_RelaxCpuHandler = SyncWakeOneOfSeveralRelaxCpu;
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    g_SyncWakeOneOfSeveral.first_tid = IKernelService::GetInstance()->GetTid();
+
+    MutexMock::ScopedLock guard(mutex);
+
+    const EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, 10);
+
+    g_RelaxCpuHandler = prev_handler;
+
+    const SyncWakeOneOfSeveralContext &ctx = g_SyncWakeOneOfSeveral;
+
+    CHECK_TRUE(ctx.first_tid != TID_NONE);
+    CHECK_TRUE(ctx.second_tid != TID_NONE);
+    CHECK_TRUE(ctx.first_tid != ctx.second_tid);
+
+    // both waiters were queued, every Wake() released exactly one of them
+    CHECK_EQUAL(2, ctx.waiters_before);
+    CHECK_EQUAL(1, ctx.waiters_after_one);
+    CHECK_EQUAL(0, ctx.waiters_after_two);
+
+    // the wait order decides who is released first, the other one is released by the next Wake()
+    CHECK_EQUAL((expect_second_first ? ctx.second_tid : ctx.first_tid), ctx.woken[0]);
+    CHECK_EQUAL((expect_second_first ? ctx.first_tid : ctx.second_tid), ctx.woken[1]);
+
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, wresult);
+    CHECK_EQUAL(WAIT_RESULT_SIGNAL, ctx.second_result);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralFifo)
+{
+    // arrival order, even though the weight of the second waiter is the higher one
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_FIFO, true, false);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralPriority)
+{
+    // the second waiter has got the higher weight while waiting and is released first
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_PRIORITY, true, true);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralAuto)
+{
+    // WAIT_ORDER_AUTO is resolved by the kernel to the hint of its strategy: FP32 declares WAIT_ORDER_PRIORITY
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_AUTO, true, true);
+}
+
+TEST(Kernel, SyncWakeOneOfSeveralPriorityEqualWeightsKeepArrivalOrder)
+{
+    // weights are 2 (first waiter) and 1 (second waiter): the first one is the heaviest as well
+    Test_SyncWakeOneOfSeveral(WAIT_ORDER_PRIORITY, false, false);
+}
+
 TEST(Kernel, CheckWeightLessApi)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task);
     kernel.Start();
 
-    IKernelTask *ktask = strategy->GetFirst();
+    IKernelTask *ktask = strategy->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask != NULL); // Expecting added kernel task
 
     g_TestContext.ExpectAssert(true);
@@ -5211,7 +5375,7 @@ TEST(Kernel, LockedSleepIsNoop)
     kernel.AddTask(&task2);
     kernel.Start();
 
-    ktask1 = kernel.GetSwitchStrategy()->GetFirst();
+    ktask1 = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask1 != NULL);
     CHECK_EQUAL(&task1, ktask1->GetUserTask());
 
@@ -5284,7 +5448,7 @@ TEST(Kernel, LockedSleepUntilIsNoop)
     kernel.AddTask(&task2);
     kernel.Start();
 
-    ktask1 = kernel.GetSwitchStrategy()->GetFirst();
+    ktask1 = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask1 != NULL);
 
     CHECK_EQUAL(LOCK_WAS_UNLOCKED, stk::LockScheduler());
@@ -5311,7 +5475,7 @@ TEST(Kernel, LockedYieldIsNoop)
     kernel.AddTask(&task2);
     kernel.Start();
 
-    ktask1 = kernel.GetSwitchStrategy()->GetFirst();
+    ktask1 = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask1 != NULL);
 
     CHECK_EQUAL(LOCK_WAS_UNLOCKED, stk::LockScheduler());
@@ -5338,7 +5502,7 @@ TEST(Kernel, LockedWaitFails)
     kernel.AddTask(&task);
     kernel.Start();
 
-    ktask = kernel.GetSwitchStrategy()->GetFirst();
+    ktask = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask != NULL);
 
     CHECK_EQUAL(LOCK_WAS_UNLOCKED, stk::LockScheduler());
@@ -5428,7 +5592,7 @@ TEST(Kernel, LockReleasedWhenHolderExits)
     // (note: its Stack slot is unbound by the removal, so platform->m_stack_active must not be dereferenced here)
     platform->ProcessTick();
     CHECK_EQUAL_TEXT(1, kernel.GetSwitchStrategy()->GetSize(), "exited holder must be removed");
-    CHECK_EQUAL(&task2, kernel.GetSwitchStrategy()->GetFirst()->GetUserTask());
+    CHECK_EQUAL(&task2, kernel.GetSwitchStrategy()->GetFirst<IKernelTask>()->GetUserTask());
 
     // the leaked state is gone, the lock can be taken again by the new running task
     CHECK_EQUAL(LOCK_WAS_UNLOCKED, stk::LockScheduler());
@@ -5465,7 +5629,7 @@ TEST(Kernel, LockedSuspendSelfIsNoop)
     kernel.AddTask(&task2);
     kernel.Start();
 
-    ktask1 = kernel.GetSwitchStrategy()->GetFirst();
+    ktask1 = kernel.GetSwitchStrategy()->GetFirst<IKernelTask>();
     CHECK_TRUE(ktask1 != NULL);
     CHECK_EQUAL(&task1, ktask1->GetUserTask());
 

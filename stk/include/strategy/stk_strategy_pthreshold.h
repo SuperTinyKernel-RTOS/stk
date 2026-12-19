@@ -168,8 +168,10 @@ public:
     /*! \brief     Add task to the runnable set at its priority level.
         \param[in] task: Task to add. Its weight must be valid (priority < MAX_PRIORITIES,
                    priority <= threshold < MAX_PRIORITIES).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->GetHead() == nullptr);
@@ -193,8 +195,10 @@ public:
     }
 
     /*! \brief     Remove task from whichever list it occupies (drops its hold if any).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(GetSize() != 0U);
@@ -222,7 +226,8 @@ public:
                    rotation was requested for the level (OnTaskYield(), OnTaskTimeSlice() or the
                    removal of the task the cursor was on), otherwise the same task is returned.
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = nullptr;
 
@@ -273,7 +278,7 @@ public:
                 // next belongs to level hi, so its priority is hi and max(threshold, hi) > hi <=> threshold > hi
                 if (m_thr_total != 0U)
                 {
-                    const Priority thr = GetRawThreshold(next); // the only virtual call on this path
+                    const Priority thr = GetRawThreshold(static_cast<TTask *>(next)); // the only per-task call on this path (static for TTask = final kernel task)
 
                     if (thr > hi)
                     {
@@ -295,12 +300,14 @@ public:
 
         m_running = next;
 
-        return next;
+        return static_cast<TTask *>(next);
     }
 
     /*! \brief     First task in the managed set (highest ready level, else first sleeping).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
         STK_ASSERT(GetSize() != 0U);
 
@@ -315,7 +322,7 @@ public:
             first_task = (*m_tasks[m_current_priority].GetFirst());
         }
 
-        return first_task;
+        return static_cast<TTask *>(first_task);
     }
 
     /*! \brief  Total number of tasks (runnable + sleeping).
@@ -334,8 +341,10 @@ public:
     /*! \brief     Task went to sleep: leaves the runnable set and releases its hold.
         \note      In sticky mode (TIMESLICE) if the task was the one the level cursor was on, the
                    next peer is selected by the following GetNext().
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskSleep(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskSleep(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->IsSleeping());
@@ -348,8 +357,10 @@ public:
     /*! \brief     Task became runnable again; re-enters its priority level (not held).
         \note      It is appended behind the other tasks of its level, in sticky mode (TIMESLICE)
                    it does not take the CPU from the running peer before that task's rotation.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWake(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskWake(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(!task->IsSleeping());
@@ -364,8 +375,10 @@ public:
         \param[in] old_weight: Weight of the task before the change.
         \note      A hold is migrated to the new level if the effective threshold is still above
                    the new priority and the level's hold slot is free; otherwise it is released.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWeightChange(IKernelTask *task, Weight old_weight) override
+    template <class TTask>
+    void OnTaskWeightChange(TTask *task, Weight old_weight)
     {
         const Priority old_prio = DecodePriority(old_weight);
         const Priority new_prio = GetTaskPriority(task);
@@ -381,7 +394,7 @@ public:
             {
                 // threshold-only change (IKernelService::SetWeight): no relinking needed, the base weight
                 // changed so the global threshold-task count is recomputed exactly
-                RecountThresholdTasks();
+                RecountThresholdTasks<TTask>();
                 UpdateHold(task, new_prio);
             }
             else
@@ -397,7 +410,7 @@ public:
 
                 if (had_thr)
                 {
-                    RecountThresholdTasks();
+                    RecountThresholdTasks<TTask>();
                 }
 
                 // migrate the hold to the new level if the task still has a protected band
@@ -406,7 +419,7 @@ public:
                 {
                     m_held[new_prio] = task;
                     BitmapTraits::Set(m_held_bitmap, new_prio);
-                    RefreshHighestHeld();
+                    RefreshHighestHeld<TTask>();
                 }
             }
         }
@@ -414,8 +427,10 @@ public:
 
     /*! \brief     A woken task preempts the running one if its priority exceeds the preemption-threshold of the latter.
         \see       ITaskSwitchStrategy::IsPreemptedBy
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool IsPreemptedBy(IKernelTask *running, IKernelTask *woken) override
+    template <class TTask>
+    bool IsPreemptedBy(TTask *running, TTask *woken)
     {
         return (GetTaskPriority(woken) > GetTaskThreshold(running));
     }
@@ -433,8 +448,10 @@ public:
         \note      In sticky mode (TIMESLICE) a rotation of the level is requested explicitly, the
                    kernel also restarts the time slice of the yielding task (tx_thread_relinquish
                    semantics).
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool OnTaskYield(IKernelTask *task) override
+    template <class TTask>
+    bool OnTaskYield(TTask *task)
     {
         STK_ASSERT(task != nullptr);
 
@@ -447,7 +464,7 @@ public:
             {
                 m_held[prio] = nullptr;
                 BitmapTraits::Clear(m_held_bitmap, prio);
-                RefreshHighestHeld();
+                RefreshHighestHeld<TTask>();
             }
 
             m_prev[prio] = task;
@@ -470,8 +487,10 @@ public:
         \note      A held task is never rotated, so unlike OnTaskYield() its hold is never released
                    here. When \c false is returned the task simply keeps running, the kernel has
                    already reloaded its slice.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool OnTaskTimeSlice(IKernelTask *task) override
+    template <class TTask>
+    bool OnTaskTimeSlice(TTask *task)
     {
         bool rotated = false;
 
@@ -527,7 +546,8 @@ protected:
         \param[in] task: Task to make runnable.
         \note      If the level was empty, the cursor is set to the task and the ready bit is set.
     */
-    void AddActive(IKernelTask *task)
+    template <class TTask>
+    void AddActive(TTask *task)
     {
         const Priority prio = GetTaskPriority(task);
 
@@ -561,7 +581,8 @@ protected:
                    cursor (same rules as SwitchStrategyFixedPriority) and clears the ready bit if the
                    level becomes empty.
     */
-    void RemoveActive(IKernelTask *task, const Priority prio, const bool adjust_thr_count)
+    template <class TTask>
+    void RemoveActive(TTask *task, const Priority prio, const bool adjust_thr_count)
     {
         IKernelTask *const next = (*task->GetNext());
 
@@ -583,7 +604,7 @@ protected:
         {
             m_held[prio] = nullptr;
             BitmapTraits::Clear(m_held_bitmap, prio);
-            RefreshHighestHeld();
+            RefreshHighestHeld<TTask>();
         }
 
         if (next == task)
@@ -628,7 +649,8 @@ protected:
         \note  Raised threshold on the running task: it becomes held now. Threshold not above the
                priority: any hold is released. Other tasks pick the hold up when next selected.
     */
-    void UpdateHold(IKernelTask *task, const Priority prio)
+    template <class TTask>
+    void UpdateHold(TTask *task, const Priority prio)
     {
         if (GetTaskThreshold(task) > prio)
         {
@@ -649,14 +671,15 @@ protected:
         }
 
         // also refresh when the held task remains the same but its threshold changes
-        RefreshHighestHeld();
+        RefreshHighestHeld<TTask>();
     }
 
     /*! \brief     Check that the task has a protected band at its level (configured threshold above \a prio).
         \param[in] task: Task.
         \param[in] prio: Priority level the task is (or was) registered at.
     */
-    static __stk_forceinline bool IsThresholdTask(IKernelTask *task, const Priority prio)
+    template <class TTask>
+    static __stk_forceinline bool IsThresholdTask(TTask *task, const Priority prio)
     {
         return (GetRawThreshold(task) > prio);
     }
@@ -665,6 +688,7 @@ protected:
         \note  O(MAX_PRIORITIES + runnable tasks). Used only on rare events: a run-time threshold change, and a
                priority change (priority inheritance) while at least one threshold task exists.
     */
+    template <class TTask>
     void RecountThresholdTasks()
     {
         size_t total = 0U;
@@ -678,7 +702,7 @@ protected:
 
                 do
                 {
-                    if (IsThresholdTask(cur, i))
+                    if (IsThresholdTask(static_cast<TTask *>(cur), i))
                     {
                         ++total;
                     }
@@ -696,6 +720,7 @@ protected:
         \note  This is deliberately outside GetNext(); held-set changes are infrequent
                compared with scheduler selection.
     */
+    template <class TTask>
     void RefreshHighestHeld()
     {
         if (BitmapTraits::IsEmpty(m_held_bitmap))
@@ -710,7 +735,7 @@ protected:
             m_highest_held = m_held[prio];
             STK_ASSERT(m_highest_held != nullptr);
 
-            m_highest_held_threshold = GetTaskThreshold(m_highest_held);
+            m_highest_held_threshold = GetTaskThreshold(static_cast<TTask *>(m_highest_held));
         }
     }
 
@@ -720,7 +745,8 @@ protected:
         return static_cast<Priority>((static_cast<uint32_t>(weight) >> 16) & 0xFFFFU);
     }
 
-    static __stk_forceinline Priority GetTaskPriority(IKernelTask *task)
+    template <class TTask>
+    static __stk_forceinline Priority GetTaskPriority(TTask *task)
     {
         return DecodePriority(task->GetWeight());
     }
@@ -732,7 +758,8 @@ protected:
     }
 
     //! Configured threshold from the task's base weight (unaffected by priority inheritance).
-    static __stk_forceinline Priority GetRawThreshold(IKernelTask *task)
+    template <class TTask>
+    static __stk_forceinline Priority GetRawThreshold(TTask *task)
     {
         return DecodeThreshold(task->GetBaseWeight());
     }
@@ -740,7 +767,8 @@ protected:
     /*! Effective threshold = max(configured threshold, current priority). While the task
         inherits a higher priority its protected band is raised to at least that priority
         but never loses the configured threshold. */
-    static __stk_forceinline Priority GetTaskThreshold(IKernelTask *task)
+    template <class TTask>
+    static __stk_forceinline Priority GetTaskThreshold(TTask *task)
     {
         const Priority prio = GetTaskPriority(task);
         const Priority thr  = GetRawThreshold(task);
@@ -756,6 +784,7 @@ protected:
 
 private:
     STK_NONCOPYABLE_CLASS(SwitchStrategyPreemptionThreshold);
+
 
     IKernelTask::ListHeadType m_tasks[MAX_PRIORITIES];  //!< Runnable tasks per priority level.
     IKernelTask::ListHeadType m_sleep;                  //!< Sleeping tasks.

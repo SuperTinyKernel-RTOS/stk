@@ -330,8 +330,8 @@ protected:
 
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API)
             {
-                // run-time override set via IKernelService::SetWeight() takes precedence
-                base_weight = (m_base_weight[0] != NO_WEIGHT ? m_base_weight[0] : m_user->GetWeight());
+                // sampled from ITask::GetWeight() by Bind(), replaced by IKernelService::SetWeight()
+                base_weight = m_base_weight[0];
             }
             else
             {
@@ -914,10 +914,10 @@ protected:
                 SetCurrentWeight(NO_WEIGHT);
             }
 
-            // no run-time override of the base weight: ITask::GetWeight() is used
+            // sample the base weight once: scheduling decisions then need no call into the user task
             if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API)
             {
-                m_base_weight[0] = NO_WEIGHT;
+                m_base_weight[0] = user_task->GetWeight();
             }
 
             // time-slice quantum of the task, the first slice starts full
@@ -1245,7 +1245,7 @@ protected:
         volatile Timeout  m_time_sleep;  //!< Sleep countdown: negative while sleeping (absolute value = ticks remaining), zero when awake.
         HrtInfo           m_hrt        [ArraySize<TMode, KERNEL_HRT, 1U, 0U>::Value];         //!< HRT metadata. Zero-size (no memory) in non-HRT mode.
         Weight            m_rt_weight  [ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time weight for weighted-round-robin scheduling. Zero-size for unweighted strategies.
-        Weight            m_base_weight[ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Run-time override of ITask::GetWeight() (NO_WEIGHT = not overridden). Zero-size for unweighted strategies.
+        Weight            m_base_weight[ArraySize<TStrategy::WEIGHT_API, 1U, 1U, 0U>::Value]; //!< Base weight: ITask::GetWeight() as sampled by Bind(), or the SetWeight() value. Zero-size for unweighted strategies.
         WaitObject        m_wait_obj   [ArraySize<TMode, KERNEL_SYNC, 1U, 0U>::Value];        //!< Embedded wait object for synchronization. Zero-size (no memory) if KERNEL_SYNC is not set.
         TsInfo            m_ts         [ArraySize<TMode, KERNEL_TIMESLICE, 1U, 0U>::Value];   //!< Time-slice metadata. Zero-size (no memory) if KERNEL_TIMESLICE is not set.
         Kernel           *m_owner      [Kernel::IsTickMaskMode() || IsAmpMode() ? 1U : 0U];   //!< Owning kernel (tick mask, see Wake). Zero-size if the mask is not used.
@@ -1520,12 +1520,18 @@ protected:
                 }
                 else
                 {
-                    // direct (non-virtual) call: the selection is compiled for this kernel's strategy and mode
-                    typename KernelTask::WaitObject *obj = static_cast<typename KernelTask::WaitObject *>(
-                        SelectWaiter(GetMutableWaitList(sobj), sobj->GetWaitOrder()));
+                    typename KernelTask::WaitObject *obj =
+                        detail::DListCast::ListEntryToParent<typename KernelTask::WaitObject>(wlist.GetFirst());
 
                     if (obj != nullptr)
                     {
+                        // the wait order matters only if there is something to choose from
+                        if (obj->GetNext() != nullptr)
+                        {
+                            // direct (non-virtual) call: the selection is compiled for this kernel's strategy and mode
+                            obj = static_cast<typename KernelTask::WaitObject *>(SelectWaiter(wlist, sobj->GetWaitOrder()));
+                        }
+
                         // read before waking: the wait object is released by the woken task
                         result = obj->GetTid();
 
@@ -2551,9 +2557,10 @@ public:
     IPlatform *GetPlatform() override { return &m_platform; }
 
     /*! \brief  Get task-switching strategy instance owned by this kernel.
-        \return Pointer to the internal TStrategy cast to ITaskSwitchStrategy*.
+        \return Pointer to the internal TStrategy (covariant to the ITaskSwitchStrategy* of IKernel): the concrete
+                strategy type gives access to all of its (non-virtual) functions, e.g. GetNext<IKernelTask>().
     */
-    ITaskSwitchStrategy *GetSwitchStrategy() override { return &m_strategy; }
+    TStrategy *GetSwitchStrategy() override { return &m_strategy; }
 
     /*! \brief  Get kernel state.
     */
@@ -2949,7 +2956,7 @@ protected:
             else
             if (m_fsm_state == FSM_STATE_SLEEPING)
             {
-                m_task_now = detail::DListCast::ListEntryToParent<KernelTask>(m_strategy.GetFirst());
+                m_task_now = m_strategy.template GetFirst<KernelTask>();
                 active     = &m_sleep_trap[0].stack;
             }
             else
@@ -3919,7 +3926,7 @@ protected:
         EFsmEvent type = FSM_EVENT_SLEEP;
 
         // try getting next task for scheduling
-        next = detail::DListCast::ListEntryToParent<KernelTask>(m_strategy.GetNext());
+        next = m_strategy.template GetNext<KernelTask>();
 
         // sleep-aware strategy returns nullptr if no active tasks available
         if (next != nullptr)
@@ -4098,7 +4105,7 @@ protected:
         idle   = now->GetUserStackPtr();
         active = &m_sleep_trap[0].stack;
 
-        m_task_now = detail::DListCast::ListEntryToParent<KernelTask>(m_strategy.GetFirst());
+        m_task_now = m_strategy.template GetFirst<KernelTask>();
 
         if __stk_constexpr_cpp17 (IsHrtMode())
         {

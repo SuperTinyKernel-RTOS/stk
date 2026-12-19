@@ -149,8 +149,10 @@ public:
         \note      Tail-cursor invariant (same as RR): if the effective cursor for this level was
                    pointing at the tail before insertion, it is advanced to the new tail so GetNext()
                    will include the new task in the very next rotation at this priority level.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void AddTask(IKernelTask *task) override
+    template <class TTask>
+    void AddTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->GetHead() == nullptr);
@@ -180,8 +182,10 @@ public:
                    If sleeping, simply unlinks from \c m_sleep. If runnable, delegates to
                    RemoveActive() which also updates the cursor and clears the bitmap bit
                    if the priority level becomes empty.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void RemoveTask(IKernelTask *task) override
+    template <class TTask>
+    void RemoveTask(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(GetSize() != 0U);
@@ -205,8 +209,10 @@ public:
                    \c m_prev[] only when switching away from that priority level.
         \note      Tasks at a lower priority are never returned while any higher-priority task
                    is runnable. The cached current priority is changed on runnable-set transitions.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetNext() override
+    template <class TTask>
+    TTask *GetNext()
     {
         IKernelTask *next = m_current_prev;
 
@@ -216,7 +222,7 @@ public:
             m_current_prev = next;
         }
 
-        return next;
+        return static_cast<TTask *>(next);
     }
 
     /*! \brief     Get the first task in the managed set (used by the kernel for initial scheduling).
@@ -226,8 +232,10 @@ public:
         \note      Uses the cached current cursor to determine whether any runnable task exists,
                    consistent with GetNext(). The sleep fallback allows the kernel to identify any
                    task even when all are currently sleeping.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    IKernelTask *GetFirst() override
+    template <class TTask>
+    TTask *GetFirst()
     {
         STK_ASSERT(GetSize() != 0U);
 
@@ -242,7 +250,7 @@ public:
             first_task = (*m_tasks[m_current_priority].GetFirst());
         }
 
-        return first_task;
+        return static_cast<TTask *>(first_task);
     }
 
     /*! \brief  Get the total number of tasks managed by this strategy.
@@ -266,8 +274,10 @@ public:
         \note      Delegates to RemoveActive() which unlinks the task from its priority level list,
                    updates the per-level/current cursor, and clears bit \c prio in \c m_ready_bitmap if
                    this was the last runnable task at that level. Then appends the task to \c m_sleep.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskSleep(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskSleep(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(task->IsSleeping());
@@ -286,8 +296,10 @@ public:
                    The waking task re-enters its natural priority level and waits its turn in
                    the round-robin rotation at that level. Its preemption guarantee is provided
                    solely by its fixed priority relative to other runnable levels.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWake(IKernelTask *task) override
+    template <class TTask>
+    void OnTaskWake(TTask *task)
     {
         STK_ASSERT(task != nullptr);
         STK_ASSERT(!task->IsSleeping());
@@ -305,8 +317,10 @@ public:
                    m_ready_bitmap is updated by both RemoveActive and AddActive.
         \note      No-op if old and new priority are identical.
         \note      Called from within a hw::CriticalSection.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    void OnTaskWeightChange(IKernelTask *task, Weight old_weight) override
+    template <class TTask>
+    void OnTaskWeightChange(TTask *task, Weight old_weight)
     {
         const Priority old_prio = GetTaskPriorityFromWeight(old_weight);
 
@@ -327,8 +341,10 @@ public:
 
     /*! \brief     A woken task of a strictly higher priority preempts the running one.
         \see       ITaskSwitchStrategy::IsPreemptedBy
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool IsPreemptedBy(IKernelTask *running, IKernelTask *woken) override
+    template <class TTask>
+    bool IsPreemptedBy(TTask *running, TTask *woken)
     {
         return (GetTaskPriority(woken) > GetTaskPriority(running));
     }
@@ -343,8 +359,10 @@ public:
         \note      If a higher priority level became ready in the meantime it is selected as usual;
                    the yielding task then only loses its place in its own level's rotation.
         \note      Called from within a hw::CriticalSection.
+        \tparam    TTask: Task type, derived from IKernelTask (the kernel passes its final task type: per-task calls become direct).
     */
-    bool OnTaskYield(IKernelTask *task) override
+    template <class TTask>
+    bool OnTaskYield(TTask *task)
     {
         if __stk_constexpr_cpp17 (NoSleepYield)
         {
@@ -391,7 +409,8 @@ protected:
                    higher priority than the current level, the current-level cursor cache is switched
                    to this level. When switching away, the old current cursor is saved in m_prev[].
     */
-    void AddActive(IKernelTask *task)
+    template <class TTask>
+    void AddActive(TTask *task)
     {
         const Priority prio = GetTaskPriority(task);
 
@@ -491,7 +510,8 @@ protected:
         \param[in] task: Pointer to the task. Priority is read from \c GetWeight().
         \return    Priority level.
     */
-    static __stk_forceinline Priority GetTaskPriority(IKernelTask *task)
+    template <class TTask>
+    static __stk_forceinline Priority GetTaskPriority(TTask *task)
     {
         return GetTaskPriorityFromWeight(task->GetWeight());
     }

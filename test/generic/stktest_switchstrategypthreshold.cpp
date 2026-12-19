@@ -64,7 +64,7 @@ TEST(SwitchStrategyPreemptionThreshold, GetFirstEmpty)
     try
     {
         g_TestContext.ExpectAssert(true);
-        pts.GetFirst();
+        pts.GetFirst<IKernelTask>();
         CHECK_TEXT(false, "expecting assertion when empty");
     }
     catch (TestAssertPassed &pass)
@@ -78,7 +78,7 @@ TEST(SwitchStrategyPreemptionThreshold, GetNextEmpty)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
@@ -87,23 +87,23 @@ TEST(SwitchStrategyPreemptionThreshold, GetNextEmpty)
     CHECK_EQUAL(0, strategy->GetSize());
 
     // expect to return NULL which puts core into a sleep mode
-    CHECK_EQUAL(0, strategy->GetNext());
+    CHECK_EQUAL(0, strategy->GetNext<IKernelTask>());
 }
 
 TEST(SwitchStrategyPreemptionThreshold, GetNextEmptyAfterHeldTaskRemoved)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> task1; // holds its threshold when selected
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    CHECK_EQUAL(&task1, strategy->GetNext()->GetUserTask()); // now held
+    CHECK_EQUAL(&task1, strategy->GetNext<IKernelTask>()->GetUserTask()); // now held
 
     kernel.RemoveTask(&task1);
     CHECK_EQUAL(0, strategy->GetSize());
-    CHECK_EQUAL(0, strategy->GetNext());
+    CHECK_EQUAL(0, strategy->GetNext<IKernelTask>());
 }
 
 TEST(SwitchStrategyPreemptionThreshold, AddTaskThresholdBelowPriorityAsserts)
@@ -156,51 +156,51 @@ TEST(SwitchStrategyPreemptionThreshold, GetFirstHighestPriority)
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> low;
     TaskMockW<PTS::MakeWeight(3, 3), ACCESS_USER> high;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> mid;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low);
     kernel.AddTask(&high);
     kernel.AddTask(&mid);
 
-    CHECK_EQUAL_TEXT(&high, strategy->GetFirst()->GetUserTask(), "expecting highest priority task first");
+    CHECK_EQUAL_TEXT(&high, strategy->GetFirst<IKernelTask>()->GetUserTask(), "expecting highest priority task first");
 }
 
 TEST(SwitchStrategyPreemptionThreshold, EndlessNext)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3; // same level, no protected band
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *first = strategy->GetFirst();
+    IKernelTask *first = strategy->GetFirst<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, first->GetUserTask(), "expecting first task1");
 
-    IKernelTask *next = strategy->GetNext();
+    IKernelTask *next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "expecting next task1");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "expecting next task2");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "expecting next task3");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "expecting next task1 again (endless looping)");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "expecting next task2 again (endless looping)");
 
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "expecting next task3 again (endless looping)");
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "expecting next task1 again (endless looping)");
 }
 
@@ -213,15 +213,15 @@ TEST(SwitchStrategyPreemptionThreshold, Algorithm)
 
     kernel.AddTask(&task1);
 
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
-    IKernelTask *next = strategy->GetFirst();
+    IKernelTask *next = strategy->GetFirst<IKernelTask>();
 
     // --- Stage 1: 1 task only ---------------------------------------------
 
     for (int32_t i = 0; i < 5; i++)
     {
-        next = strategy->GetNext();
+        next = strategy->GetNext<IKernelTask>();
         CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Single task must always be selected");
     }
 
@@ -229,33 +229,33 @@ TEST(SwitchStrategyPreemptionThreshold, Algorithm)
 
     kernel.AddTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should be task1");
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "Next task should be task2");
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should wrap to task1");
 
     // --- Stage 3: add third task ------------------------------------------
 
     kernel.AddTask(&task3);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, next->GetUserTask(), "Next task should be task2");
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Next task should be task3");
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should wrap to task1");
 
     // --- Stage 4: remove a task -------------------------------------------
 
     kernel.RemoveTask(&task2);
 
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Next task should be task3 after removal");
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task1, next->GetUserTask(), "Next task should be task1 after removal");
-    next = strategy->GetNext();
+    next = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, next->GetUserTask(), "Next task should wrap to task3");
 }
 
@@ -264,7 +264,7 @@ TEST(SwitchStrategyPreemptionThreshold, HigherPriorityAlwaysWins)
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> low;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> high;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low);
@@ -272,12 +272,12 @@ TEST(SwitchStrategyPreemptionThreshold, HigherPriorityAlwaysWins)
 
     for (int32_t i = 0; i < 5; i++)
     {
-        CHECK_EQUAL_TEXT(&high, strategy->GetNext()->GetUserTask(), "low priority task must not run while high is ready");
+        CHECK_EQUAL_TEXT(&high, strategy->GetNext<IKernelTask>()->GetUserTask(), "low priority task must not run while high is ready");
     }
 
     kernel.RemoveTask(&high);
 
-    CHECK_EQUAL_TEXT(&low, strategy->GetNext()->GetUserTask(), "expecting low priority task once high is gone");
+    CHECK_EQUAL_TEXT(&low, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting low priority task once high is gone");
 }
 
 // ---------------------------------------------------------------------------- //
@@ -293,25 +293,25 @@ TEST(SwitchStrategyPreemptionThreshold, ThresholdBlocksPreemptionInBand)
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> b;  // inside band
     TaskMockW<PTS::MakeWeight(3, 3), ACCESS_USER> d;  // exactly at threshold: still blocked
     TaskMockW<PTS::MakeWeight(4, 4), ACCESS_USER> c;  // above threshold: preempts
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "expecting a (now holds its threshold)");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting a (now holds its threshold)");
 
     kernel.AddTask(&b);
     for (int32_t i = 0; i < 3; i++)
     {
-        CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "b (priority 2 <= threshold 3) must not preempt a");
+        CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "b (priority 2 <= threshold 3) must not preempt a");
     }
 
     kernel.AddTask(&d);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "d (priority 3 == threshold 3) must not preempt a");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "d (priority 3 == threshold 3) must not preempt a");
 
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c (priority 4 > threshold 3) must preempt a");
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c keeps running");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c (priority 4 > threshold 3) must preempt a");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c keeps running");
 }
 
 // Preempted held task is resumed before ready tasks inside its protected band.
@@ -322,28 +322,28 @@ TEST(SwitchStrategyPreemptionThreshold, HeldTaskResumesAfterPreemptor)
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> b;
     TaskMockW<PTS::MakeWeight(3, 3), ACCESS_USER> d;
     TaskMockW<PTS::MakeWeight(4, 4), ACCESS_USER> c;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    CHECK_EQUAL(&a, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&a, strategy->GetNext<IKernelTask>()->GetUserTask());
 
     kernel.AddTask(&b);
     kernel.AddTask(&d);
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c preempts a");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c preempts a");
 
     kernel.RemoveTask(&c);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a resumes before b and d (inside its band)");
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a keeps running");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a resumes before b and d (inside its band)");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a keeps running");
 
     kernel.RemoveTask(&d);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a still held, b waits");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a still held, b waits");
 
     // removing the holder releases the hold: next in priority order runs
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&b, strategy->GetNext()->GetUserTask(), "b runs once a is gone");
+    CHECK_EQUAL_TEXT(&b, strategy->GetNext<IKernelTask>()->GetUserTask(), "b runs once a is gone");
 }
 
 // A held task is never time-sliced: same-priority peers wait until it leaves.
@@ -352,7 +352,7 @@ TEST(SwitchStrategyPreemptionThreshold, HeldTaskNotTimeSliced)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> a;  // holds its threshold
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> peer;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
@@ -360,13 +360,13 @@ TEST(SwitchStrategyPreemptionThreshold, HeldTaskNotTimeSliced)
 
     for (int32_t i = 0; i < 5; i++)
     {
-        CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "held task must not be time-sliced");
+        CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "held task must not be time-sliced");
     }
 
     kernel.RemoveTask(&a);
 
-    CHECK_EQUAL_TEXT(&peer, strategy->GetNext()->GetUserTask(), "peer runs after the holder is removed");
-    CHECK_EQUAL_TEXT(&peer, strategy->GetNext()->GetUserTask(), "peer alone at its level");
+    CHECK_EQUAL_TEXT(&peer, strategy->GetNext<IKernelTask>()->GetUserTask(), "peer runs after the holder is removed");
+    CHECK_EQUAL_TEXT(&peer, strategy->GetNext<IKernelTask>()->GetUserTask(), "peer alone at its level");
 }
 
 // A task with threshold == priority never holds: same-priority peers are round-robin.
@@ -375,19 +375,19 @@ TEST(SwitchStrategyPreemptionThreshold, NoHoldWhenThresholdEqualsPriority)
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> a, b;
     TaskMockW<PTS::MakeWeight(3, 3), ACCESS_USER> high;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
     kernel.AddTask(&b);
 
-    CHECK_EQUAL(&a, strategy->GetNext()->GetUserTask());
-    CHECK_EQUAL(&b, strategy->GetNext()->GetUserTask());
-    CHECK_EQUAL(&a, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&a, strategy->GetNext<IKernelTask>()->GetUserTask());
+    CHECK_EQUAL(&b, strategy->GetNext<IKernelTask>()->GetUserTask());
+    CHECK_EQUAL(&a, strategy->GetNext<IKernelTask>()->GetUserTask());
 
     // higher priority task preempts immediately
     kernel.AddTask(&high);
-    CHECK_EQUAL(&high, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&high, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 // Nested holds: the highest-level holder defines the protected band.
@@ -398,30 +398,30 @@ TEST(SwitchStrategyPreemptionThreshold, NestedHolds)
     TaskMockW<PTS::MakeWeight(4, 5), ACCESS_USER> c;  // preempts a, holds band [4..5]
     TaskMockW<PTS::MakeWeight(5, 5), ACCESS_USER> x;  // inside c's band
     TaskMockW<PTS::MakeWeight(6, 6), ACCESS_USER> y;  // above c's threshold
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    CHECK_EQUAL(&a, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&a, strategy->GetNext<IKernelTask>()->GetUserTask());
 
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c preempts a");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c preempts a");
 
     kernel.AddTask(&x);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "x (5 <= threshold 5) must not preempt c");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "x (5 <= threshold 5) must not preempt c");
 
     kernel.AddTask(&y);
-    CHECK_EQUAL_TEXT(&y, strategy->GetNext()->GetUserTask(), "y (6 > threshold 5) must preempt c");
+    CHECK_EQUAL_TEXT(&y, strategy->GetNext<IKernelTask>()->GetUserTask(), "y (6 > threshold 5) must preempt c");
 
     kernel.RemoveTask(&y);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c resumes");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c resumes");
 
     kernel.RemoveTask(&x);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c still holds");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c still holds");
 
     kernel.RemoveTask(&c);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a resumes as the outer holder");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a resumes as the outer holder");
 }
 
 // ---------------------------------------------------------------------------- //
@@ -432,31 +432,31 @@ TEST(SwitchStrategyPreemptionThreshold, YieldHandsToSuccessor)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext(); // task1
-    IKernelTask *k2 = strategy->GetNext(); // task2
-    IKernelTask *k3 = strategy->GetNext(); // task3
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>(); // task1
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>(); // task2
+    IKernelTask *k3 = strategy->GetNext<IKernelTask>(); // task3
     CHECK_EQUAL(&task1, k1->GetUserTask());
     CHECK_EQUAL(&task2, k2->GetUserTask());
     CHECK_EQUAL(&task3, k3->GetUserTask());
 
     // cursor is on task3, task3 yields -> task1 (wrap-around)
-    CHECK_TRUE(strategy->OnTaskYield(k3));
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "expecting task1 after task3 yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k3));
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task1 after task3 yielded");
 
     // task1 yields -> task2
-    CHECK_TRUE(strategy->OnTaskYield(k1));
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "expecting task2 after task1 yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task2 after task1 yielded");
 
     // task2 yields -> task3
-    CHECK_TRUE(strategy->OnTaskYield(k2));
-    CHECK_EQUAL_TEXT(&task3, strategy->GetNext()->GetUserTask(), "expecting task3 after task2 yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k2));
+    CHECK_EQUAL_TEXT(&task3, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task3 after task2 yielded");
 
     // yielding task stays runnable
     CHECK_EQUAL(3, strategy->GetSize());
@@ -466,41 +466,41 @@ TEST(SwitchStrategyPreemptionThreshold, YieldMovesCursorOntoYieldingTask)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext(); // task1
-    IKernelTask *k2 = strategy->GetNext(); // task2 (cursor on task2)
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>(); // task1
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>(); // task2 (cursor on task2)
     CHECK_EQUAL(&task1, k1->GetUserTask());
     CHECK_EQUAL(&task2, k2->GetUserTask());
 
     // task1 yields while cursor is on task2: cursor jumps back to task1 -> task2 is selected again
-    CHECK_TRUE(strategy->OnTaskYield(k1));
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "expecting task2 (successor of task1)");
-    CHECK_EQUAL_TEXT(&task3, strategy->GetNext()->GetUserTask(), "expecting task3");
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "expecting task1");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task2 (successor of task1)");
+    CHECK_EQUAL_TEXT(&task3, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task3");
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting task1");
 }
 
 TEST(SwitchStrategyPreemptionThreshold, YieldSingleTask)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     for (int32_t i = 0; i < 3; i++)
     {
-        CHECK_TRUE(strategy->OnTaskYield(k1));
-        CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "alone at level: expecting task1 again");
+        CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+        CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "alone at level: expecting task1 again");
     }
 
     CHECK_EQUAL(1, strategy->GetSize());
@@ -511,31 +511,31 @@ TEST(SwitchStrategyPreemptionThreshold, YieldNeverSelectsLowerPriority)
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> low;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> high1, high2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low);
     kernel.AddTask(&high1);
     kernel.AddTask(&high2);
 
-    IKernelTask *kh1 = strategy->GetNext();
-    IKernelTask *kh2 = strategy->GetNext();
+    IKernelTask *kh1 = strategy->GetNext<IKernelTask>();
+    IKernelTask *kh2 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&high1, kh1->GetUserTask());
     CHECK_EQUAL(&high2, kh2->GetUserTask());
 
     // high-priority tasks ping-pong via yield, low-priority task never runs
     for (int32_t i = 0; i < 4; i++)
     {
-        CHECK_TRUE(strategy->OnTaskYield(kh2));
-        CHECK_EQUAL_TEXT(&high1, strategy->GetNext()->GetUserTask(), "expecting high1");
+        CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(kh2));
+        CHECK_EQUAL_TEXT(&high1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting high1");
 
-        CHECK_TRUE(strategy->OnTaskYield(kh1));
-        CHECK_EQUAL_TEXT(&high2, strategy->GetNext()->GetUserTask(), "expecting high2");
+        CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(kh1));
+        CHECK_EQUAL_TEXT(&high2, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting high2");
     }
 
     kernel.RemoveTask(&high1);
     kernel.RemoveTask(&high2);
-    CHECK_EQUAL(&low, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&low, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 // Yield releases the yielder's hold so same-priority peers are not blocked by it.
@@ -544,22 +544,22 @@ TEST(SwitchStrategyPreemptionThreshold, YieldReleasesHoldForPeer)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> a;    // holds its threshold when selected
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> peer;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
     kernel.AddTask(&peer);
 
-    IKernelTask *ka = strategy->GetNext();
+    IKernelTask *ka = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&a, ka->GetUserTask());
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a is held: it is selected again");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a is held: it is selected again");
 
-    CHECK_TRUE(strategy->OnTaskYield(ka));
-    CHECK_EQUAL_TEXT(&peer, strategy->GetNext()->GetUserTask(), "peer runs after a yielded");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(ka));
+    CHECK_EQUAL_TEXT(&peer, strategy->GetNext<IKernelTask>()->GetUserTask(), "peer runs after a yielded");
 
     // rotation continues and a is held again when it is re-selected
-    CHECK_EQUAL_TEXT(&a,    strategy->GetNext()->GetUserTask(), "a is selected by round-robin");
-    CHECK_EQUAL_TEXT(&a,    strategy->GetNext()->GetUserTask(), "a holds its threshold again");
+    CHECK_EQUAL_TEXT(&a,    strategy->GetNext<IKernelTask>()->GetUserTask(), "a is selected by round-robin");
+    CHECK_EQUAL_TEXT(&a,    strategy->GetNext<IKernelTask>()->GetUserTask(), "a holds its threshold again");
 }
 
 // Yield releases the hold: a ready task inside the former protected band may run.
@@ -568,23 +568,23 @@ TEST(SwitchStrategyPreemptionThreshold, YieldReleasesHoldForTaskInBand)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> a;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> b;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
 
-    IKernelTask *ka = strategy->GetNext();
+    IKernelTask *ka = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     kernel.AddTask(&b);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "b is blocked by a's threshold");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "b is blocked by a's threshold");
 
-    CHECK_TRUE(strategy->OnTaskYield(ka));
-    CHECK_EQUAL_TEXT(&b, strategy->GetNext()->GetUserTask(), "b runs once a yielded");
-    CHECK_EQUAL_TEXT(&b, strategy->GetNext()->GetUserTask(), "a (lower priority) does not run while b is ready");
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(ka));
+    CHECK_EQUAL_TEXT(&b, strategy->GetNext<IKernelTask>()->GetUserTask(), "b runs once a yielded");
+    CHECK_EQUAL_TEXT(&b, strategy->GetNext<IKernelTask>()->GetUserTask(), "a (lower priority) does not run while b is ready");
 
     kernel.RemoveTask(&b);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a runs when b is gone");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a runs when b is gone");
 }
 
 // Sleeping task is not in its runnable list: yield is not handled (kernel falls back to a sleep-yield).
@@ -612,17 +612,17 @@ static struct PTYieldSleepingContext
     bool                 result;
     size_t               size;
     PlatformTestMock    *platform;
-    ITaskSwitchStrategy *strategy;
+    sched::SwitchStrategyPT32 *strategy;
 
     void Process()
     {
         if (counter == 1)
         {
             // the only task is sleeping: ready bitmap is empty and GetFirst() returns it from the sleep list
-            IKernelTask *sleeping = strategy->GetFirst();
+            IKernelTask *sleeping = strategy->GetFirst<IKernelTask>();
 
             size   = strategy->GetSize();
-            result = strategy->OnTaskYield(sleeping);
+            result = strategy->OnTaskYield<IKernelTask>(sleeping);
             called = true;
         }
 
@@ -672,33 +672,33 @@ TEST(SwitchStrategyPreemptionThreshold, WeightChangeMovesTaskBetweenLevels)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> lo;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> mid;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&lo);
-    IKernelTask *klo = strategy->GetNext();
+    IKernelTask *klo = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&lo, klo->GetUserTask());
 
     kernel.AddTask(&mid);
-    CHECK_EQUAL_TEXT(&mid, strategy->GetNext()->GetUserTask(), "mid has higher priority");
+    CHECK_EQUAL_TEXT(&mid, strategy->GetNext<IKernelTask>()->GetUserTask(), "mid has higher priority");
 
     // boost lo above mid (priority inheritance)
     Weight old_weight = klo->GetWeight();
     klo->SetCurrentWeight(PTS::MakeWeight(3, 3));
-    strategy->OnTaskWeightChange(klo, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(klo, old_weight);
 
     CHECK_EQUAL(2, strategy->GetSize());
-    CHECK_EQUAL_TEXT(&lo, strategy->GetNext()->GetUserTask(), "boosted lo must run before mid");
-    CHECK_EQUAL_TEXT(&lo, strategy->GetNext()->GetUserTask(), "boosted lo is alone at its level");
+    CHECK_EQUAL_TEXT(&lo, strategy->GetNext<IKernelTask>()->GetUserTask(), "boosted lo must run before mid");
+    CHECK_EQUAL_TEXT(&lo, strategy->GetNext<IKernelTask>()->GetUserTask(), "boosted lo is alone at its level");
 
     // restore
     old_weight = klo->GetWeight();
     klo->SetCurrentWeight(NO_WEIGHT);
-    strategy->OnTaskWeightChange(klo, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(klo, old_weight);
 
     CHECK_EQUAL(2, strategy->GetSize());
-    CHECK_EQUAL_TEXT(&mid, strategy->GetNext()->GetUserTask(), "mid runs again after lo's boost is gone");
+    CHECK_EQUAL_TEXT(&mid, strategy->GetNext<IKernelTask>()->GetUserTask(), "mid runs again after lo's boost is gone");
 }
 
 // Inherited weight contributes only its priority: effective threshold is
@@ -709,38 +709,38 @@ TEST(SwitchStrategyPreemptionThreshold, WeightChangeKeepsConfiguredThresholdAndM
     TaskMockW<PTS::MakeWeight(1, 4), ACCESS_USER> a;  // configured band [1..4]
     TaskMockW<PTS::MakeWeight(4, 4), ACCESS_USER> c;
     TaskMockW<PTS::MakeWeight(5, 5), ACCESS_USER> d;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    IKernelTask *ka = strategy->GetNext(); // a becomes held on level 1
+    IKernelTask *ka = strategy->GetNext<IKernelTask>(); // a becomes held on level 1
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     // boost a to priority 3 with a waiter threshold that must be ignored (31)
     Weight old_weight = ka->GetWeight();
     ka->SetCurrentWeight(PTS::MakeWeight(3, 31));
-    strategy->OnTaskWeightChange(ka, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(ka, old_weight);
 
     // the hold migrated to level 3, effective threshold = max(4, 3) = 4
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "c (4 <= threshold 4) must not preempt boosted a");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "c (4 <= threshold 4) must not preempt boosted a");
 
     kernel.AddTask(&d);
-    CHECK_EQUAL_TEXT(&d, strategy->GetNext()->GetUserTask(), "d (5 > threshold 4) must preempt boosted a");
+    CHECK_EQUAL_TEXT(&d, strategy->GetNext<IKernelTask>()->GetUserTask(), "d (5 > threshold 4) must preempt boosted a");
 
     kernel.RemoveTask(&d);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "boosted a resumes");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "boosted a resumes");
 
     // restore: hold migrates back to level 1 (configured threshold 4 still protects against c)
     old_weight = ka->GetWeight();
     ka->SetCurrentWeight(NO_WEIGHT);
-    strategy->OnTaskWeightChange(ka, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(ka, old_weight);
 
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "restored a keeps its configured threshold");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "restored a keeps its configured threshold");
 
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c runs once a is gone");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c runs once a is gone");
 }
 
 // Hold follows a task to the new priority level: peers at the new level do not time-slice it.
@@ -749,27 +749,27 @@ TEST(SwitchStrategyPreemptionThreshold, WeightChangeHoldMigratedToNewLevel)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> a;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> peer;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    IKernelTask *ka = strategy->GetNext(); // held on level 1
+    IKernelTask *ka = strategy->GetNext<IKernelTask>(); // held on level 1
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     // boost a to priority 2 (threshold stays 3)
     const Weight old_weight = ka->GetWeight();
     ka->SetCurrentWeight(PTS::MakeWeight(2, 2));
-    strategy->OnTaskWeightChange(ka, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(ka, old_weight);
 
     kernel.AddTask(&peer);
 
     // if the hold was migrated, a is not time-sliced with its new level peer
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a runs");
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a is still held at the new level (no time-slicing)");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a runs");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a is still held at the new level (no time-slicing)");
 
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&peer, strategy->GetNext()->GetUserTask(), "peer runs after a is gone");
+    CHECK_EQUAL_TEXT(&peer, strategy->GetNext<IKernelTask>()->GetUserTask(), "peer runs after a is gone");
 }
 
 // A boost without a protected band does not create a hold.
@@ -778,23 +778,23 @@ TEST(SwitchStrategyPreemptionThreshold, WeightChangeWithoutBandDoesNotHold)
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> a;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> peer;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    IKernelTask *ka = strategy->GetNext();
+    IKernelTask *ka = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     const Weight old_weight = ka->GetWeight();
     ka->SetCurrentWeight(PTS::MakeWeight(2, 2));
-    strategy->OnTaskWeightChange(ka, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(ka, old_weight);
 
     kernel.AddTask(&peer);
 
     // a and peer are plain round-robin peers at level 2 (cursor was moved to the tail on AddTask)
-    IKernelTask *n1 = strategy->GetNext();
-    IKernelTask *n2 = strategy->GetNext();
+    IKernelTask *n1 = strategy->GetNext<IKernelTask>();
+    IKernelTask *n2 = strategy->GetNext<IKernelTask>();
     CHECK_TRUE_TEXT(n1->GetUserTask() != n2->GetUserTask(), "equal-priority tasks without a band must alternate");
 }
 
@@ -1032,27 +1032,27 @@ static struct PTRemoveSleepingContext
     size_t               size_final;
     IKernelTask         *next_removed;
     PlatformTestMock    *platform;
-    ITaskSwitchStrategy *strategy;
+    sched::SwitchStrategyPT32 *strategy;
 
     void Process()
     {
         if (counter == 1)
         {
             // the only task is sleeping: GetFirst() returns it from the sleep list
-            IKernelTask *sleeping = strategy->GetFirst();
+            IKernelTask *sleeping = strategy->GetFirst<IKernelTask>();
             CHECK_EQUAL(task, sleeping->GetUserTask());
 
             size_before = strategy->GetSize();
 
             // task is in m_sleep: RemoveTask() must unlink it from there
-            strategy->RemoveTask(sleeping);
+            strategy->RemoveTask<IKernelTask>(sleeping);
             size_removed = strategy->GetSize();
-            next_removed = strategy->GetNext(); // nothing runnable and nothing sleeping
+            next_removed = strategy->GetNext<IKernelTask>(); // nothing runnable and nothing sleeping
 
             // restore the original state: runnable first, then back to the sleep list
-            strategy->AddTask(sleeping);
+            strategy->AddTask<IKernelTask>(sleeping);
             size_readded = strategy->GetSize();
-            strategy->OnTaskSleep(sleeping);
+            strategy->OnTaskSleep<IKernelTask>(sleeping);
             size_final = strategy->GetSize();
 
             called = true;
@@ -1113,28 +1113,28 @@ static void CheckHighLevels()
     TaskMockW<StrategyT::MakeWeight(35, 35), ACCESS_USER>   b; // inside band
     TaskMockW<StrategyT::MakeWeight(40, 40), ACCESS_USER>   d; // exactly at threshold: still blocked
     TaskMockW<StrategyT::MakeWeight(TOP, TOP), ACCESS_USER> c; // above threshold: preempts
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "expecting a (now holds its threshold)");
+    CHECK_EQUAL_TEXT(&a, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting a (now holds its threshold)");
 
     kernel.AddTask(&b);
     kernel.AddTask(&d);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "b and d (priority <= threshold 40) must not preempt a");
+    CHECK_EQUAL_TEXT(&a, strategy->template GetNext<IKernelTask>()->GetUserTask(), "b and d (priority <= threshold 40) must not preempt a");
 
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c (above threshold) must preempt a");
+    CHECK_EQUAL_TEXT(&c, strategy->template GetNext<IKernelTask>()->GetUserTask(), "c (above threshold) must preempt a");
 
     kernel.RemoveTask(&c);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a resumes before b and d");
+    CHECK_EQUAL_TEXT(&a, strategy->template GetNext<IKernelTask>()->GetUserTask(), "a resumes before b and d");
 
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&d, strategy->GetNext()->GetUserTask(), "hold released: d (40) runs before b (35)");
+    CHECK_EQUAL_TEXT(&d, strategy->template GetNext<IKernelTask>()->GetUserTask(), "hold released: d (40) runs before b (35)");
 
     kernel.RemoveTask(&d);
-    CHECK_EQUAL_TEXT(&b, strategy->GetNext()->GetUserTask(), "b runs last");
+    CHECK_EQUAL_TEXT(&b, strategy->template GetNext<IKernelTask>()->GetUserTask(), "b runs last");
 }
 
 TEST(SwitchStrategyPreemptionThreshold, HighLevels64)
@@ -1177,28 +1177,28 @@ static void CheckWideLevels()
     TaskMockW<StrategyT::MakeWeight(500, 500), ACCESS_USER> b; // inside band
     TaskMockW<StrategyT::MakeWeight(700, 700), ACCESS_USER> d; // exactly at threshold: still blocked
     TaskMockW<StrategyT::MakeWeight(TOP, TOP), ACCESS_USER> c; // above threshold: preempts
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "expecting a (now holds its threshold)");
+    CHECK_EQUAL_TEXT(&a, strategy->template GetNext<IKernelTask>()->GetUserTask(), "expecting a (now holds its threshold)");
 
     kernel.AddTask(&b);
     kernel.AddTask(&d);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "b and d (priority <= threshold 700) must not preempt a");
+    CHECK_EQUAL_TEXT(&a, strategy->template GetNext<IKernelTask>()->GetUserTask(), "b and d (priority <= threshold 700) must not preempt a");
 
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c (above threshold) must preempt a");
+    CHECK_EQUAL_TEXT(&c, strategy->template GetNext<IKernelTask>()->GetUserTask(), "c (above threshold) must preempt a");
 
     kernel.RemoveTask(&c);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a resumes before b and d");
+    CHECK_EQUAL_TEXT(&a, strategy->template GetNext<IKernelTask>()->GetUserTask(), "a resumes before b and d");
 
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&d, strategy->GetNext()->GetUserTask(), "hold released: d (700) runs before b (500)");
+    CHECK_EQUAL_TEXT(&d, strategy->template GetNext<IKernelTask>()->GetUserTask(), "hold released: d (700) runs before b (500)");
 
     kernel.RemoveTask(&d);
-    CHECK_EQUAL_TEXT(&b, strategy->GetNext()->GetUserTask(), "b runs last");
+    CHECK_EQUAL_TEXT(&b, strategy->template GetNext<IKernelTask>()->GetUserTask(), "b runs last");
 }
 
 TEST(SwitchStrategyPreemptionThreshold, WideLevels1024)
@@ -1242,33 +1242,33 @@ TEST(SwitchStrategyPreemptionThreshold, WeightChangeWideLevels)
     Kernel<KERNEL_DYNAMIC, 2, PT1024, PlatformTestMock> kernel;
     TaskMockW<PT1024::MakeWeight(1, 1), ACCESS_USER>     lo;
     TaskMockW<PT1024::MakeWeight(300, 300), ACCESS_USER> mid;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&lo);
-    IKernelTask *klo = strategy->GetNext();
+    IKernelTask *klo = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&lo, klo->GetUserTask());
 
     kernel.AddTask(&mid);
-    CHECK_EQUAL_TEXT(&mid, strategy->GetNext()->GetUserTask(), "mid has higher priority");
+    CHECK_EQUAL_TEXT(&mid, strategy->GetNext<IKernelTask>()->GetUserTask(), "mid has higher priority");
 
     // boost lo above mid (priority inheritance)
     Weight old_weight = klo->GetWeight();
     klo->SetCurrentWeight(PT1024::MakeWeight(900, 900));
-    strategy->OnTaskWeightChange(klo, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(klo, old_weight);
 
     CHECK_EQUAL(2, strategy->GetSize());
-    CHECK_EQUAL_TEXT(&lo, strategy->GetNext()->GetUserTask(), "boosted lo must run before mid");
-    CHECK_EQUAL_TEXT(&lo, strategy->GetNext()->GetUserTask(), "boosted lo is alone at its level");
+    CHECK_EQUAL_TEXT(&lo, strategy->GetNext<IKernelTask>()->GetUserTask(), "boosted lo must run before mid");
+    CHECK_EQUAL_TEXT(&lo, strategy->GetNext<IKernelTask>()->GetUserTask(), "boosted lo is alone at its level");
 
     // restore
     old_weight = klo->GetWeight();
     klo->SetCurrentWeight(NO_WEIGHT);
-    strategy->OnTaskWeightChange(klo, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(klo, old_weight);
 
     CHECK_EQUAL(2, strategy->GetSize());
-    CHECK_EQUAL_TEXT(&mid, strategy->GetNext()->GetUserTask(), "mid runs again after lo's boost is gone");
+    CHECK_EQUAL_TEXT(&mid, strategy->GetNext<IKernelTask>()->GetUserTask(), "mid runs again after lo's boost is gone");
 }
 
 // Effective threshold = max(configured threshold, current priority) with values above 8 bits, the
@@ -1279,38 +1279,38 @@ TEST(SwitchStrategyPreemptionThreshold, WeightChangeKeepsConfiguredThresholdWide
     TaskMockW<PT1024::MakeWeight(1, 700), ACCESS_USER>   a; // configured band [1..700]
     TaskMockW<PT1024::MakeWeight(700, 700), ACCESS_USER> c;
     TaskMockW<PT1024::MakeWeight(701, 701), ACCESS_USER> d;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
 
     kernel.AddTask(&a);
-    IKernelTask *ka = strategy->GetNext(); // a becomes held on level 1
+    IKernelTask *ka = strategy->GetNext<IKernelTask>(); // a becomes held on level 1
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     // boost a to priority 500 with a waiter threshold that must be ignored (1023)
     Weight old_weight = ka->GetWeight();
     ka->SetCurrentWeight(PT1024::MakeWeight(500, 1023));
-    strategy->OnTaskWeightChange(ka, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(ka, old_weight);
 
     // the hold migrated to level 500, effective threshold = max(700, 500) = 700
     kernel.AddTask(&c);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "c (700 <= threshold 700) must not preempt boosted a");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "c (700 <= threshold 700) must not preempt boosted a");
 
     kernel.AddTask(&d);
-    CHECK_EQUAL_TEXT(&d, strategy->GetNext()->GetUserTask(), "d (701 > threshold 700) must preempt boosted a");
+    CHECK_EQUAL_TEXT(&d, strategy->GetNext<IKernelTask>()->GetUserTask(), "d (701 > threshold 700) must preempt boosted a");
 
     kernel.RemoveTask(&d);
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "boosted a resumes");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "boosted a resumes");
 
     // restore: hold migrates back to level 1 (configured threshold 700 still protects against c)
     old_weight = ka->GetWeight();
     ka->SetCurrentWeight(NO_WEIGHT);
-    strategy->OnTaskWeightChange(ka, old_weight);
+    strategy->OnTaskWeightChange<IKernelTask>(ka, old_weight);
 
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "restored a keeps its configured threshold");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "restored a keeps its configured threshold");
 
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&c, strategy->GetNext()->GetUserTask(), "c runs once a is gone");
+    CHECK_EQUAL_TEXT(&c, strategy->GetNext<IKernelTask>()->GetUserTask(), "c runs once a is gone");
 }
 
 // Run-time threshold change with priority/threshold above 8 bits: the previous threshold is decoded in full.
@@ -1401,7 +1401,7 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceGetNextSticky)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
@@ -1410,7 +1410,7 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceGetNextSticky)
 
     for (int32_t i = 0; i < 5; i++)
     {
-        CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "sticky: task1 keeps the CPU without a rotation request");
+        CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "sticky: task1 keeps the CPU without a rotation request");
     }
 }
 
@@ -1419,52 +1419,52 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceAddTaskDoesNotMoveCursor)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "new tasks must queue behind the running task");
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "new tasks must queue behind the running task");
 
     // rotation visits the new tasks in the order they were added
-    CHECK_TRUE(strategy->OnTaskTimeSlice(k1));
-    CHECK_EQUAL(&task2, strategy->GetNext()->GetUserTask());
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
+    CHECK_EQUAL(&task2, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 TEST(SwitchStrategyPreemptionThreshold, TimesliceRotatesOnTimeSlice)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     // slice of task1 expired -> task2, sticky afterwards
-    CHECK_TRUE(strategy->OnTaskTimeSlice(k1));
-    IKernelTask *k2 = strategy->GetNext();
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task2, k2->GetUserTask(), "expecting task2 after task1's slice");
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "task2 keeps the CPU");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "task2 keeps the CPU");
 
     // -> task3
-    CHECK_TRUE(strategy->OnTaskTimeSlice(k2));
-    IKernelTask *k3 = strategy->GetNext();
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k2));
+    IKernelTask *k3 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&task3, k3->GetUserTask(), "expecting task3 after task2's slice");
 
     // -> task1 (wrap-around)
-    CHECK_TRUE(strategy->OnTaskTimeSlice(k3));
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "expecting wrap-around to task1");
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k3));
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "expecting wrap-around to task1");
 
     // time-slicing does not change the task set
     CHECK_EQUAL(3, strategy->GetSize());
@@ -1476,24 +1476,24 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceNeverSelectsLowerPriority)
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> low;
     TaskMockW<PTS::MakeWeight(2, 2), ACCESS_USER> high1, high2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&low);
     kernel.AddTask(&high1);
     kernel.AddTask(&high2);
 
-    IKernelTask *k = strategy->GetNext();
+    IKernelTask *k = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&high1, k->GetUserTask());
 
     for (int32_t i = 0; i < 4; i++)
     {
-        CHECK_TRUE(strategy->OnTaskTimeSlice(k));
-        k = strategy->GetNext();
+        CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k));
+        k = strategy->GetNext<IKernelTask>();
         CHECK_EQUAL_TEXT(&high2, k->GetUserTask(), "expecting high2");
 
-        CHECK_TRUE(strategy->OnTaskTimeSlice(k));
-        k = strategy->GetNext();
+        CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k));
+        k = strategy->GetNext<IKernelTask>();
         CHECK_EQUAL_TEXT(&high1, k->GetUserTask(), "expecting high1, low must not run");
     }
 }
@@ -1503,18 +1503,18 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceSingleTask)
 {
     Kernel<KERNEL_DYNAMIC, 1, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     for (int32_t i = 0; i < 3; i++)
     {
-        CHECK_FALSE_TEXT(strategy->OnTaskTimeSlice(k1), "no same-priority peer: nothing to rotate to");
-        CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "alone at level: expecting task1 again");
+        CHECK_FALSE_TEXT(strategy->OnTaskTimeSlice<IKernelTask>(k1), "no same-priority peer: nothing to rotate to");
+        CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "alone at level: expecting task1 again");
     }
 
     CHECK_EQUAL(1, strategy->GetSize());
@@ -1526,24 +1526,24 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceLoneTaskNoStaleRotation)
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> a, b;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
 
-    IKernelTask *ka = strategy->GetNext();
+    IKernelTask *ka = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     // slice expired while alone, GetNext() is not called afterwards (e.g. a higher level was served)
-    CHECK_FALSE(strategy->OnTaskTimeSlice(ka));
+    CHECK_FALSE(strategy->OnTaskTimeSlice<IKernelTask>(ka));
 
     kernel.AddTask(&b);
 
-    CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a keeps the CPU: no stale rotation request");
+    CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a keeps the CPU: no stale rotation request");
 
     // the next real expiry rotates to b
-    CHECK_TRUE(strategy->OnTaskTimeSlice(ka));
-    CHECK_EQUAL(&b, strategy->GetNext()->GetUserTask());
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(ka));
+    CHECK_EQUAL(&b, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 // A held task is never time-sliced, peers wait until it leaves the runnable set.
@@ -1552,23 +1552,23 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceHeldTaskNotRotated)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> a;  // holds its threshold when selected
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> peer;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
     kernel.AddTask(&peer);
 
-    IKernelTask *ka = strategy->GetNext();
+    IKernelTask *ka = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&a, ka->GetUserTask());
 
     for (int32_t i = 0; i < 3; i++)
     {
-        CHECK_FALSE_TEXT(strategy->OnTaskTimeSlice(ka), "held task must not be time-sliced");
-        CHECK_EQUAL_TEXT(&a, strategy->GetNext()->GetUserTask(), "a keeps the CPU");
+        CHECK_FALSE_TEXT(strategy->OnTaskTimeSlice<IKernelTask>(ka), "held task must not be time-sliced");
+        CHECK_EQUAL_TEXT(&a, strategy->GetNext<IKernelTask>()->GetUserTask(), "a keeps the CPU");
     }
 
     kernel.RemoveTask(&a);
-    CHECK_EQUAL_TEXT(&peer, strategy->GetNext()->GetUserTask(), "peer runs after the holder is removed");
+    CHECK_EQUAL_TEXT(&peer, strategy->GetNext<IKernelTask>()->GetUserTask(), "peer runs after the holder is removed");
 }
 
 // Unlike OnTaskYield(), a time slice does not release the hold: after rotation by yield the
@@ -1578,51 +1578,51 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceYieldReleasesHold)
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 3), ACCESS_USER> a;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> peer;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&a);
     kernel.AddTask(&peer);
 
-    IKernelTask *ka = strategy->GetNext();
+    IKernelTask *ka = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&a, ka->GetUserTask());
-    CHECK_FALSE(strategy->OnTaskTimeSlice(ka)); // held: no rotation
+    CHECK_FALSE(strategy->OnTaskTimeSlice<IKernelTask>(ka)); // held: no rotation
 
     // yield releases the hold and rotates to the peer
-    CHECK_TRUE(strategy->OnTaskYield(ka));
-    IKernelTask *kpeer = strategy->GetNext();
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(ka));
+    IKernelTask *kpeer = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL_TEXT(&peer, kpeer->GetUserTask(), "peer runs after a yielded");
-    CHECK_EQUAL_TEXT(&peer, strategy->GetNext()->GetUserTask(), "sticky: peer keeps the CPU");
+    CHECK_EQUAL_TEXT(&peer, strategy->GetNext<IKernelTask>()->GetUserTask(), "sticky: peer keeps the CPU");
 
     // peer's slice expired -> a, which is held again when re-selected
-    CHECK_TRUE(strategy->OnTaskTimeSlice(kpeer));
-    CHECK_EQUAL(&a, strategy->GetNext()->GetUserTask());
-    CHECK_FALSE_TEXT(strategy->OnTaskTimeSlice(ka), "a holds its threshold again");
-    CHECK_EQUAL(&a, strategy->GetNext()->GetUserTask());
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(kpeer));
+    CHECK_EQUAL(&a, strategy->GetNext<IKernelTask>()->GetUserTask());
+    CHECK_FALSE_TEXT(strategy->OnTaskTimeSlice<IKernelTask>(ka), "a holds its threshold again");
+    CHECK_EQUAL(&a, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 TEST(SwitchStrategyPreemptionThreshold, TimesliceYieldRotates)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     // yield hands the CPU to the successor, sticky afterwards
-    CHECK_TRUE(strategy->OnTaskYield(k1));
-    IKernelTask *k2 = strategy->GetNext();
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+    IKernelTask *k2 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task2, k2->GetUserTask());
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "sticky after yield");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "sticky after yield");
 
-    CHECK_TRUE(strategy->OnTaskYield(k2));
-    CHECK_EQUAL(&task3, strategy->GetNext()->GetUserTask());
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k2));
+    CHECK_EQUAL(&task3, strategy->GetNext<IKernelTask>()->GetUserTask());
 
     CHECK_EQUAL(3, strategy->GetSize());
 }
@@ -1632,19 +1632,19 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceRemoveRunningTask)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    CHECK_EQUAL(&task1, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&task1, strategy->GetNext<IKernelTask>()->GetUserTask());
 
     kernel.RemoveTask(&task1);
 
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "successor of the removed task runs next");
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "sticky");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "successor of the removed task runs next");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "sticky");
     CHECK_EQUAL(2, strategy->GetSize());
 }
 
@@ -1653,22 +1653,22 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceRemoveOtherTask)
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
     kernel.RemoveTask(&task2);
 
-    CHECK_EQUAL_TEXT(&task1, strategy->GetNext()->GetUserTask(), "running task keeps the CPU");
+    CHECK_EQUAL_TEXT(&task1, strategy->GetNext<IKernelTask>()->GetUserTask(), "running task keeps the CPU");
 
-    CHECK_TRUE(strategy->OnTaskTimeSlice(k1));
-    CHECK_EQUAL_TEXT(&task3, strategy->GetNext()->GetUserTask(), "task2 is gone: rotation goes to task3");
+    CHECK_TRUE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
+    CHECK_EQUAL_TEXT(&task3, strategy->GetNext<IKernelTask>()->GetUserTask(), "task2 is gone: rotation goes to task3");
 }
 
 // A pending rotation request must not survive the level becoming empty.
@@ -1676,25 +1676,25 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceRotationRequestClearedWhenLevel
 {
     Kernel<KERNEL_DYNAMIC, 3, sched::SwitchStrategyPT32_TS, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2, task3;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
-    CHECK_TRUE(strategy->OnTaskYield(k1)); // rotation requested, not consumed yet
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1)); // rotation requested, not consumed yet
 
     kernel.RemoveTask(&task1);
-    CHECK_EQUAL(0, strategy->GetNext());
+    CHECK_EQUAL(0, strategy->GetNext<IKernelTask>());
 
     // new tasks at the same level: the first one added must run first (no stale rotation request)
     kernel.AddTask(&task2);
     kernel.AddTask(&task3);
 
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "stale rotation request must have been dropped");
-    CHECK_EQUAL_TEXT(&task2, strategy->GetNext()->GetUserTask(), "sticky");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "stale rotation request must have been dropped");
+    CHECK_EQUAL_TEXT(&task2, strategy->GetNext<IKernelTask>()->GetUserTask(), "sticky");
 }
 
 // Strategy without TIMESLICE: OnTaskTimeSlice() is not supported and the 1-tick round-robin is unchanged.
@@ -1702,19 +1702,19 @@ TEST(SwitchStrategyPreemptionThreshold, TimesliceUnsupportedWithoutTimesliceStra
 {
     Kernel<KERNEL_DYNAMIC, 2, sched::SwitchStrategyPT32, PlatformTestMock> kernel;
     TaskMockW<PTS::MakeWeight(1, 1), ACCESS_USER> task1, task2;
-    ITaskSwitchStrategy *strategy = kernel.GetSwitchStrategy();
+    auto *strategy = kernel.GetSwitchStrategy();
 
     kernel.Initialize();
     kernel.AddTask(&task1);
     kernel.AddTask(&task2);
 
-    IKernelTask *k1 = strategy->GetNext();
+    IKernelTask *k1 = strategy->GetNext<IKernelTask>();
     CHECK_EQUAL(&task1, k1->GetUserTask());
 
-    CHECK_FALSE(strategy->OnTaskTimeSlice(k1));
+    CHECK_FALSE(strategy->OnTaskTimeSlice<IKernelTask>(k1));
 
-    CHECK_EQUAL(&task2, strategy->GetNext()->GetUserTask());
-    CHECK_EQUAL(&task1, strategy->GetNext()->GetUserTask());
+    CHECK_EQUAL(&task2, strategy->GetNext<IKernelTask>()->GetUserTask());
+    CHECK_EQUAL(&task1, strategy->GetNext<IKernelTask>()->GetUserTask());
 }
 
 // A sleeping task is not in its runnable list: rotation is not performed for it.
@@ -1738,14 +1738,14 @@ static struct PTTimesliceSleepingContext
     bool                 called;
     bool                 result;
     PlatformTestMock    *platform;
-    ITaskSwitchStrategy *strategy;
+    sched::SwitchStrategyPT32_TS *strategy;
 
     void Process()
     {
         if (counter == 1)
         {
             // the only task is sleeping (entry tick done): it is in the strategy's sleep list
-            result = strategy->OnTaskTimeSlice(strategy->GetFirst());
+            result = strategy->OnTaskTimeSlice<IKernelTask>(strategy->GetFirst<IKernelTask>());
             called = true;
         }
 

@@ -323,6 +323,38 @@ public:
 
         bool unlinked = false;
 
+        // open list: patch the neighbours and the ends, nothing to repair afterwards
+        if __stk_constexpr_cpp17 (!TClosedLoop)
+        {
+            DLEntryType *const next = entry->m_next;
+            DLEntryType *const prev = entry->m_prev;
+
+            if (prev != nullptr)
+            {
+                prev->m_next = next;
+            }
+            else
+            {
+                m_first = next;
+            }
+
+            if (next != nullptr)
+            {
+                next->m_prev = prev;
+            }
+            else
+            {
+                m_last = prev;
+            }
+
+            entry->m_head = nullptr;
+            entry->m_next = nullptr;
+            entry->m_prev = nullptr;
+            --m_count;
+            unlinked = true;
+        }
+        else
+
         if __stk_constexpr_cpp17 (TClosedLoop)
         {
             // fast path: removing from a ring with 2+ entries. Splicing the neighbours together keeps
@@ -405,6 +437,31 @@ public:
 
         bool linked = false;
 
+        // open list, append (LinkBack): the common case of the wait and sleep lists
+        if __stk_constexpr_cpp17 (!TClosedLoop)
+        {
+            if ((next == nullptr) && (prev == m_last))
+            {
+                entry->m_head = this;
+                entry->m_prev = prev;
+                entry->m_next = nullptr;
+
+                if (prev != nullptr)
+                {
+                    prev->m_next = entry;
+                }
+                else
+                {
+                    m_first = entry;
+                }
+
+                m_last = entry;
+                ++m_count;
+                linked = true;
+            }
+        }
+        else
+
         if __stk_constexpr_cpp17 (TClosedLoop)
         {
             // fast path: append to a non-empty ring (LinkBack). The result is identical to the generic
@@ -438,8 +495,10 @@ public:
             {
                 m_first = entry;
             }
-            else if (m_first == entry->m_next)
+            else if ((m_first == entry->m_next) && (m_last != entry->m_prev))
             {
+                // entry became the new first one (when it is also placed after the last one, i.e. between the last
+                // and the first entry of a ring, it is appended and the first one is kept)
                 m_first = entry;
             }
             else

@@ -20,7 +20,7 @@
  *    functions, helper classes, s_Tasks and s_KernelMap are placed into an anonymous namespace.
  *  - Remaining, intentional deviations:
  *      Rule 3-9-2     : 'int32_t' is used in static_cast<int32_t>() of the C/C++ enum consistency checks.
- *      Rule 5-2-5     : const_cast in stk_kernel_is_schedulable() (IKernel::GetSwitchStrategy() is non-const).
+ *      Rule 5-2-5     : const_cast in stk_kernel_is_schedulable() (IKernel::EnumerateKernelTasks() is non-const).
  *      Rule 5-2-7/8/9 : reinterpret_cast (via void *) in the Cast*() helpers converting between
  *                       the opaque C handles (stk_kernel_t, stk_task_t) and their C++ objects.
  *      Rule 7-3-1     : stk_task_t is declared in the global namespace; the C API handle must be
@@ -537,8 +537,14 @@ bool stk_kernel_is_schedulable(const stk_kernel_t *k)
 {
     STK_ASSERT(k != nullptr);
 
-    return sched::SchedulabilityCheck::IsSchedulableWCRT<STK_C_KERNEL_MAX_TASKS>(
-        const_cast<IKernel *>(CastCToKernelInterfaceConst(k))->GetSwitchStrategy());
+    // the strategy type is not known here (type-erased IKernel): the analysis needs only the sorted
+    // task list which is reached through any kernel task of the set
+    IKernelTask *first = nullptr;
+    const size_t count = const_cast<IKernel *>(CastCToKernelInterfaceConst(k))->EnumerateKernelTasks(ArrayView<IKernelTask *>(&first, 1U));
+
+    STK_ASSERT(count == 1U);
+
+    return sched::SchedulabilityCheck::IsSchedulableWCRTList<STK_C_KERNEL_MAX_TASKS>(first->GetHead());
 }
 
 stk_add_result_t stk_kernel_add_task(stk_kernel_t *k, stk_task_t *tsk)
