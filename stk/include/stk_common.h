@@ -2235,7 +2235,7 @@ public:
         \param[in] tid: Id of the task which inherits (e.g. the new owner of a mutex after the ownership handover).
         \param[in] sobj: Synchronization object whose wait list is searched for the highest weight.
         \note      The weight is applied only if the highest waiter weight is higher than the current weight of \a tid
-                   (see ISyncObject::FindWeightHigherThan), otherwise noop (also if nobody is waiting).
+                   (the highest weight among the waiters of the object, if it is higher), otherwise noop (also if nobody is waiting).
         \return    true of inherited, false otherwise.
         \note      Done by the kernel, wait objects are never accessed by the caller.
         \note      Must be called inside the critical section (see \a hw::CriticalSection).

@@ -114,6 +114,16 @@ static inline void TestExpectAssert(Fn fn)
     }
 }
 
+/*! \brief     Call IKernelService::Wait() the way the sync primitives do.
+    \note      Contract of IKernelService::Wait() and WaitEventFlags(): the caller holds the critical section, the kernel
+               does not enter it itself (the primitives pass their own ScopedCriticalSection as the mutex).
+*/
+static inline EWaitResult TestWait(IKernelService *service, ISyncObject *sobj, IMutex *mutex, Timeout timeout)
+{
+    const sync::ScopedCriticalSection cs_;
+    return service->Wait(sobj, mutex, timeout);
+}
+
 /*! \class PlatformTestMock
     \brief IPlatform mock.
 */
@@ -639,7 +649,10 @@ public:
 
     EWaitResult EventTaskWait(Word sp, ISyncObject *s, IMutex *m, Timeout t)
     {
-        return BaseType::OnTaskWait(sp, s, m, t);
+        // contract of OnTaskWait(): the caller holds the critical section
+        const sync::ScopedCriticalSection cs_;
+
+        return BaseType::OnTaskWait(sp, s, m, t, 0U, 0U);
     }
 };
 
