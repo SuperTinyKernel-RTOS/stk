@@ -3335,7 +3335,7 @@ protected:
 
     // note: reference by one caller, can be fully inlined without an overhead
     EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, IMutex *mutex, Timeout timeout,
-        EventFlagsType ef_flags = 0U, uint32_t ef_options = 0U)
+        EventFlagsType ef_flags, uint32_t ef_options)
     {
         STK_ASSERT(IsSyncMode());
         STK_ASSERT(timeout != 0);        // API contract: caller must not be in ISR
@@ -3348,11 +3348,8 @@ protected:
 
         typename KernelTask::WaitObject &wait_obj = task->m_wait_obj[0];
 
-        // critical section: avoid race with OnTick (mutex locked by the caller of OnTaskWait does not
-        // necessarily mask interrupts, e.g. sync::Mutex passed to sync::ConditionVariable::Wait())
+        // critical section is held externallly to avoid race with OnTick
         {
-            const hw::CriticalSection::ScopedLock cs_;
-
             // configure waiting (event flags condition is evaluated by KernelService::WakeSatisfied)
             wait_obj.SetupWait(sync_obj, timeout, ef_flags, ef_options);
 
@@ -3379,12 +3376,12 @@ protected:
             SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_WAIT);
         #endif
 
-            // unlock mutex locked externally, so that we could wait in a busy-waiting loop
-            mutex->Unlock();
-
             // must be last: the kernel no longer treats the caller as the running task after this call
             m_platform.ForceContextSwitch(task->GetTid());
         }
+
+        // unlock mutex locked externally, so that we could wait in a busy-waiting loop
+        mutex->Unlock();
 
         // note: we do not spin long here, kernel will switch this task out from scheduling on the next tick
         task->BusyWaitWhileSleeping();
