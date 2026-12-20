@@ -1432,19 +1432,19 @@ protected:
             }
         }
 
-        EWaitResult Wait(ISyncObject *sobj, IMutex *mutex, Timeout ticks) override
+        EWaitResult Wait(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout ticks) override
         {
-            return WaitImpl(sobj, mutex, ticks, 0U, 0U);
+            return WaitImpl(sobj, cs_ses, ticks, 0U, 0U);
         }
 
-        EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout ticks, EventFlagsType flags,
+        EWaitResult WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout ticks, EventFlagsType flags,
             uint32_t options) override
         {
-            return WaitImpl(sobj, mutex, ticks, flags, options);
+            return WaitImpl(sobj, cs_ses, ticks, flags, options);
         }
 
         // the only caller of OnTaskWait(), shared by Wait() and WaitEventFlags()
-        EWaitResult WaitImpl(ISyncObject *sobj, IMutex *mutex, Timeout ticks, EventFlagsType ef_flags,
+        EWaitResult WaitImpl(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout ticks, EventFlagsType ef_flags,
             uint32_t ef_options)
         {
             EWaitResult result = WAIT_RESULT_FAIL;
@@ -1453,7 +1453,7 @@ protected:
             {
                 if (!m_kernel->IsLocked())
                 {
-                    result = m_kernel->OnTaskWait(GetCallerSP(), sobj, mutex, ticks, ef_flags, ef_options);
+                    result = m_kernel->OnTaskWait(GetCallerSP(), sobj, cs_ses, ticks, ef_flags, ef_options);
                 }
                 else
                 {
@@ -3334,13 +3334,12 @@ protected:
     }
 
     // note: reference by one caller, can be fully inlined without an overhead
-    EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, IMutex *mutex, Timeout timeout,
+    EWaitResult OnTaskWait(Word caller_SP, ISyncObject *sync_obj, CriticalSectionSession cs_ses, Timeout timeout,
         EventFlagsType ef_flags, uint32_t ef_options)
     {
         STK_ASSERT(IsSyncMode());
         STK_ASSERT(timeout != 0);        // API contract: caller must not be in ISR
         STK_ASSERT(sync_obj != nullptr); // API contract: ISyncObject instance must be provided
-        STK_ASSERT(mutex != nullptr);    // API contract: IMutex instance must be provided
         STK_ASSERT((sync_obj->GetHead() == nullptr) || (sync_obj->GetHead() == &m_sync_list[0]));
 
         KernelTask *const task = GetTaskBySP(caller_SP);
@@ -3348,10 +3347,9 @@ protected:
 
         typename KernelTask::WaitObject &wait_obj = task->m_wait_obj[0];
 
-        // critical section is held externallly to avoid race with OnTick
+        // the critical section is held by the caller (cs_ses is its session token), it protects the state of
+        // the sync object and avoids the race with OnTick and with the waking side
         {
-            const hw::CriticalSection::ScopedLock cs_;
-
             // configure waiting (event flags condition is evaluated by KernelService::WakeSatisfied)
             wait_obj.SetupWait(sync_obj, timeout, ef_flags, ef_options);
 
@@ -3378,24 +3376,25 @@ protected:
             SEGGER_SYSVIEW_OnTaskStopReady(task->GetUserStackPtr()->tid.Value, TRACE_EVENT_WAIT);
         #endif
 
-            // unlock mutex locked externally, so that we could wait in a busy-waiting loop
-            mutex->Unlock();
-
             // must be last: the kernel no longer treats the caller as the running task after this call
             m_platform.ForceContextSwitch(task->GetTid());
         }
 
+        // exit the critical section entered by the caller, so that we could wait in a busy-waiting loop
+        hw::CriticalSection::Exit(cs_ses);
+
         // note: we do not spin long here, kernel will switch this task out from scheduling on the next tick
         task->BusyWaitWhileSleeping();
 
-        // extract & clear this wait's result BEFORE mutex->Lock(): a contended Lock() recurses
-        // into OnTaskWait() and reuses this same per-task WaitObject, which would otherwise
-        // silently overwrite/clear our still-unread result
+        // extract & clear this wait's result, the per-task WaitObject is reused by the next wait of this task
         const EWaitResult result = wait_obj.GetWaitResult();
         wait_obj.ClearState();
 
-        // re-lock mutex when returning to the task's execution space
-        mutex->Lock();
+        // re-enter the critical section when returning to the task's execution space: the session token
+        // is unchanged (it encodes the privilege path of the caller, which is the same after the wake)
+        const hw::CriticalSection::Session ses = hw::CriticalSection::Enter(cs_ses);
+        STK_ASSERT(ses == cs_ses);
+        STK_UNUSED(ses);
 
         return result;
     }

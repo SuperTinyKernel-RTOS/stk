@@ -60,6 +60,7 @@ static volatile int32_t g_AcquisitionOrder[_STK_CV_TEST_TASKS_MAX] = {0};
 static volatile int32_t g_OrderIndex    = 0;
 static volatile bool    g_TestComplete  = false;
 static volatile int32_t g_InstancesDone = 0;
+static volatile int32_t g_CsState       = 0; // CriticalSectionWaitTask: 0 = idle, 1 = consumer waits, 2 = producer ran inside the critical section
 
 // Kernel (ConditionVariable requires KERNEL_SYNC)
 static Kernel<KERNEL_DYNAMIC | KERNEL_SYNC, _STK_CV_TEST_TASKS_MAX, sched::SwitchStrategyRR, PlatformDefault> g_Kernel;
@@ -475,6 +476,80 @@ private:
             }
 
             g_TestMutex.Unlock();
+        }
+    }
+};
+
+/*! \class CriticalSectionWaitTask
+    \brief Tests Wait(ScopedCriticalSection &): the critical section is released while the task is blocked and is
+           held again when Wait() returns, on both the signaled and the timeout path.
+    \note  Consumer (task 1) enters the critical section and waits on it. The producer (task 0) can enter the
+           critical section only if the kernel has exited it for the consumer's wait: it publishes that through
+           g_CsState and notifies from inside it. The consumer checks that the state changed by the producer is
+           visible and that it is back in the critical section (ScopedCriticalSection is released on scope exit,
+           which would corrupt the nesting of the critical section otherwise). Then it waits with a short timeout
+           and nobody notifies: Wait() returns false after the timeout, again with the critical section held.
+*/
+template <EAccessMode _AccessMode>
+class CriticalSectionWaitTask : public Task<_STK_CV_STACK_SIZE, _AccessMode>
+{
+    uint8_t m_task_id;
+
+public:
+    CriticalSectionWaitTask(uint8_t task_id, int32_t) : m_task_id(task_id)
+    {}
+
+private:
+    void Run()
+    {
+        if (m_task_id == 1)
+        {
+            // Consumer (signaled path)
+            {
+                sync::ScopedCriticalSection cs_;
+                g_CsState = 1;
+
+                bool woken = g_TestCond.Wait(cs_, _STK_CV_TEST_TIMEOUT);
+
+                // the critical section is held again: the state written by the producer is stable here
+                if (woken && g_CsState == 2)
+                    ++g_SharedCounter; // 2: woken, critical section re-entered
+            }
+
+            // Consumer (timeout path)
+            {
+                sync::ScopedCriticalSection cs_;
+
+                int64_t start   = GetTimeNowMs();
+                bool    woken   = g_TestCond.Wait(cs_, 50);
+                int64_t elapsed = GetTimeNowMs() - start;
+
+                if (!woken && elapsed >= 45 && elapsed <= 65)
+                    ++g_SharedCounter; // 3: timeout returned false in correct time, critical section re-entered
+            }
+        }
+        else
+        if (m_task_id == 0)
+        {
+            // Producer: wait for the consumer to enter Wait() then prove the critical section is free
+            stk::Sleep(_STK_CV_TEST_SHORT_SLEEP);
+
+            {
+                sync::ScopedCriticalSection cs_; // must succeed: the kernel exited it inside the consumer's Wait()
+
+                if (g_CsState == 1)
+                    ++g_SharedCounter; // 1: critical section was free while the consumer waited
+
+                g_CsState = 2;
+                g_TestCond.NotifyOne();
+            }
+
+            stk::Sleep(_STK_CV_TEST_LONG_SLEEP);
+
+            printf("critical section wait: counter=%d (expected 3)\n", (int)g_SharedCounter);
+
+            if (g_SharedCounter == 3)
+                g_TestResult = 1;
         }
     }
 };
@@ -1018,6 +1093,7 @@ static void ResetTestState()
     g_OrderIndex    = 0;
     g_TestComplete  = false;
     g_InstancesDone = 0;
+    g_CsState       = 0;
 
     for (int32_t i = 0; i < _STK_CV_TEST_TASKS_MAX; ++i)
         g_AcquisitionOrder[i] = 0;
@@ -1055,6 +1131,7 @@ static bool NeedsExtendedTasks(const char *test_name)
     return  (strcmp(test_name, "TimeoutExpires")   != 0) &&
             (strcmp(test_name, "MutexReacquired")  != 0) &&
             (strcmp(test_name, "NoWaitTimeout")    != 0) &&
+            (strcmp(test_name, "CriticalSectionWait") != 0) &&
             (strncmp(test_name, "CancelWait", 10)  != 0) && // cancel tests use tasks 0-2 only
             (strncmp(test_name, "DeleteWithWaiter", 16) != 0); // delete tests use tasks 0-2 only (task 2 is idle in the single-waiter ones)
 }
@@ -1218,6 +1295,13 @@ int main(int argc, char **argv)
     }
 
 #endif // __ARM_ARCH_6M__
+
+    // Test 23: Wait(ScopedCriticalSection &) exits the critical section while blocked and re-enters it before returning,
+    // on the signaled and on the timeout path (tasks 0-2 only)
+    if (RunTest<CriticalSectionWaitTask<ACCESS_PRIVILEGED>>("CriticalSectionWait") != TestContext::SUCCESS_EXIT_CODE)
+        total_failures++;
+    else
+        total_success++;
 
     // Test 8 (runs last, after the cancellation tests): Stress test under full five-task contention with alternating producer/consumer roles
     if (RunTest<StressTestTask<ACCESS_PRIVILEGED>>("StressTest", 100) != TestContext::SUCCESS_EXIT_CODE)

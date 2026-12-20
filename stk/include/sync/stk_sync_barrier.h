@@ -140,7 +140,7 @@ inline Barrier::EResult Barrier::WaitEx()
 
     STK_ASSERT(!hw::IsInsideISR()); // API contract: caller must not be in ISR
 
-    // a critical section guards the state: the kernel re-locks it in the waiting task
+    // a critical section guards the state: the kernel re-enters it in the waiting task
     // after the wake, which must stay valid when the barrier is destroyed while the task waits
     ScopedCriticalSection cs_;
 

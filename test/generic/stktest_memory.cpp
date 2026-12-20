@@ -143,8 +143,11 @@ struct BpServiceFake : public KernelServiceMock
         script_n = 3; script_idx = 0;
     }
 
-    EWaitResult Wait(ISyncObject *sobj, IMutex *, Timeout timeout) override
+    EWaitResult Wait(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout) override
     {
+        // like the kernel: the critical section of the caller is released while the task is blocked
+        const WaitCriticalSectionRelease released(cs_ses);
+
         ++wait_calls;
         last_wait_timeout = timeout;
         last_wait_sobj    = sobj;
@@ -167,12 +170,12 @@ struct BpServiceFake : public KernelServiceMock
         return detail::DListCast::ListEntryToParent<IWaitObject>(wlist.GetFirst());
     }
 
-    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+    EWaitResult WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout, EventFlagsType flags,
             uint32_t options) override
         {
             STK_UNUSED(flags);
             STK_UNUSED(options);
-            return Wait(sobj, mutex, timeout);
+            return Wait(sobj, cs_ses, timeout);
         }
     
         void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override

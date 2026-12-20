@@ -24,12 +24,17 @@ namespace sync {
 
     Condition Variables are synchronization primitives that enable tasks to wait until a
     particular condition (predicate) is met. They must be used in conjunction with an
-    \a IMutex-compatible lock to protect the shared state.
+    \a IMutex-compatible lock (or a held ScopedCriticalSection) to protect the shared state.
 
     \note  This implementation follows the Monitor pattern: the \c Wait() operation
            atomically releases the associated lock and suspends the task. Upon
            waking (via signal or timeout), the lock is automatically re-acquired
            before the function returns.
+    \note  The kernel blocks a task inside a critical section only (see IKernelService::Wait()). The \a IMutex
+           flavour of Wait() enters one itself, releases the \a IMutex inside it (so that the release and the
+           registration of the wait are atomic: no lost wake-up for a notifier which does not take the lock),
+           and re-acquires the \a IMutex after leaving it. The ScopedCriticalSection flavour is for the
+           primitives which already keep their state under a critical section.
 
     \code
     // Usage example: Producer-Consumer pattern using a fixed-size pipe
@@ -88,8 +93,9 @@ public:
     /*! \brief     Wait for a signal.
         \details   Atomically releases \a mutex and blocks the calling task. The \a mutex is
                    re-acquired before the function returns, regardless of whether the wake
-                   was caused by a signal, a timeout, or a cancellation. With \a NO_WAIT (or if the
-                   kernel rejects the wait) the task does not block and \a mutex stays held.
+                   was caused by a signal, a timeout, or a cancellation. With \a NO_WAIT the task does
+                   not block and \a mutex stays held; if the kernel rejects the wait (\c WAIT_RESULT_FAIL,
+                   e.g. the scheduler is locked) \a mutex is released and re-acquired.
         \param[in] mutex: An \a IMutex-compatible lock that must be held by the calling task
                    before Wait() is called. The kernel releases it atomically during suspension
                    and re-acquires it on wake.
@@ -102,6 +108,18 @@ public:
         \warning   ISR-safe only with timeout_ticks=NO_WAIT, ISR-unsafe otherwise.
     */
     bool Wait(IMutex &mutex, Timeout timeout_ticks = WAIT_INFINITE);
+
+    /*! \brief     Wait for a signal while holding a critical section.
+        \details   Same as Wait(IMutex &, Timeout), with the state protected by the critical section \a cs_ entered
+                   by the caller instead of an \a IMutex: the kernel exits \a cs_ for the time the task is suspended
+                   and re-enters it before the function returns. With \a NO_WAIT (or if the kernel rejects the wait)
+                   the task does not block and \a cs_ stays held.
+        \param[in] cs_: Critical section held by the calling task (one nesting level only, see IKernelService::Wait()).
+        \param[in] timeout_ticks: Same as Wait(IMutex &, Timeout).
+        \return    \c true if signaled, \c false otherwise, see Wait(IMutex &, Timeout).
+        \warning   ISR-safe only with timeout_ticks=NO_WAIT, ISR-unsafe otherwise.
+    */
+    bool Wait(ScopedCriticalSection &cs_, Timeout timeout_ticks = WAIT_INFINITE);
 
     /*! \brief     Wait for a signal, preserving the full wait outcome.
         \details   Identical to \c Wait(), except the caller gets the raw \c EWaitResult
@@ -117,6 +135,16 @@ public:
         \note      \c WAIT_RESULT_DELETED: the object was destroyed while waiting; it must not be accessed afterwards.
     */
     EWaitResult WaitEx(IMutex &mutex, Timeout timeout_ticks = WAIT_INFINITE);
+
+    /*! \brief     Wait for a signal while holding a critical section, preserving the full wait outcome.
+        \details   Same as Wait(ScopedCriticalSection &, Timeout), returns the raw \c EWaitResult, see
+                   WaitEx(IMutex &, Timeout).
+        \param[in] cs_: Critical section held by the calling task.
+        \param[in] timeout_ticks: Same as Wait(ScopedCriticalSection &, Timeout).
+        \return    Same as WaitEx(IMutex &, Timeout).
+        \warning   ISR-safe only with timeout_ticks=NO_WAIT, ISR-unsafe otherwise.
+    */
+    EWaitResult WaitEx(ScopedCriticalSection &cs_, Timeout timeout_ticks = WAIT_INFINITE);
 
     /*! \brief     Wake one waiting task: the first one in arrival order (WAIT_ORDER_FIFO) or the one with
                    the highest task weight (WAIT_ORDER_PRIORITY), see EWaitOrder.
@@ -154,6 +182,11 @@ inline bool ConditionVariable::Wait(IMutex &mutex, Timeout timeout_ticks)
     return (WaitEx(mutex, timeout_ticks) == WAIT_RESULT_SIGNAL);
 }
 
+inline bool ConditionVariable::Wait(ScopedCriticalSection &cs_, Timeout timeout_ticks)
+{
+    return (WaitEx(cs_, timeout_ticks) == WAIT_RESULT_SIGNAL);
+}
+
 // ---------------------------------------------------------------------------
 // WaitEx
 // ---------------------------------------------------------------------------
@@ -161,7 +194,6 @@ inline bool ConditionVariable::Wait(IMutex &mutex, Timeout timeout_ticks)
 inline EWaitResult ConditionVariable::WaitEx(IMutex &mutex, Timeout timeout_ticks)
 {
     // API contract: mutex must be locked by the calling task before Wait() is called.
-    // The kernel releases it atomically during suspension and re-acquires it on wake.
 
     // NO_WAIT never touches the kernel wait path: treat it the same as an
     // immediately-expired timeout (consistent with the pre-existing bool Wait() semantics).
@@ -171,7 +203,38 @@ inline EWaitResult ConditionVariable::WaitEx(IMutex &mutex, Timeout timeout_tick
     {
         STK_ASSERT(!hw::IsInsideISR()); // API contract: caller must not be in ISR if timeout_ticks!=NO_WAIT
 
-        result = IKernelService::GetInstance()->Wait(this, &mutex, timeout_ticks);
+        {
+            // the kernel suspends the task from within a critical section: release of the mutex and
+            // registration of the wait are atomic, a notifier can not slip in between them
+            ScopedCriticalSection cs_;
+
+            mutex.Unlock();
+
+            result = IKernelService::GetInstance()->Wait(this, cs_.GetSession(), timeout_ticks);
+        }
+
+        // re-acquire outside of the critical section: Lock() may block (re-enters the kernel wait path)
+        mutex.Lock();
+    }
+
+    return result;
+}
+
+// ---------------------------------------------------------------------------
+// WaitEx (critical section)
+// ---------------------------------------------------------------------------
+
+inline EWaitResult ConditionVariable::WaitEx(ScopedCriticalSection &cs_, Timeout timeout_ticks)
+{
+    // API contract: cs_ is held by the calling task (its session token is handed to the kernel).
+
+    EWaitResult result = WAIT_RESULT_TIMEOUT;
+
+    if (timeout_ticks != NO_WAIT)
+    {
+        STK_ASSERT(!hw::IsInsideISR()); // API contract: caller must not be in ISR if timeout_ticks!=NO_WAIT
+
+        result = IKernelService::GetInstance()->Wait(this, cs_.GetSession(), timeout_ticks);
     }
 
     return result;

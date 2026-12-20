@@ -264,7 +264,7 @@ inline EWaitResult Event::WaitEx(Timeout timeout_ticks)
     {
         STK_ASSERT(!hw::IsInsideISR()); // API contract: caller must not be in ISR if timeout_ticks!=NO_WAIT
 
-        result = IKernelService::GetInstance()->Wait(this, &cs_, timeout_ticks);
+        result = IKernelService::GetInstance()->Wait(this, cs_.GetSession(), timeout_ticks);
     }
     else
     {

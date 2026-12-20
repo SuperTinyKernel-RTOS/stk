@@ -115,14 +115,62 @@ static inline void TestExpectAssert(Fn fn)
 }
 
 /*! \brief     Call IKernelService::Wait() the way the sync primitives do.
-    \note      Contract of IKernelService::Wait() and WaitEventFlags(): the caller holds the critical section, the kernel
-               does not enter it itself (the primitives pass their own ScopedCriticalSection as the mutex).
+    \note      Contract of IKernelService::Wait() and WaitEventFlags(): the caller holds the critical section and hands
+               its session token to the kernel, which exits the critical section for the time the task is suspended and
+               re-enters it before returning. The kernel does not enter the critical section itself, therefore it is
+               entered here (like the primitives do with their ScopedCriticalSection) and the kernel is checked to hand
+               it back in the state it was received (held, with the same nesting level).
 */
-static inline EWaitResult TestWait(IKernelService *service, ISyncObject *sobj, IMutex *mutex, Timeout timeout)
+static inline EWaitResult TestWait(IKernelService *service, ISyncObject *sobj, Timeout timeout)
 {
-    const sync::ScopedCriticalSection cs_;
-    return service->Wait(sobj, mutex, timeout);
+    const int32_t depth = g_CriticalSectionState;
+
+    EWaitResult result;
+
+    {
+        const sync::ScopedCriticalSection cs_;
+        const int32_t depth_held = g_CriticalSectionState;
+
+        result = service->Wait(sobj, cs_.GetSession(), timeout);
+
+        // the critical section must be held again when Wait() returns, no matter what the outcome is
+        CHECK_EQUAL(depth_held, g_CriticalSectionState);
+    }
+
+    CHECK_EQUAL(depth, g_CriticalSectionState);
+
+    return result;
 }
+
+/*! \class WaitCriticalSectionRelease
+    \brief    Models what the kernel does with the critical section of the caller while it executes IKernelService::Wait().
+    \details  The kernel exits the critical section held by the caller (the session token is passed to Wait()) when the
+               task is suspended and re-enters it before Wait() returns. Fake kernel services create it on the stack of
+               their Wait() so that the actions of "other tasks" run with the critical section released, like on the real
+               kernel, and the primitive under test is verified to hold exactly one nesting level when it calls Wait().
+*/
+class WaitCriticalSectionRelease
+{
+public:
+    explicit WaitCriticalSectionRelease(CriticalSectionSession cs_ses) : m_ses(cs_ses), m_depth(g_CriticalSectionState)
+    {
+        CHECK_TRUE(m_depth > 0); // API contract: the caller must hold the critical section
+        hw::CriticalSection::Exit(m_ses);
+    }
+
+    ~WaitCriticalSectionRelease()
+    {
+        // the critical section must be released by the "other tasks" in the same state as it was left
+        CHECK_EQUAL(m_depth - 1, g_CriticalSectionState);
+
+        const hw::CriticalSection::Session ses = hw::CriticalSection::Enter(m_ses);
+        CHECK_EQUAL(m_ses, ses);
+    }
+
+private:
+    CriticalSectionSession m_ses;
+    int32_t                m_depth;
+};
 
 /*! \class PlatformTestMock
     \brief IPlatform mock.
@@ -378,20 +426,20 @@ public:
         m_exit_task = true;
     }
 
-    EWaitResult Wait(ISyncObject *sobj, IMutex *mutex, Timeout timeout) override
+    EWaitResult Wait(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout) override
     {
         STK_UNUSED(sobj);
-        STK_UNUSED(mutex);
+        STK_UNUSED(cs_ses);
         STK_UNUSED(timeout);
         return WAIT_RESULT_FAIL;
     }
 
-    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+    EWaitResult WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout, EventFlagsType flags,
             uint32_t options) override
         {
             STK_UNUSED(flags);
             STK_UNUSED(options);
-            return Wait(sobj, mutex, timeout);
+            return Wait(sobj, cs_ses, timeout);
         }
 
         void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
@@ -647,12 +695,10 @@ public:
         return BaseType::OnTaskSleepUntil(sp, ts);
     }
 
-    EWaitResult EventTaskWait(Word sp, ISyncObject *s, IMutex *m, Timeout t)
+    // contract of OnTaskWait(): the caller holds the critical section and passes its session token (cs_ses)
+    EWaitResult EventTaskWait(Word sp, ISyncObject *s, CriticalSectionSession cs_ses, Timeout t)
     {
-        // contract of OnTaskWait(): the caller holds the critical section
-        const sync::ScopedCriticalSection cs_;
-
-        return BaseType::OnTaskWait(sp, s, m, t, 0U, 0U);
+        return BaseType::OnTaskWait(sp, s, cs_ses, t, 0U, 0U);
     }
 };
 

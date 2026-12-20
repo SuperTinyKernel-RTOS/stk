@@ -84,7 +84,7 @@ Kernel<KERNEL_DYNAMIC | KERNEL_SYNC (| KERNEL_TICKLESS when STK_TICKLESS_IDLE), 
 | Class | Purpose |
 |-------|---------|
 | `TestSync` | Minimal sync object (`SyncObjectBase`, wait list only), signalled explicitly with `IKernelService::Wake()` |
-| `TestMutex` | No-op `IMutex` handed to `Wait()`; sufficient because only the kernel's contract is under test |
+| `hw::CriticalSection` | The caller of `IKernelService::Wait()` enters it and hands its session token to the kernel, which exits it while the task is blocked and re-enters it on wake; no mutex is involved, only the kernel's contract is under test |
 
 **Test state:** all shared state lives in static arrays indexed by task id, and every element has a single writer
 (except the mutual exclusion test, see below):

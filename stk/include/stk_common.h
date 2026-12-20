@@ -270,6 +270,13 @@ STK_STATIC_ASSERT_DESC(std::is_standard_layout<TId>::value, "TId must be standar
 */
 typedef int32_t Timeout;
 
+/*! \typedef CriticalSectionSession
+    \brief   Opaque session token of a critical section (hw::CriticalSection::Session is an alias of it).
+    \note    Declared here, not in stk_arch.h, so that IKernelService can accept it without including the
+             architecture back-end.
+*/
+typedef uint8_t CriticalSectionSession;
+
 /*! \typedef Ticks
     \brief   Ticks value.
 */
@@ -2096,18 +2103,24 @@ public:
                    signaled or timeout occurs.
         \note      This function implements core blocking logic using the Monitor pattern to
                    ensure atomicity between state check and suspension.
-        \note      The kernel automatically unlocks the provided \a mutex before the task is
-                   suspended and re-locks it before this function returns.
+        \note      The critical section protecting the state of the synchronization object is entered by the
+                   caller (e.g. sync::ScopedCriticalSection) and is passed to the kernel as its session token. The
+                   kernel registers the wait with the critical section still held (race-free against the system tick
+                   and the waking side), exits the critical section with hw::CriticalSection::Exit() before the task
+                   is suspended and re-enters it with hw::CriticalSection::Enter() before this function returns.
         \param[in] sobj: Synchronization object to wait on.
-        \param[in] mutex: Mutex protecting the state of the synchronization object.
+        \param[in] cs_ses: Session token of the critical section held by the caller (the value returned by
+                   hw::CriticalSection::Enter()).
         \param[in] timeout: Maximum wait time (ticks). Use \c WAIT_INFINITE to block indefinitely,
                    use \c NO_WAIT to poll without blocking.
         \return    Wait result (see \c EWaitResult).
+        \warning   The caller must hold the critical section (exactly one level of nesting: the kernel exits one
+                   level, any outer level would keep the interrupts masked while the task is suspended).
         \warning   ISR-unsafe.
         \warning   Must not be called while the scheduler is locked (see LockScheduler), whatever the timeout:
                    asserts in debug builds, in release builds returns \c WAIT_RESULT_FAIL without waiting.
     */
-    virtual EWaitResult Wait(ISyncObject *sobj, IMutex *mutex, Timeout timeout) = 0;
+    virtual EWaitResult Wait(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout) = 0;
 
     /*! \brief     Wake one or all tasks currently waiting on a synchronization object.
         \param[in] sobj: Synchronization object whose waiting queue will be notified.
@@ -2129,7 +2142,7 @@ public:
         \details   The condition is kept in kernel memory (not on the stack of the task), so WakeSatisfied() can
                    evaluate it in MPU (unprivileged task) and ARM TrustZone (Non-Secure caller) builds as well.
         \param[in] sobj: Synchronization object to wait on (internal object of stk::sync::EventFlagsT).
-        \param[in] mutex: Mutex protecting the state of the synchronization object.
+        \param[in] cs_ses: Session token of the critical section held by the caller, see Wait().
         \param[in] timeout: Maximum wait time (ticks), \c WAIT_INFINITE to block indefinitely. Must not be \c NO_WAIT.
         \param[in] flags: Flags mask the task waits for. 0 means no condition: the waiter is woken by every
                    WakeSatisfied() call (used for waits whose condition does not fit EventFlagsType).
@@ -2140,7 +2153,7 @@ public:
         \warning   ISR-unsafe. Same scheduler-lock restrictions as Wait().
         \see       Wait, WakeSatisfied, EventFlagsType
     */
-    virtual EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+    virtual EWaitResult WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout, EventFlagsType flags,
         uint32_t options) = 0;
 
     /*! \brief     Wake the tasks waiting on an event flags object whose flags condition is met.

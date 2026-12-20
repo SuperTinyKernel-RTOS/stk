@@ -451,6 +451,24 @@ first entry.
 
 ---
 
+### Test 23 — `CriticalSectionWait`
+**Tasks:** 0–2 only
+
+Verifies the critical-section flavour, `Wait(ScopedCriticalSection &, Timeout)`, which hands the session token of the
+critical section held by the caller to the kernel (`IKernelService::Wait()`):
+
+- **Signaled path** (task 1): enters a `ScopedCriticalSection`, publishes `g_CsState = 1` and calls `Wait(cs_, TIMEOUT)`.
+  The producer (task 0) enters the critical section while task 1 is suspended (possible only if the kernel exited it)
+  and notifies from inside it. Task 1 resumes with the critical section held again and sees the state written by the
+  producer.
+- **Timeout path** (task 1): calls `Wait(cs_, 50)` with no notification; it must return `false` within `[45, 65]` ms
+  with the critical section held again (the `ScopedCriticalSection` destructor would corrupt its nesting otherwise).
+
+**Pass condition:** `counter == 3`
+(1 = critical section was free during `Wait()`; 2 = signaled path re-entered it; 3 = timeout path re-entered it)
+
+---
+
 ## Summary Table
 
 | # | Test | Tasks | Pass condition | What it verifies |
@@ -477,3 +495,4 @@ first entry.
 | 20 | `DeleteWithWaiter` | 0–2 | `DELETED`, mutex owned, elapsed `[35, 75]` ms, follow-up wait on `g_TestCond` times out `>= 15` ms | Destroying a condition variable which a task waits on releases it with `WAIT_RESULT_DELETED`; the mutex is re-acquired; the waiter does not touch the destroyed object and leaves no stale wait entry |
 | 21 | `DeleteWithWaiterMutexHeld` | 0–2 | blocked while mutex held, then `DELETED`, mutex owned | A waiter released by the destruction still re-acquires the mutex and blocks until it is handed over |
 | 22 | `DeleteWithWaiterTwo` | 0–2 | both `DELETED`, both own mutex | The destruction releases every waiter, not only the first one |
+| 23 | `CriticalSectionWait` | 0–2 | `counter == 3` | `Wait(ScopedCriticalSection &)` exits the critical section while blocked and re-enters it before returning, on both signaled and timeout paths |

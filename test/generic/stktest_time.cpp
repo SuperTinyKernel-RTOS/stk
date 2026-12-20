@@ -36,19 +36,19 @@ namespace stk
         bool SleepUntil(Ticks timestamp) override { (void)timestamp; return false; }
         void SleepCancel(TId task_id) override { (void)task_id; }
         void SwitchToNext() override {}
-        EWaitResult Wait(ISyncObject *sobj, IMutex *mutex, Timeout timeout) override
+        EWaitResult Wait(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout) override
         {
             STK_UNUSED(sobj);
-            STK_UNUSED(mutex);
+            STK_UNUSED(cs_ses);
             STK_UNUSED(timeout);
             return WAIT_RESULT_FAIL;
         }
-        EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+        EWaitResult WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout, EventFlagsType flags,
                 uint32_t options) override
             {
                 STK_UNUSED(flags);
                 STK_UNUSED(options);
-                return Wait(sobj, mutex, timeout);
+                return Wait(sobj, cs_ses, timeout);
             }
 
             void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override
