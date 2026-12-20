@@ -132,7 +132,7 @@ TEST(Sync, SyncWait_Wake)
     MutexMock::ScopedLock guard(mutex);
 
     // short wait in order to get wait object for a Wake testing
-    EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, 10);
+    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 10);
 
     // woken by WakeOne() on 5th tick, became active on 6th (see SyncWaitWakeRelaxCpuContext::Process)
     CHECK_EQUAL(6, g_SyncWaitWakeRelaxCpuContext.counter);
@@ -143,7 +143,7 @@ TEST(Sync, SyncWait_Wake)
     g_SyncWaitWakeRelaxCpuContext.wake_all = true;
 
     // repeat for WakeAll()
-    wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, 10);
+    wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 10);
 
     // woken by WakeAll() on 7th tick, became active on 8th (see SyncWaitWakeRelaxCpuContext::Process)
     CHECK_EQUAL(8, g_SyncWaitWakeRelaxCpuContext.counter);
@@ -243,7 +243,7 @@ TEST(Sync, Amp_WakeByForeignKernel)
             MutexMock::ScopedLock guard(mutex);
 
             // wait as a task of kernel A: woken by kernel B on the 5th tick, became active on the 6th
-            wresult = service_a->Wait(&sobj, &mutex, 10);
+            wresult = TestWait(service_a, &sobj, &mutex, 10);
 
             CHECK_EQUAL(true, mutex.m_locked); // the mutex is locked again after Wait()
         }
@@ -283,7 +283,7 @@ TEST(Sync, SyncDefaultWaitOrder)
 
 typedef Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> SyncTickListKernelBase;
 
-// exposes the list of sync objects the kernel calls Tick() on every tick (see Kernel::UpdateSyncObjects)
+// exposes the list of sync objects the kernel ticks the waiters of on every tick (see Kernel::UpdateSyncObjects)
 struct SyncTickListKernel : public SyncTickListKernelBase
 {
     size_t GetTickListSize() { return m_sync_list->GetSize(); }
@@ -336,7 +336,7 @@ static struct SyncDestroyContext
             tick_list_before = kernel->GetTickListSize();
 
             // wake the waiter: it is removed from the wait list immediately, but the object stays in
-            // the kernel's tick list until the next tick unlinks it (Tick() returns false)
+            // the kernel's tick list until the next tick unlinks it (the wait list is empty)
             IKernelService::GetInstance()->Wake(sobj, false);
 
             if (destroy_on_wake)
@@ -382,7 +382,7 @@ TEST(Sync, SyncObjectBase_DestroyAfterWakeBeforeTick)
     MutexMock::ScopedLock guard(mutex);
 
     // short wait in order to get the object linked into the kernel's tick list
-    const EWaitResult wresult = IKernelService::GetInstance()->Wait(sobj, &mutex, 10);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), sobj, &mutex, 10);
 
     g_RelaxCpuHandler = prev_handler;
 
@@ -394,7 +394,7 @@ TEST(Sync, SyncObjectBase_DestroyAfterWakeBeforeTick)
     // the kernel linked the object into its tick list when the wait started
     CHECK_EQUAL(1, g_SyncDestroyContext.tick_list_before);
 
-    // regression: the destructor must leave the tick list, otherwise the next tick calls Tick() on a destroyed object
+    // regression: the destructor must leave the tick list, otherwise the next tick walks the wait list of a destroyed object
     CHECK_EQUAL(0, g_SyncDestroyContext.tick_list_after);
     CHECK_EQUAL(0, kernel.GetTickListSize());
 }
@@ -424,7 +424,7 @@ TEST(Sync, SyncObjectBase_DestroyAfterWaiterResumed)
 
     MutexMock::ScopedLock guard(mutex);
 
-    const EWaitResult wresult = IKernelService::GetInstance()->Wait(sobj, &mutex, 10);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), sobj, &mutex, 10);
 
     g_RelaxCpuHandler = prev_handler;
 
@@ -1031,7 +1031,7 @@ static void Test_WaiterIntrospection(WaiterIntrospectContext::EEnd end, const EW
 
     MutexMock::ScopedLock guard(mutex);
 
-    const EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, wait_ticks);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, wait_ticks);
 
     g_RelaxCpuHandler = prev_handler;
 
@@ -1218,7 +1218,7 @@ static void Test_DestroyWithWaiter(Timeout wait_ticks)
 
     MutexMock::ScopedLock guard(mutex);
 
-    const EWaitResult wresult = IKernelService::GetInstance()->Wait(sobj, &mutex, wait_ticks);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), sobj, &mutex, wait_ticks);
 
     h.Finish();
 
@@ -1256,7 +1256,7 @@ TEST(Sync, WakeDeleted_ServiceWakeDeletedReleasesWaiter)
 
     MutexMock::ScopedLock guard(mutex);
 
-    const EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, 10);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 10);
 
     h.Finish();
 
@@ -1348,7 +1348,12 @@ TEST(Sync, WakeDeleted_ConditionVariable)
 
     MutexMock::ScopedLock guard(mutex);
 
-    const EWaitResult wresult = cv->WaitEx(mutex, 10);
+    EWaitResult wresult;
+    {
+        // contract of IKernelService::Wait(): the caller holds the critical section (the kernel unlocks the mutex)
+        const sync::ScopedCriticalSection cs_;
+        wresult = cv->WaitEx(mutex, 10);
+    }
 
     h.Finish();
 
@@ -7167,7 +7172,7 @@ static void Test_IsSyncWaiting(bool wake, Timeout wait_ticks, EWaitResult expect
 
     MutexMock::ScopedLock guard(mutex);
 
-    const EWaitResult wresult = IKernelService::GetInstance()->Wait(&sobj, &mutex, wait_ticks);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, wait_ticks);
 
     g_RelaxCpuHandler = prev_handler;
 

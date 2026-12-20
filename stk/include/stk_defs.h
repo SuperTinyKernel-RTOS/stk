@@ -860,35 +860,6 @@ constexpr __stk_forceinline T AlignPow2(T v, T align) noexcept
     return (v + align - static_cast<T>(1U)) & ~(align - static_cast<T>(1U));
 }
 
-/*! \brief     Count leading zeros.
-    \param[in] value: Value must be non 0.
-    \warning   Undefined behavior if \a value is 0 (the caller must guarantee it is not).
-*/
-__stk_forceinline uint32_t CountLeadingZeros(const uint32_t value) noexcept
-{
-    uint32_t ret_val;
-
-#if defined(__GNUC__) || defined(__clang__)
-    ret_val = static_cast<uint32_t>(__builtin_clz(value));
-#elif defined(__ICCARM__)
-    ret_val = static_cast<uint32_t>(__CLZ(value));
-#else
-    uint32_t temp_val = value;
-    uint32_t count = 0U;
-
-    // note: binary search requires temp_val > 0 to resolve to a max of 31 leading zeros safely
-    if (temp_val <= 0x0000FFFFU) { count += 16U; temp_val = temp_val << 16U; } else { }
-    if (temp_val <= 0x00FFFFFFU) { count += 8U;  temp_val = temp_val << 8U;  } else { }
-    if (temp_val <= 0x0FFFFFFFU) { count += 4U;  temp_val = temp_val << 4U;  } else { }
-    if (temp_val <= 0x3FFFFFFFU) { count += 2U;  temp_val = temp_val << 2U;  } else { }
-    if (temp_val <= 0x7FFFFFFFU) { count += 1U; } else { }
-
-    ret_val = count;
-#endif
-
-    return ret_val;
-}
-
 /*! \struct ArraySize
     \brief  Selects a static array element count at compile time based on a mode flag.
     \note   On GCC/Clang: evaluates to ONTRUE if (MODE & FLAG) is non-zero, otherwise ONFALSE.

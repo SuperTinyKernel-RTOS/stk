@@ -884,6 +884,203 @@ inline void MemSet(void *const dest, uint8_t value, size_t size)
 }
 #endif // _STK_CUSTOM_MEMSET
 
+/*! \brief     Count leading zeros.
+    \param[in] value: Value (unsigned integer).
+*/
+template <typename TMask>
+__stk_forceinline uint32_t CountLeadingZeros(const TMask mask) noexcept
+{
+    static_assert(std::is_integral<TMask>::value && !std::is_signed<TMask>::value &&
+                  !std::is_same<TMask, bool>::value && (sizeof(TMask) <= sizeof(uint64_t)),
+        "CountLeadingZeros requires an unsigned integral type of at most 64 bits");
+
+    STK_ASSERT(mask != static_cast<TMask>(0U));
+
+#if defined(__GNUC__) || defined(__clang__)
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(unsigned int))
+    {
+        // 8/16/32-bit: value is widened to unsigned int, so remove the extra high zero bits
+        const uint32_t shift = static_cast<uint32_t>((sizeof(unsigned int) - sizeof(TMask)) * 8U);
+        return static_cast<uint32_t>(__builtin_clz(static_cast<unsigned int>(mask))) - shift;
+    }
+    else if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(unsigned long))
+    {
+        // no widening: TMask is as wide as unsigned long here
+        return static_cast<uint32_t>(__builtin_clzl(static_cast<unsigned long>(mask)));
+    }
+    else
+    {
+        // no widening: TMask is 64-bit (guaranteed by the static_assert above)
+        return static_cast<uint32_t>(__builtin_clzll(static_cast<unsigned long long>(mask)));
+    }
+#elif defined(__ICCARM__)
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(uint32_t))
+    {
+        const uint32_t shift = static_cast<uint32_t>((sizeof(uint32_t) - sizeof(TMask)) * 8U);
+        return static_cast<uint32_t>(__CLZ(static_cast<uint32_t>(mask))) - shift;
+    }
+    else
+    {
+        const uint64_t v64 = static_cast<uint64_t>(mask);
+        const uint32_t hi  = static_cast<uint32_t>(v64 >> 32U);
+        if (hi != 0U)
+        {
+            return static_cast<uint32_t>(__CLZ(hi));
+        }
+        return 32U + static_cast<uint32_t>(__CLZ(static_cast<uint32_t>(v64)));
+    }
+#elif defined(_MSC_VER)
+    unsigned long index = 0UL;
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(unsigned long))
+    {
+        _BitScanReverse(&index, static_cast<unsigned long>(mask));
+        const uint32_t msb = static_cast<uint32_t>(index);
+        return (static_cast<uint32_t>(sizeof(TMask) * 8U) - 1U) - msb;
+    }
+    #if defined(_M_X64) || defined(_M_ARM64)
+    else
+    {
+        _BitScanReverse64(&index, static_cast<unsigned __int64>(mask));
+        const uint32_t msb = static_cast<uint32_t>(index);
+        return (static_cast<uint32_t>(sizeof(TMask) * 8U) - 1U) - msb;
+    }
+    #else
+    else
+    {
+        const uint64_t v64 = static_cast<uint64_t>(mask);
+        const uint32_t hi  = static_cast<uint32_t>(v64 >> 32U);
+        if (hi != 0U)
+        {
+            _BitScanReverse(&index, static_cast<unsigned long>(hi));
+            return 31U - static_cast<uint32_t>(index);
+        }
+        _BitScanReverse(&index, static_cast<unsigned long>(static_cast<uint32_t>(v64)));
+        return 63U - static_cast<uint32_t>(index);
+    }
+    #endif
+#else
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(uint32_t))
+    {
+        const uint32_t shift = static_cast<uint32_t>((sizeof(uint32_t) - sizeof(TMask)) * 8U);
+        uint32_t temp_val = static_cast<uint32_t>(mask);
+        uint32_t count = 0U;
+
+        // note: binary search requires temp_val > 0 to resolve to a max of 31 leading zeros safely
+        if (temp_val <= 0x0000FFFFU) { count += 16U; temp_val <<= 16U; } else { }
+        if (temp_val <= 0x00FFFFFFU) { count += 8U;  temp_val <<= 8U;  } else { }
+        if (temp_val <= 0x0FFFFFFFU) { count += 4U;  temp_val <<= 4U;  } else { }
+        if (temp_val <= 0x3FFFFFFFU) { count += 2U;  temp_val <<= 2U;  } else { }
+        if (temp_val <= 0x7FFFFFFFU) { count += 1U; } else { }
+
+        return count - shift;
+    }
+    else
+    {
+        // TMask is 64-bit here (guaranteed by the static_assert above)
+        uint64_t temp_val = static_cast<uint64_t>(mask);
+        uint32_t count = 0U;
+
+        // note: binary search requires temp_val > 0 to resolve to a max of 63 leading zeros safely
+        if (temp_val <= 0x00000000FFFFFFFFULL) { count += 32U; temp_val <<= 32U; } else { }
+        if (temp_val <= 0x0000FFFFFFFFFFFFULL) { count += 16U; temp_val <<= 16U; } else { }
+        if (temp_val <= 0x00FFFFFFFFFFFFFFULL) { count += 8U;  temp_val <<= 8U;  } else { }
+        if (temp_val <= 0x0FFFFFFFFFFFFFFFULL) { count += 4U;  temp_val <<= 4U;  } else { }
+        if (temp_val <= 0x3FFFFFFFFFFFFFFFULL) { count += 2U;  temp_val <<= 2U;  } else { }
+        if (temp_val <= 0x7FFFFFFFFFFFFFFFULL) { count += 1U; } else { }
+
+        return count;
+    }
+#endif
+}
+
+/*! \brief     Count trailing zeros.
+    \param[in] mask: Value (unsigned integer), must not be 0.
+*/
+template <typename TMask>
+__stk_forceinline uint8_t CountTrailingZeros(const TMask mask) noexcept
+{
+    static_assert(std::is_integral<TMask>::value && !std::is_signed<TMask>::value &&
+        !std::is_same<TMask, bool>::value && (sizeof(TMask) <= sizeof(uint64_t)),
+        "CountTrailingZeros requires an unsigned integral type of at most 64 bits");
+
+    STK_ASSERT(mask != static_cast<TMask>(0U));
+
+#if defined(__GNUC__) || defined(__clang__)
+    // note: zero-extension to a wider builtin argument does not change the trailing zero count,
+    //       so no width correction is needed (unlike CountLeadingZeros)
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(unsigned int))
+    {
+        return static_cast<uint8_t>(__builtin_ctz(static_cast<unsigned int>(mask)));
+    }
+    else if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(unsigned long))
+    {
+        return static_cast<uint8_t>(__builtin_ctzl(static_cast<unsigned long>(mask)));
+    }
+    else
+    {
+        return static_cast<uint8_t>(__builtin_ctzll(static_cast<unsigned long long>(mask)));
+    }
+#elif defined(_MSC_VER)
+    unsigned long index = 0UL;
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(unsigned long))
+    {
+        _BitScanForward(&index, static_cast<unsigned long>(mask));
+        return static_cast<uint8_t>(index);
+    }
+    #if defined(_M_X64) || defined(_M_ARM64)
+    else
+    {
+        _BitScanForward64(&index, static_cast<unsigned __int64>(mask));
+        return static_cast<uint8_t>(index);
+    }
+    #else
+    else
+    {
+        // 32-bit target: _BitScanForward64 is not available, split into two halves
+        const uint64_t v64 = static_cast<uint64_t>(mask);
+        const uint32_t lo  = static_cast<uint32_t>(v64);
+        if (lo != 0U)
+        {
+            _BitScanForward(&index, static_cast<unsigned long>(lo));
+            return static_cast<uint8_t>(index);
+        }
+        _BitScanForward(&index, static_cast<unsigned long>(static_cast<uint32_t>(v64 >> 32U)));
+        return static_cast<uint8_t>(32U + static_cast<uint32_t>(index));
+    }
+    #endif
+#else
+    // Portable fallback: bounded binary search, mask != 0 guarantees termination
+    if __stk_constexpr_cpp17 (sizeof(TMask) <= sizeof(uint32_t))
+    {
+        uint32_t temp_val = static_cast<uint32_t>(mask);
+        uint32_t count = 0U;
+
+        if ((temp_val & 0x0000FFFFU) == 0U) { count += 16U; temp_val >>= 16U; } else { }
+        if ((temp_val & 0x000000FFU) == 0U) { count += 8U;  temp_val >>= 8U;  } else { }
+        if ((temp_val & 0x0000000FU) == 0U) { count += 4U;  temp_val >>= 4U;  } else { }
+        if ((temp_val & 0x00000003U) == 0U) { count += 2U;  temp_val >>= 2U;  } else { }
+        if ((temp_val & 0x00000001U) == 0U) { count += 1U; } else { }
+
+        return static_cast<uint8_t>(count);
+    }
+    else
+    {
+        // TMask is 64-bit here (guaranteed by the static_assert above)
+        uint64_t temp_val = static_cast<uint64_t>(mask);
+        uint32_t count = 0U;
+
+        if ((temp_val & 0x00000000FFFFFFFFULL) == 0U) { count += 32U; temp_val >>= 32U; } else { }
+        if ((temp_val & 0x000000000000FFFFULL) == 0U) { count += 16U; temp_val >>= 16U; } else { }
+        if ((temp_val & 0x00000000000000FFULL) == 0U) { count += 8U;  temp_val >>= 8U;  } else { }
+        if ((temp_val & 0x000000000000000FULL) == 0U) { count += 4U;  temp_val >>= 4U;  } else { }
+        if ((temp_val & 0x0000000000000003ULL) == 0U) { count += 2U;  temp_val >>= 2U;  } else { }
+        if ((temp_val & 0x0000000000000001ULL) == 0U) { count += 1U; } else { }
+
+        return static_cast<uint8_t>(count);
+    }
+#endif
+}
+
 } // namespace stk
 
 #endif /* STK_ARCH_H_ */
