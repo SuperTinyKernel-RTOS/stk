@@ -37,6 +37,7 @@ option(TEST_BLOCKPOOL  "build test: memory::BlockPool (platform-dependent)"     
 option(TEST_BYTEPOOL   "build test: memory::BytePool (platform-dependent)"        OFF)
 option(TEST_USERMODE_A "build test: unprivileged tasks (ARM Cortex-A package only)" OFF)
 option(TEST_MPU_A      "build test: memory protection (ARM Cortex-A package only, needs ENABLE_MPU, ENABLE_MPU_STACK_GUARD and STK_USE_FAULT_HANDLERS)" OFF)
+option(TEST_MPU_R      "build test: memory protection (ARM Cortex-R package only, needs ENABLE_MPU, ENABLE_MPU_STACK_GUARD and STK_USE_FAULT_HANDLERS)" OFF)
 option(TEST_MCAS       "build test: MCAS and MCAS4 strategies (MCAS package only, host)" OFF)
 
 if (TEST_GENERIC)
@@ -149,6 +150,10 @@ endif()
 
 if (TEST_MPU_A AND ARM_CORTEX_A)
     add_subdirectory(${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/test/mpu ${CMAKE_CURRENT_BINARY_DIR}/mpu-a)
+endif()
+
+if (TEST_MPU_R AND ARM_CORTEX_R)
+    add_subdirectory(${STK_TARGET_ARM_CORTEX_R_BRANCH_PATH}/test/mpu ${CMAKE_CURRENT_BINARY_DIR}/mpu-r)
 endif()
 
 if (TEST_MCAS)

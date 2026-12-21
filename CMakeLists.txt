@@ -46,6 +46,7 @@ option(ENABLE_SBOM                    "Generate an SPDX 2.3 SBOM (sbom/stk.spdx.
 # General
 # ==============================================================================
 set(STK_STACK_GUARD                   ""   CACHE STRING "Check stack health on context switch, empty = default (see stk_defs.h for details)")
+set(STK_USE_FAULT_HANDLERS            ""   CACHE STRING "Set to 1 to let the driver implement the fault/exception handlers (0 or 1)")
 set(STK_SYNC_DEBUG_NAMES              ""   CACHE STRING "Enable debug names for sync objects, empty = default (see stk_defs.h for details)")
 
 # ==============================================================================

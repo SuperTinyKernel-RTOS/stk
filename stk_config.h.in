@@ -147,6 +147,9 @@
 // Check stack health on every context switch (0 or 1)
 #cmakedefine STK_STACK_GUARD @STK_STACK_GUARD@
 
+// Set to 1 to let the driver implement the fault/exception handlers (0 or 1)
+#cmakedefine STK_USE_FAULT_HANDLERS @STK_USE_FAULT_HANDLERS@
+
 // Include task ID in Stack descriptor for tracing/MPU (0 or 1)
 #cmakedefine STK_STACK_NEEDS_TASK_ID @STK_STACK_NEEDS_TASK_ID@
 

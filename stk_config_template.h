@@ -100,6 +100,7 @@
 
 //#define STK_STRICT_COMPLIANCY        0U     /* Allow performance workarounds that break safety standards */
 //#define STK_STACK_GUARD              1U     /* Check stack health on every context switch */
+//#define STK_USE_FAULT_HANDLERS       0U     /* Let the driver implement the fault/exception handlers */
 //#define STK_STACK_NEEDS_TASK_ID      0U     /* Include task ID in Stack descriptor for tracing/MPU */
 //#define STK_STACK_SIZE_MIN           32U    /* Minimum stack size in elements of Word */
 //#define STK_SLEEP_TRAP_STACK_SIZE    32U    /* Stack size for the sleep trap in elements of Word */
