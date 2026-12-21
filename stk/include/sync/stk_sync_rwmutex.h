@@ -237,7 +237,7 @@ public:
         \note      Not cancelable: a \c void Lock() cannot report failure and must return with the
                    lock held, so a cancellation (IKernel::CancelTaskWait()) is absorbed and the wait is
                    retried. This also keeps the mutex re-acquisition at the end of
-                   ConditionVariable::Wait() reliable (the kernel re-locks via this method).
+                   ConditionVariable::Wait() reliable (it re-locks via this method).
                    Use \c TimedLockEx() if cancellation must be observed. Panics
                    (KERNEL_PANIC_ASSERT) on any other failure.
         \warning   ISR-unsafe.

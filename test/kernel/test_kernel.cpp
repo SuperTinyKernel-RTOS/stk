@@ -29,8 +29,9 @@
     holder and a task exit while locked.
 
     The kernel is built with KERNEL_SYNC. To keep the suite self-contained (no dependency on the sync
-    primitives headers) a minimal synchronization object (TestSync, built on SyncObjectBase) and a no-op
-    mutex (TestMutex) are defined locally and used with IKernelService::Wait() / Wake() directly.
+    primitives headers) a minimal synchronization object (TestSync, built on SyncObjectBase) is defined locally
+    and used with IKernelService::Wait() / Wake() directly, the critical section which IKernelService::Wait()
+    requires from the caller is entered with hw::CriticalSection.
 
     Timing notes (tick = 1 ms, the default): the lower bounds are tight (LO_MS slack for measurement jitter),
     the upper bounds are generous (HI_MS).
@@ -106,19 +107,7 @@ public:
     TestSync() {}
 };
 
-/*! \class TestMutex
-    \brief No-op mutex handed to IKernelService::Wait() (see the file note).
-*/
-class TestMutex : public IMutex
-{
-public:
-    void Lock() override {}
-    void Unlock() override {}
-    bool TryLock() override { return false; }
-};
-
-static TestSync  g_Sync;
-static TestMutex g_Mutex;
+static TestSync g_Sync;
 
 static Timeout ToTicks(int32_t ms)
 {
@@ -317,7 +306,13 @@ private:
     void RunWaiter()
     {
         g_Counter[1] = 1; // about to wait
-        g_Result[1] = IKernelService::GetInstance()->Wait(&g_Sync, &g_Mutex, WAIT_INFINITE);
+
+        // contract of IKernelService::Wait(): the critical section is entered by the caller and its session token is
+        // handed to the kernel, which exits it while the task is blocked and re-enters it before the call returns
+        const hw::CriticalSection::Session cs_ses = hw::CriticalSection::Enter();
+        g_Result[1] = IKernelService::GetInstance()->Wait(&g_Sync, cs_ses, WAIT_INFINITE);
+        hw::CriticalSection::Exit(cs_ses);
+
         g_WakeMs[1] = (int32_t)GetTimeNowMs();
         g_Counter[1] = 2; // returned
 

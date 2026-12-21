@@ -1919,7 +1919,6 @@ TEST(Kernel, OnWaitingTaskExitSchedule)
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     Stack *&active = platform->m_stack_active;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncWaitingTaskExitScheduleContext.Reset();
@@ -1937,9 +1936,7 @@ TEST(Kernel, OnWaitingTaskExitSchedule)
     CHECK_EQUAL(active->SP, (Word)task1.GetStack());
 
     {
-        MutexMock::ScopedLock guard(mutex);
-
-        EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 2);
+        EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 2);
 
         CHECK_EQUAL(WAIT_RESULT_CANCELED, wresult);
     }
@@ -2063,7 +2060,6 @@ TEST(Kernel, OnCancelWait)
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     Stack *&active = platform->m_stack_active;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncCancelWaitContext.Reset();
@@ -2081,9 +2077,7 @@ TEST(Kernel, OnCancelWait)
     CHECK_EQUAL(active->SP, (Word)task1.GetStack());
 
     {
-        MutexMock::ScopedLock guard(mutex);
-
-        EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 2);
+        EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 2);
 
         CHECK_EQUAL(WAIT_RESULT_CANCELED, wresult);
     }
@@ -2601,7 +2595,6 @@ static void Test_GetTaskStateWaiting(Timeout wait_ticks, bool wake, EWaitResult 
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_GetTaskStateWaitContext.Reset();
@@ -2620,9 +2613,7 @@ static void Test_GetTaskStateWaiting(Timeout wait_ticks, bool wake, EWaitResult 
 
     CheckTaskState(GetTaskState(&kernel, &task), TASK_STATE_READY);
 
-    MutexMock::ScopedLock guard(mutex);
-
-    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, wait_ticks);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, wait_ticks);
 
     g_RelaxCpuHandler = prev_handler;
 
@@ -3057,7 +3048,6 @@ static void Test_SuspendDeferredWaiting(Timeout wait_ticks, bool wake, bool canc
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SuspendDeferredWaitContext.Reset();
@@ -3075,10 +3065,8 @@ static void Test_SuspendDeferredWaiting(Timeout wait_ticks, bool wake, bool canc
     kernel.AddTask(&task);
     kernel.Start();
 
-    MutexMock::ScopedLock guard(mutex);
-
     // returns only after the wait is over, the task is parked and then resumed by the handler
-    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, wait_ticks);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, wait_ticks);
 
     g_RelaxCpuHandler = prev_handler;
 
@@ -3599,7 +3587,7 @@ TEST(Kernel, SyncNotEnabledFailsOnWait)
     try
     {
         g_TestContext.ExpectAssert(true);
-        TestWait(IKernelService::GetInstance(), nullptr, nullptr, 0);
+        TestWait(IKernelService::GetInstance(), nullptr, 0);
         CHECK_TRUE(false); // kernel does not support waiting without KERNEL_SYNC
     }
     catch (TestAssertPassed &pass)
@@ -3611,7 +3599,7 @@ TEST(Kernel, SyncNotEnabledFailsOnWait)
     // test return NULL
     g_TestContext.ExpectAssert(true);
     g_TestContext.RethrowAssertException(false);
-    EWaitResult wresult = TestWait(IKernelService::GetInstance(), nullptr, nullptr, 0);
+    EWaitResult wresult = TestWait(IKernelService::GetInstance(), nullptr, 0);
     g_TestContext.RethrowAssertException(true);
     g_TestContext.ExpectAssert(false);
     CHECK_EQUAL(WAIT_RESULT_FAIL, wresult);
@@ -3620,7 +3608,7 @@ TEST(Kernel, SyncNotEnabledFailsOnWait)
     try
     {
         g_TestContext.ExpectAssert(true);
-        kernel.EventTaskWait(0, nullptr, nullptr, 0);
+        kernel.EventTaskWait(0, nullptr, hw::CriticalSection::DEFAULT_SESSION, 0);
         CHECK_TRUE(false); // kernel does not support waiting without KERNEL_SYNC
     }
     catch (TestAssertPassed &pass)
@@ -3702,8 +3690,6 @@ TEST(Kernel, SyncNoNullSyncObj)
     Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
-
     kernel.Initialize();
     kernel.AddTask(&task);
     kernel.Start();
@@ -3711,32 +3697,8 @@ TEST(Kernel, SyncNoNullSyncObj)
     try
     {
         g_TestContext.ExpectAssert(true);
-        TestWait(IKernelService::GetInstance(), nullptr, &mutex, 10);
+        TestWait(IKernelService::GetInstance(), nullptr, 10);
         CHECK_TEXT(false, "sync object must not be NULL");
-    }
-    catch (TestAssertPassed &pass)
-    {
-        CHECK(true);
-        g_TestContext.ExpectAssert(false);
-    }
-}
-
-TEST(Kernel, SyncNoNullMutex)
-{
-    Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
-    TaskMock<ACCESS_USER> task;
-
-    SyncObjectMock sobj;
-
-    kernel.Initialize();
-    kernel.AddTask(&task);
-    kernel.Start();
-
-    try
-    {
-        g_TestContext.ExpectAssert(true);
-        TestWait(IKernelService::GetInstance(), &sobj, nullptr, 10);
-        CHECK_TEXT(false, "mutex must not be NULL");
     }
     catch (TestAssertPassed &pass)
     {
@@ -3750,7 +3712,6 @@ TEST(Kernel, SyncNoZeroWait)
     Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     kernel.Initialize();
@@ -3760,33 +3721,8 @@ TEST(Kernel, SyncNoZeroWait)
     try
     {
         g_TestContext.ExpectAssert(true);
-        TestWait(IKernelService::GetInstance(), &sobj, &mutex, 0);
+        TestWait(IKernelService::GetInstance(), &sobj, 0);
         CHECK_TEXT(false, "must not be zero wait");
-    }
-    catch (TestAssertPassed &pass)
-    {
-        CHECK(true);
-        g_TestContext.ExpectAssert(false);
-    }
-}
-
-TEST(Kernel, SyncMutexMustBeLocked)
-{
-    Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
-    TaskMock<ACCESS_USER> task;
-
-    MutexMock mutex;
-    SyncObjectMock sobj;
-
-    kernel.Initialize();
-    kernel.AddTask(&task);
-    kernel.Start();
-
-    try
-    {
-        g_TestContext.ExpectAssert(true);
-        TestWait(IKernelService::GetInstance(), &sobj, &mutex, 10);
-        CHECK_TEXT(false, "mutex must be locked");
     }
     catch (TestAssertPassed &pass)
     {
@@ -3801,18 +3737,11 @@ TEST(Kernel, SyncTaskExitAfterWait)
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     kernel.Initialize();
     kernel.AddTask(&task);
     kernel.Start();
-
-    {
-        //MutexMock::ScopedLock guard(mutex);
-
-        //IKernelService::GetInstance()->Wait(&sobj, &mutex, 10);
-    }
 
     // task1 exited (will schedule its removal)
     platform->EventTaskExit(platform->m_stack_active);
@@ -3840,14 +3769,21 @@ static struct SyncWaitRelaxCpuContext
         counter        = 0;
         platform       = NULL;
         check_tickless = ~0;
+        cs_expected    = 0;
+        cs_mismatch    = 0;
     }
 
     uint32_t          counter;
     PlatformTestMock *platform;
     uint32_t          check_tickless;
+    int32_t           cs_expected; // critical section nesting expected while the task is suspended (kernel has exited it)
+    uint32_t          cs_mismatch; // number of busy-wait iterations observed with an unexpected critical section nesting
 
     void Process()
     {
+        if (g_CriticalSectionState != cs_expected)
+            ++cs_mismatch;
+
         platform->ProcessTick();
         ++counter;
 
@@ -3872,7 +3808,6 @@ void Test_SyncWait()
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncWaitRelaxCpuContext.Reset();
@@ -3883,13 +3818,14 @@ void Test_SyncWait()
     kernel.AddTask(&task);
     kernel.Start();
 
-    MutexMock::ScopedLock guard(mutex);
+    // the kernel exits the critical section held by the caller for the time the task is suspended
+    g_SyncWaitRelaxCpuContext.cs_expected = g_CriticalSectionState;
 
-    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 2);
+    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 2);
 
     CHECK_EQUAL(WAIT_RESULT_TIMEOUT, wresult); // expect timeout
     CHECK_EQUAL(2, g_SyncWaitRelaxCpuContext.counter); // expect 2 ticks after timeout
-    CHECK_EQUAL(true, mutex.m_locked); // expect locked mutex after Wait return
+    CHECK_EQUAL(0, g_SyncWaitRelaxCpuContext.cs_mismatch); // expect critical section exited while waiting, re-entered on return
 }
 
 TEST(Kernel, SyncWait)
@@ -3911,7 +3847,6 @@ TEST(Kernel, SyncWaitTicklessDuration)
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncWaitRelaxCpuContext.Reset();
@@ -3923,10 +3858,8 @@ TEST(Kernel, SyncWaitTicklessDuration)
     kernel.AddTask(&task);
     kernel.Start();
 
-    MutexMock::ScopedLock guard(mutex);
-
     // sleep_ticks should be equal to 3 on first OnTick call
-    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 3);
+    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 3);
 
     // in total 3 ticks must be elapsed, including sleep ticks
     CHECK_EQUAL(3, platform->m_ticks_count);
@@ -3935,7 +3868,6 @@ TEST(Kernel, SyncWaitTicklessDuration)
 
     CHECK_EQUAL(WAIT_RESULT_TIMEOUT, wresult); // expect timeout
     CHECK_EQUAL(2, g_SyncWaitRelaxCpuContext.counter);
-    CHECK_EQUAL(true, mutex.m_locked);
 }
 #endif
 
@@ -3980,7 +3912,6 @@ TEST(Kernel, SyncWaitWakeInOneTick)
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncWaitWakeInOneTickRelaxCpuContext.Reset();
@@ -3993,10 +3924,8 @@ TEST(Kernel, SyncWaitWakeInOneTick)
     kernel.AddTask(&task);
     kernel.Start();
 
-    MutexMock::ScopedLock guard(mutex);
-
     // sleep_ticks should be equal to 3 on first OnTick call
-    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 3);
+    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 3);
 
     // in total 1 ticks must be elapsed, including sleep ticks because Wake was
     // called in the same tick, so task did not really fall asleep
@@ -4006,7 +3935,6 @@ TEST(Kernel, SyncWaitWakeInOneTick)
     // at this stage test should pass successfully by validating sleep_ticks in SyncWaitRelaxCpuContext::Process
 
     CHECK_EQUAL(WAIT_RESULT_SIGNAL, wresult); // expect Wake signal
-    CHECK_EQUAL(true, mutex.m_locked);
 }
 
 // Wake(sobj, false) with several waiters: the waiter is chosen by KernelService::SelectWaiter() according to the wait
@@ -4059,10 +3987,7 @@ static struct SyncWakeOneOfSeveralContext
             // the same object (nested call, it returns when the second task is woken)
             second_tid = service->GetTid();
 
-            MutexMock mutex;
-            MutexMock::ScopedLock guard(mutex);
-
-            second_result = TestWait(service, sobj, &mutex, 10);
+            second_result = TestWait(service, sobj, 10);
         }
         else
         if (counter == 2)
@@ -4104,7 +4029,6 @@ static void Test_SyncWakeOneOfSeveral(EWaitOrder order, bool boost_second, bool 
     TaskMockW<1, ACCESS_USER> task1;
     TaskMockW<2, ACCESS_USER> task2;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
     sobj.SetWaitOrder(order);
 
@@ -4123,9 +4047,7 @@ static void Test_SyncWakeOneOfSeveral(EWaitOrder order, bool boost_second, bool 
 
     g_SyncWakeOneOfSeveral.first_tid = IKernelService::GetInstance()->GetTid();
 
-    MutexMock::ScopedLock guard(mutex);
-
-    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 10);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 10);
 
     g_RelaxCpuHandler = prev_handler;
 
@@ -4249,7 +4171,6 @@ TEST(Kernel, SyncFindWeightHigherThan)
     TaskMockW<1, ACCESS_USER> task1;
     TaskMockW<2, ACCESS_USER> task2;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncFindWeightHigherThan.Reset();
@@ -4265,13 +4186,10 @@ TEST(Kernel, SyncFindWeightHigherThan)
     // no task is waiting
     CHECK_EQUAL(NO_WEIGHT, SyncFindWeightKernel::FindWeightHigherThan(&sobj, 0));
 
-    MutexMock::ScopedLock guard(mutex);
-
     // sleep_ticks should be equal to 2 on first OnTick call
-    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 5);
+    EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 5);
 
     CHECK_EQUAL(WAIT_RESULT_TIMEOUT, wresult);
-    CHECK_EQUAL(true, mutex.m_locked);
 
     // no task is waiting here
     CHECK_EQUAL(NO_WEIGHT, SyncFindWeightKernel::FindWeightHigherThan(&sobj, 0));
@@ -4359,7 +4277,6 @@ TEST(Kernel, SyncInheritWeightFromWaiter)
     TaskMockW<1, ACCESS_USER> task1;
     TaskMockW<2, ACCESS_USER> task2;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     kernel.Initialize();
@@ -4379,10 +4296,8 @@ TEST(Kernel, SyncInheritWeightFromWaiter)
     g_SyncInheritWeightFromWaiter.kowner   = ktasks[0];
     g_RelaxCpuHandler = SyncInheritWeightFromWaiterRelaxCpu;
 
-    MutexMock::ScopedLock guard(mutex);
-
     // the running task (task2, the heaviest one) waits, the check is done while it is blocked
-    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 5);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 5);
 
     CHECK_EQUAL(WAIT_RESULT_TIMEOUT, wresult);
     CHECK_EQUAL(0, sobj.GetWaitList().GetSize());
@@ -4400,7 +4315,6 @@ TEST(Kernel, SyncInheritWeight)
     TaskMockW<1, ACCESS_USER> task1;
     TaskMockW<2, ACCESS_USER> task2;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     kernel.Initialize();
@@ -4446,7 +4360,6 @@ TEST(Kernel, SyncInheritWeightNotSupported)
     TaskMockW<1, ACCESS_USER> task1;
     TaskMockW<2, ACCESS_USER> task2;
 
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     kernel.Initialize();
@@ -5663,7 +5576,6 @@ TEST(Kernel, LockedWaitFails)
 {
     Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     TaskMock<ACCESS_USER> task;
-    MutexMock mutex;
     SyncObjectMock sobj;
     IKernelTask *ktask;
 
@@ -5676,15 +5588,14 @@ TEST(Kernel, LockedWaitFails)
 
     CHECK_EQUAL(LOCK_WAS_UNLOCKED, stk::LockScheduler());
 
-    CHECK_TRUE(LockCallAsserts([&]() { TestWait(IKernelService::GetInstance(), &sobj, &mutex, 5); }));
+    CHECK_TRUE(LockCallAsserts([&]() { TestWait(IKernelService::GetInstance(), &sobj, 5); }));
 
     // release build: fails without blocking (nobody else could ever wake the holder)
     EWaitResult wresult = WAIT_RESULT_SIGNAL;
-    LockCallNoRethrow([&]() { wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 5); });
+    LockCallNoRethrow([&]() { wresult = TestWait(IKernelService::GetInstance(), &sobj, 5); });
 
     CHECK_EQUAL(WAIT_RESULT_FAIL, wresult);
     CHECK_FALSE(ktask->IsSleeping());
-    CHECK_FALSE(mutex.m_locked); // mutex untouched: not unlocked/re-locked by a wait
     CHECK_EQUAL(IKernel::KSTATE_LOCKED, kernel.GetState());
 }
 
@@ -5693,7 +5604,6 @@ TEST(Kernel, LockedWaitAllowedAfterUnlock)
     Kernel<KERNEL_STATIC | KERNEL_SYNC, 1, sched::SwitchStrategyRR, PlatformTestMock> kernel;
     PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
     TaskMock<ACCESS_USER> task;
-    MutexMock mutex;
     SyncObjectMock sobj;
 
     g_SyncWaitRelaxCpuContext.Reset();
@@ -5708,9 +5618,7 @@ TEST(Kernel, LockedWaitAllowedAfterUnlock)
     CHECK_EQUAL(LOCK_WAS_UNLOCKED, stk::LockScheduler());
     CHECK_EQUAL(LOCK_WAS_LOCKED, stk::UnlockScheduler());
 
-    MutexMock::ScopedLock guard(mutex);
-
-    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, &mutex, 2);
+    const EWaitResult wresult = TestWait(IKernelService::GetInstance(), &sobj, 2);
 
     g_RelaxCpuHandler = NULL;
 
@@ -6064,7 +5972,7 @@ static void SignalThenWait()
     g_PreemptSem->Signal(); // the switch to the woken task is pended
     g_RelaxCpuHandler = SignalThenWaitWakeRelaxCpu;
     g_SignalThenWait.result = g_SignalThenWait.kernel->EventTaskWait(g_SignalThenWait.lo_sp,
-        g_SignalThenWait.sobj, &cs_, WAIT_INFINITE);
+        g_SignalThenWait.sobj, cs_.GetSession(), WAIT_INFINITE);
 }
 
 TEST(Kernel, WaitAfterPreemptingSignal)

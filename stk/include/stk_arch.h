@@ -11,6 +11,7 @@
 #define STK_ARCH_H_
 
 #include "stk_defs.h"
+#include "stk_common.h"
 
 /*! \file  stk_arch.h
     \brief Hardware Abstraction Layer (HAL) declarations for the \c stk::hw namespace.
@@ -505,7 +506,7 @@ public:
         \note    Encodes the privileged/unprivileged handling path taken by Enter(), so that
                  the matching Exit() can restore state correctly without re-detecting context.
     */
-    typedef uint8_t Session;
+    typedef stk::CriticalSectionSession Session;
 
     /*! \brief   Default session value passed to Enter()/Exit() when the caller does not need
                  to force a specific handling path.

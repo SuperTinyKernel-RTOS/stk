@@ -428,7 +428,7 @@ private:
     // such a waiter is woken by every Set() to re-evaluate it.
     // NO_WAIT does not block and returns WAIT_RESULT_TIMEOUT (as ConditionVariable::WaitEx()).
     // Must be called inside the critical section (cs_).
-    EWaitResult BlockOn(IMutex &cs_, Timeout timeout_ticks, T flags, uint32_t options)
+    EWaitResult BlockOn(const ScopedCriticalSection &cs_, Timeout timeout_ticks, T flags, uint32_t options)
     {
         EWaitResult result = WAIT_RESULT_TIMEOUT;
 
@@ -439,7 +439,7 @@ private:
             const EventFlagsType kflags = static_cast<EventFlagsType>(flags);
             const bool fits = (static_cast<T>(kflags) == flags);
 
-            result = IKernelService::GetInstance()->WaitEventFlags(&m_cv, &cs_, timeout_ticks,
+            result = IKernelService::GetInstance()->WaitEventFlags(&m_cv, cs_.GetSession(), timeout_ticks,
                 (fits ? kflags : static_cast<EventFlagsType>(0U)), (options & (OPT_WAIT_ALL | OPT_NO_CLEAR)));
         }
 

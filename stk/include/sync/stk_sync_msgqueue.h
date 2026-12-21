@@ -445,12 +445,12 @@ private:
     // Wait until the queue has a free slot or the wait fails. Caller MUST hold the critical
     // section \a cs. Returns WAIT_RESULT_SIGNAL if a free slot is available, otherwise the
     // failed wait outcome (timeout, cancellation, kernel failure).
-    EWaitResult WaitNotFull(IMutex &cs, Timeout timeout_ticks);
+    EWaitResult WaitNotFull(ScopedCriticalSection &cs, Timeout timeout_ticks);
 
     // Wait until the queue has a message or the wait fails. Caller MUST hold the critical
     // section \a cs. Returns WAIT_RESULT_SIGNAL if a message is available, otherwise the
     // failed wait outcome (timeout, cancellation, kernel failure).
-    EWaitResult WaitNotEmpty(IMutex &cs, Timeout timeout_ticks);
+    EWaitResult WaitNotEmpty(ScopedCriticalSection &cs, Timeout timeout_ticks);
 
     uint8_t          *m_buffer;       //!< flat byte ring-buffer: capacity slots of msg_size bytes each
     const size_t      m_capacity;     //!< maximum number of messages stored in the queue
@@ -486,7 +486,7 @@ inline MessageQueue::MessageQueue(uint8_t *buf, size_t capacity, size_t msg_size
 // WaitNotFull  (private helper, caller must hold the critical section)
 // ---------------------------------------------------------------------------
 
-inline EWaitResult MessageQueue::WaitNotFull(IMutex &cs, Timeout timeout_ticks)
+inline EWaitResult MessageQueue::WaitNotFull(ScopedCriticalSection &cs, Timeout timeout_ticks)
 {
     EWaitResult result = WAIT_RESULT_SIGNAL;
 
@@ -525,7 +525,7 @@ inline EWaitResult MessageQueue::WaitNotFull(IMutex &cs, Timeout timeout_ticks)
 // WaitNotEmpty  (private helper, caller must hold the critical section)
 // ---------------------------------------------------------------------------
 
-inline EWaitResult MessageQueue::WaitNotEmpty(IMutex &cs, Timeout timeout_ticks)
+inline EWaitResult MessageQueue::WaitNotEmpty(ScopedCriticalSection &cs, Timeout timeout_ticks)
 {
     EWaitResult result = WAIT_RESULT_SIGNAL;
 

@@ -18,10 +18,11 @@
        synchronization object, it is a no-op for a task in a plain Sleep()/SleepUntil().
 
     The kernel is built with KERNEL_SYNC. To keep the suite self-contained (no dependency on the
-    sync primitives headers) a minimal synchronization object (TestSync, built on SyncObjectBase) and
-    a no-op mutex (TestMutex) are defined locally and used with IKernelService::Wait() directly.
-    A no-op mutex is sufficient here: only the kernel's Wait() contract is under test and the
-    tests have a single waiter per scenario (or independent waiters).
+    sync primitives headers) a minimal synchronization object (TestSync, built on SyncObjectBase) is
+    defined locally and used with IKernelService::Wait() directly. The critical section, which
+    IKernelService::Wait() requires from the caller, is entered with hw::CriticalSection: only the
+    kernel's Wait() contract is under test and the tests have a single waiter per scenario (or
+    independent waiters).
 
     Timing notes (tick = 1 ms, the default): Sleep(N) wakes no earlier than N ticks after the call
     and typically N + 1 or N + 2 ticks (entry tick + scheduling latency), therefore the lower bound is
@@ -99,19 +100,7 @@ public:
     TestSync() {}
 };
 
-/*! \class TestMutex
-    \brief No-op mutex handed to IKernelService::Wait() (see the file note).
-*/
-class TestMutex : public IMutex
-{
-public:
-    void Lock() override {}
-    void Unlock() override {}
-    bool TryLock() override { return false; }
-};
-
-static TestSync  g_Sync;
-static TestMutex g_Mutex;
+static TestSync g_Sync;
 
 static Timeout ToTicks(int32_t ms)
 {
@@ -508,7 +497,13 @@ private:
 
     static EWaitResult DoWait(Timeout timeout)
     {
-        return IKernelService::GetInstance()->Wait(&g_Sync, &g_Mutex, timeout);
+        // contract of IKernelService::Wait(): the critical section is entered by the caller and its session token is
+        // handed to the kernel, which exits it while the task is blocked and re-enters it before the call returns
+        const hw::CriticalSection::Session cs_ses = hw::CriticalSection::Enter();
+        const EWaitResult result = IKernelService::GetInstance()->Wait(&g_Sync, cs_ses, timeout);
+        hw::CriticalSection::Exit(cs_ses);
+
+        return result;
     }
 
     void RunVictim()

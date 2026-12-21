@@ -3514,9 +3514,9 @@ public:
     bool SleepUntil(stk::Ticks timestamp) override;
     void SleepCancel(stk::TId task_id) override;
     void SwitchToNext() override;
-    stk::EWaitResult Wait(stk::ISyncObject *sobj, stk::IMutex *mutex, stk::Timeout timeout) override;
+    stk::EWaitResult Wait(stk::ISyncObject *sobj, stk::CriticalSectionSession cs_ses, stk::Timeout timeout) override;
     stk::TId Wake(stk::ISyncObject *sobj, bool all) override;
-    EWaitResult WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout, EventFlagsType flags,
+    EWaitResult WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout, EventFlagsType flags,
         uint32_t options) override;
     void WakeSatisfied(ISyncObject *sobj, EventFlagsType flags_word) override;
     void WakeDeleted(ISyncObject *sobj) override;
@@ -3630,10 +3630,10 @@ ELockResult KernelServiceSvcProxy::RestoreSchedulerLock(bool locked)
 }
 
 STK_MPU_SHARED_CODE_SECTION
-stk::EWaitResult KernelServiceSvcProxy::Wait(stk::ISyncObject *sobj, stk::IMutex *mutex, stk::Timeout timeout)
+stk::EWaitResult KernelServiceSvcProxy::Wait(stk::ISyncObject *sobj, stk::CriticalSectionSession cs_ses, stk::Timeout timeout)
 {
     const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->Wait(sobj, mutex, timeout);
+    return GetContext().m_service->Wait(sobj, cs_ses, timeout);
 }
 
 STK_MPU_SHARED_CODE_SECTION
@@ -3644,11 +3644,11 @@ stk::TId KernelServiceSvcProxy::Wake(stk::ISyncObject *sobj, bool all)
 }
 
 STK_MPU_SHARED_CODE_SECTION
-EWaitResult KernelServiceSvcProxy::WaitEventFlags(ISyncObject *sobj, IMutex *mutex, Timeout timeout,
+EWaitResult KernelServiceSvcProxy::WaitEventFlags(ISyncObject *sobj, CriticalSectionSession cs_ses, Timeout timeout,
     EventFlagsType flags, uint32_t options)
 {
     const ScopedPrivilegeBoost pb;
-    return GetContext().m_service->WaitEventFlags(sobj, mutex, timeout, flags, options);
+    return GetContext().m_service->WaitEventFlags(sobj, cs_ses, timeout, flags, options);
 }
 
 STK_MPU_SHARED_CODE_SECTION

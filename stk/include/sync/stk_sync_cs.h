@@ -48,13 +48,12 @@ namespace sync {
            and does not depend on the \a KERNEL_SYNC configuration.
     \note  ISR-safe, the only safe primitive along with hw::CriticalSection for guarding
            code which can be accessed by ISR or another CPU core.
-    \see   IMutex, hw::CriticalSection
+    \see   hw::CriticalSection, ConditionVariable::WaitEx()
 */
 class ScopedCriticalSection
 #ifndef _STK_UNDER_TEST
     final
 #endif
-    : public IMutex
 {
     friend class Event;
     template <typename T> friend class EventFlagsT;
@@ -81,21 +80,26 @@ public:
         Unlock();
     }
 
+    /*! \brief   Get the session token of the held critical section.
+        \details The token is handed to the kernel by the blocking calls (see IKernelService::Wait()), which
+                 exit the critical section for the time the task is suspended and re-enter it on wake. Having
+                 a ScopedCriticalSection instance in hand is the proof that the section is held, which is the
+                 contract of those calls.
+    */
+    __stk_forceinline hw::CriticalSection::Session GetSession() const
+    {
+        return m_ses;
+    }
+
 protected:
     STK_NONCOPYABLE_CLASS(ScopedCriticalSection);
 
-    __stk_forceinline void Lock() override
+    __stk_forceinline void Lock()
     {
         m_ses = hw::CriticalSection::Enter(m_ses);
     }
 
-    bool TryLock() override
-    {
-        Lock();
-        return true;
-    }
-
-    __stk_forceinline void Unlock() override
+    __stk_forceinline void Unlock()
     {
         hw::CriticalSection::Exit(m_ses);
     }
