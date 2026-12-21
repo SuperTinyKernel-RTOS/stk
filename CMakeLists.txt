@@ -104,6 +104,12 @@ set(STK_TARGET_ARM_CORTEX_R_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-
 set(STK_TARGET_ARM_CORTEX_A_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-cortex-a" CACHE STRING "Path to ARM Cortex-A branch path")
 
 # ==============================================================================
+# Mixed-Criticality (MCAS) scheduling strategies
+# ==============================================================================
+
+set(STK_MCAS_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-mcas" CACHE STRING "Path to MCAS branch path")
+
+# ==============================================================================
 # ==============================================================================
 
 # Python3 is required
