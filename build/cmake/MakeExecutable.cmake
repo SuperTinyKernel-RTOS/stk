@@ -185,7 +185,7 @@ if (VENDOR_STM32 AND NOT TARGET_CORTEX_M7)
     endif()
 
     find_program(QEMU_ARM_EXECUTABLE
-        NAMES qemu-system-gnuarmeclipse qemu-system-gnuarmeclipse.exe qemu-system-arm qemu-system-arm.exe
+        NAMES qemu-system-gnuarmeclipse qemu-system-gnuarmeclipse.exe
         HINTS
             "$ENV{QEMU_ARM_PATH}"
             "/usr/local/bin"

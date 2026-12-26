@@ -72,12 +72,12 @@ TEST(Sync, CriticalSectionGetSession)
         CHECK_EQUAL(1, test::g_CriticalSectionState);
 
         // the token which the kernel gets in IKernelService::Wait() is the one returned by hw::CriticalSection::Enter()
-        CHECK_EQUAL(hw::CriticalSection::SESSION_FLAG_NONE, cs.GetSession());
+        CHECK_TRUE(hw::CriticalSection::DEFAULT_SESSION == cs.GetSession());
 
         // the token can be handed to the kernel which exits and re-enters the critical section with it
         hw::CriticalSection::Exit(cs.GetSession());
         CHECK_EQUAL(0, test::g_CriticalSectionState);
-        CHECK_EQUAL(cs.GetSession(), hw::CriticalSection::Enter(cs.GetSession()));
+        CHECK_TRUE(cs.GetSession() == hw::CriticalSection::Enter(cs.GetSession()));
         CHECK_EQUAL(1, test::g_CriticalSectionState);
     }
     CHECK_EQUAL(0, test::g_CriticalSectionState);

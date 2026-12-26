@@ -164,7 +164,7 @@ public:
         CHECK_EQUAL(m_depth - 1, g_CriticalSectionState);
 
         const hw::CriticalSection::Session ses = hw::CriticalSection::Enter(m_ses);
-        CHECK_EQUAL(m_ses, ses);
+        CHECK_TRUE(m_ses == ses);
     }
 
 private:

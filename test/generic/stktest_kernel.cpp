@@ -71,12 +71,12 @@ TEST(Kernel, UpdateTaskStateStopsAtMaskBitBeyondTaskStorage)
 
     // slots are 0 and 1, bit 2 is the first one beyond the task storage
     kernel.SetSlotBit(2);
-    CHECK_EQUAL(4, kernel.GetMask());
+    CHECK_EQUAL(4, (int)kernel.GetMask());
 
     kernel.Update();
 
     // nothing was visited, so nothing was cleared either
-    CHECK_EQUAL(4, kernel.GetMask());
+    CHECK_EQUAL(4, (int)kernel.GetMask());
 }
 
 TEST(Kernel, State)

@@ -3749,16 +3749,16 @@ STK_MPU_SHARED_CODE_SECTION
 stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(const CriticalSection::Session ses)
 {
 #if STK_RISCV_USER_MODE
-    const bool is_priv_ses = ((ses & SESSION_FLAG_NPRIV) == 0U);
+    const bool is_priv_ses = (ses != Session::SESSION_NPRIV);
 
     if (is_priv_ses && (HW_IsPrivilegedContext() || HW_IsHandlerMode(HW_GetCallerSP())))
     {
         GetContext().EnterCriticalSection();
-        return SESSION_FLAG_NONE;
+        return Session::SESSION_NONE;
     }
 
     HW_Ecall(SVC_ENTER_CRITICAL);
-    return SESSION_FLAG_NPRIV;
+    return Session::SESSION_NPRIV;
 #else
     STK_UNUSED(ses);
     GetContext().EnterCriticalSection();
@@ -3770,7 +3770,7 @@ STK_MPU_SHARED_CODE_SECTION
 void stk::hw::CriticalSection::Exit(const CriticalSection::Session ses)
 {
 #if STK_RISCV_USER_MODE
-    if ((ses & SESSION_FLAG_NPRIV) == 0U)
+    if (ses != Session::SESSION_NPRIV)
     {
         GetContext().ExitCriticalSection();
     }
