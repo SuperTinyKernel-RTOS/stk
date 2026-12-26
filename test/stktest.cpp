@@ -86,7 +86,7 @@ stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(CriticalSectio
 
     ++g_CriticalSectionState;
 
-    return SESSION_FLAG_NONE;
+    return Session::SESSION_NONE;
 }
 void stk::hw::CriticalSection::Exit(CriticalSection::Session is_npriv)
 {

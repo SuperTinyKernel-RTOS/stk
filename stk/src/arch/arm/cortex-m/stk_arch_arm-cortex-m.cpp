@@ -4019,17 +4019,17 @@ __stk_forceinline int NSC_GetCallerAccessFlags()
 /*! \brief  NSC gateway: hw::CriticalSection::Enter.
 */
 STK_TZ_NSC_GATEWAY
-hw::CriticalSection::Session NSC_stk_hw_CriticalSection_Enter(const hw::CriticalSection::Session ses)
+CriticalSectionSessionValue NSC_stk_hw_CriticalSection_Enter(const CriticalSectionSessionValue ses)
 {
-    return hw::CriticalSection::Enter(ses);
+    return static_cast<CriticalSectionSessionValue>(hw::CriticalSection::Enter(static_cast<hw::CriticalSection::Session>(ses)));
 }
 
 /*! \brief  NSC gateway: hw::CriticalSection::Exit.
 */
 STK_TZ_NSC_GATEWAY
-void NSC_stk_hw_CriticalSection_Exit(const hw::CriticalSection::Session ses)
+void NSC_stk_hw_CriticalSection_Exit(const CriticalSectionSessionValue ses)
 {
-    hw::CriticalSection::Exit(ses);
+    hw::CriticalSection::Exit(static_cast<hw::CriticalSection::Session>(ses));
 }
 
 /*! \brief  NSC gateway: hw::SpinLock::Lock.
@@ -4569,19 +4569,19 @@ stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(const Critical
 {
     stk::hw::CriticalSection::Session ret;
 
-    const bool is_priv_ses = ((ses & SESSION_FLAG_NPRIV) == 0U);
+    const bool is_priv_ses = (ses != Session::SESSION_NPRIV);
     const bool is_priv_ctx = HW_IsPrivilegedContext();
     const bool is_handler  = HW_IsHandlerMode();
 
     if (is_priv_ses && (is_priv_ctx || is_handler))
     {
         GetContext().EnterCriticalSection();
-        ret = SESSION_FLAG_NONE;
+        ret = Session::SESSION_NONE;
     }
     else
     {
         HW_UnprivEnterCriticalSection();
-        ret = SESSION_FLAG_NPRIV;
+        ret = Session::SESSION_NPRIV;
     }
 
     return ret;
@@ -4591,7 +4591,7 @@ stk::hw::CriticalSection::Session stk::hw::CriticalSection::Enter(const Critical
 STK_MPU_SHARED_CODE_SECTION
 void stk::hw::CriticalSection::Exit(const CriticalSection::Session ses)
 {
-    if ((ses & SESSION_FLAG_NPRIV) == 0U)
+    if (ses != Session::SESSION_NPRIV)
     {
         GetContext().ExitCriticalSection();
     }

@@ -493,27 +493,18 @@ __stk_forceinline void WriteVolatile64(volatile T *addr, T value)
 class CriticalSection
 {
 public:
-    /*! \enum  ESessionFlags
-        \brief Collection of session flags.
-    */
-    enum ESessionFlags : uint8_t
-    {
-        SESSION_FLAG_NONE  = 0U,        //!< None.
-        SESSION_FLAG_NPRIV = (1U << 0), //!< Calling context is non-Privileged.
-    };
-
     /*! \brief   Opaque session token returned by Enter() and consumed by Exit().
         \note    Encodes the privileged/unprivileged handling path taken by Enter(), so that
                  the matching Exit() can restore state correctly without re-detecting context.
     */
-    typedef stk::CriticalSectionSession Session;
+    typedef CriticalSectionSession Session;
 
     /*! \brief   Default session value passed to Enter()/Exit() when the caller does not need
                  to force a specific handling path.
         \note    With this value, Enter() auto-detects whether the calling context is
                  privileged or unprivileged.
     */
-    static constexpr Session DEFAULT_SESSION = SESSION_FLAG_NONE;
+    static constexpr Session DEFAULT_SESSION = Session::SESSION_NONE;
 
     /*! \class ScopedLock
         \brief RAII instance that enters the critical section on construction and exits it on destruction.
@@ -558,7 +549,7 @@ public:
         \param[in] ses: DEFAULT_SESSION to auto-detect the calling context's privilege level,
                  or an explicit Session to force a specific handling path.
         \return  Opaque Session token to pass to the matching Exit() call. Encodes which handling
-                 path was taken (see SESSION_FLAG_NPRIV) - not to be interpreted as a plain
+                 path was taken (see Session::SESSION_NPRIV) - not to be interpreted as a plain
                  privileged/unprivileged boolean.
     */
     static Session Enter(const Session ses = DEFAULT_SESSION);
