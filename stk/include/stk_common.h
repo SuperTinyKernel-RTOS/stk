@@ -270,12 +270,25 @@ STK_STATIC_ASSERT_DESC(std::is_standard_layout<TId>::value, "TId must be standar
 */
 typedef int32_t Timeout;
 
-/*! \typedef CriticalSectionSession
-    \brief   Opaque session token of a critical section (hw::CriticalSection::Session is an alias of it).
-    \note    Declared here, not in stk_arch.h, so that IKernelService can accept it without including the
-             architecture back-end.
+/*! \typedef CriticalSectionSessionValue
+    \brief   Raw (integer) type of the critical section session value. Use it in places which require a plain
+             integer: TrustZone gateway functions, C interface, ports which store the token as a byte.
 */
-typedef uint8_t CriticalSectionSession;
+typedef uint8_t CriticalSectionSessionValue;
+
+/*! \enum    CriticalSectionSession
+    \brief   Session token of a critical section (hw::CriticalSection::Session is an alias of it).
+    \details Returned by hw::CriticalSection::Enter(), consumed by hw::CriticalSection::Exit() and handed to the
+             kernel by IKernelService::Wait() which exits and re-enters the section with it. It encodes the
+             privileged/unprivileged path taken by Enter().
+    \see     hw::CriticalSection
+*/
+enum class CriticalSectionSession : CriticalSectionSessionValue
+{
+    SESSION_NONE  = 0, //!< Privileged path; as an argument of Enter() (hw::CriticalSection::DEFAULT_SESSION) - auto-detect the context.
+    SESSION_NPRIV = 1  //!< Non-privileged path: the calling context was non-Privileged.
+};
+STK_STATIC_ASSERT_DESC(sizeof(CriticalSectionSessionValue) == sizeof(uint8_t), "CriticalSectionSessionValue must be a byte");
 
 /*! \typedef Ticks
     \brief   Ticks value.

@@ -139,7 +139,7 @@ extern "C" void osal_task_delay(uint32_t msec)
 extern "C" void osal_spin_init(osal_spinlock_t *ctx)
 {
   if (ctx != nullptr) {
-    *ctx = stk::hw::CriticalSection::DEFAULT_SESSION;
+    *ctx = static_cast<uint8_t>(stk::hw::CriticalSection::DEFAULT_SESSION);
   }
 }
 
@@ -157,7 +157,7 @@ extern "C" void osal_spin_lock(osal_spinlock_t *ctx, bool in_isr)
    * version of this file did) restores the wrong path on unprivileged/TrustZone callers. */
   const stk::hw::CriticalSection::Session ses = stk::hw::CriticalSection::Enter();
   if (ctx != nullptr) {
-    *ctx = ses;
+    *ctx = static_cast<uint8_t>(ses);
   }
 }
 
