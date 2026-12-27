@@ -60,6 +60,10 @@ Default devices (`TARGET_CPU_FAMILY`): `STM32F051x8` (M0), `STM32F103xB` (M3), `
 
 `STK_STM32FX_TRACE` selects the trace channel: `semihosting` (default), `itm` (Cortex-M3/M4, SWO) or `none`.
 
+The CMake options `STK_TRACE_SEMIHOSTING` and `STK_TRACE_SEMIHOSTING_DEBUG` (checkboxes in `cmake-gui`, one at a
+time) override the semihosting variant; they cannot be combined with `itm` or `none`. `STK_SYSTEMRESET_ON_EXIT` makes
+`_exit()` reset the device in non-`DEBUG` builds.
+
 ### Other devices
 
 A vector table is needed for every device. Tables for the default devices are included; generate another one from the

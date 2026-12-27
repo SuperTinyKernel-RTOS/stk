@@ -12,6 +12,8 @@
 #include <errno.h>
 #include <sys/types.h>
 
+#include <risc-v/encoding.h>
+
 #include "stk_system.h"
 #include "stk_semihosting.h"
 
@@ -38,9 +40,36 @@ extern void __assert_func(const char *file, int line, const char *func, const ch
 */
 extern caddr_t _sbrk(int incr) __attribute__ ((used));
 
+/*! \brief Restart the program, the default of __reset_hardware().
+    \note  RISC-V has no standard system reset: interrupts of the calling hart are disabled and it jumps to the
+           reset entry (\c _enter). Peripherals and other harts are not reset. Weak, override it with the reset of
+           the device (e.g. a watchdog) if a hardware reset is required.
+*/
+void __reset_hardware(void) __attribute__ ((weak, noreturn));
+
+void __reset_hardware(void)
+{
+    extern void _enter(void);
+
+    clear_csr(mstatus, MSTATUS_MIE);
+    write_csr(mie, 0);
+    _enter();
+
+    for (;;) {}
+}
+
+/*! \brief     End the program: a release build with \c STK_SYSTEMRESET_ON_EXIT calls __reset_hardware(), otherwise the
+               exit code goes to the debugger or emulator through semihosting.
+    \param[in] code: Exit code.
+*/
 void _exit(int code)
 {
+#if !defined(DEBUG) && defined(STK_SYSTEMRESET_ON_EXIT)
+    (void)code;
+    __reset_hardware();
+#else
     stk_semihosting_exit(code);
+#endif
 }
 
 void abort(void) __attribute__ ((weak, used, noreturn));

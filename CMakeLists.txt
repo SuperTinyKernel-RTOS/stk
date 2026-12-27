@@ -48,6 +48,13 @@ option(ENABLE_REVISION                "Embed git revision in stk_version.h"    O
 option(ENABLE_SBOM                    "Generate an SPDX 2.3 SBOM (sbom/stk.spdx.json)" OFF)
 
 # ==============================================================================
+# Semihosting & Program Exit (STM32 and RISC-V targets)
+# ==============================================================================
+option(STK_TRACE_SEMIHOSTING          "Semihosting output through STDOUT (SYS_WRITE on ':tt'), exclusive with STK_TRACE_SEMIHOSTING_DEBUG" OFF)
+option(STK_TRACE_SEMIHOSTING_DEBUG    "Semihosting output through the debug channel (SYS_WRITE0), exclusive with STK_TRACE_SEMIHOSTING" OFF)
+option(STK_SYSTEMRESET_ON_EXIT        "Reset on exit() instead of stopping, ignored by DEBUG builds (Debug, RelWithDebInfo)" OFF)
+
+# ==============================================================================
 # General
 # ==============================================================================
 set(STK_STACK_GUARD                   ""   CACHE STRING "Check stack health on context switch, empty = default (see stk_defs.h for details)")
@@ -183,10 +190,32 @@ if (MSVC)
 	link_libraries("Winmm") # for CppUTest
 endif()
 
+# Semihosting channel and exit behavior, used by the C sources of the targets (must precede add_subdirectory)
+if (STK_TRACE_SEMIHOSTING AND STK_TRACE_SEMIHOSTING_DEBUG)
+    message(FATAL_ERROR "stk: enable only one of STK_TRACE_SEMIHOSTING and STK_TRACE_SEMIHOSTING_DEBUG")
+endif()
+if (STK_TRACE_SEMIHOSTING)
+    add_definitions(-DSTK_TRACE_SEMIHOSTING)
+endif()
+if (STK_TRACE_SEMIHOSTING_DEBUG)
+    add_definitions(-DSTK_TRACE_SEMIHOSTING_DEBUG=1)
+endif()
+if (STK_SYSTEMRESET_ON_EXIT)
+    add_definitions(-DSTK_SYSTEMRESET_ON_EXIT)
+    if (VENDOR_QEMU)
+        message(WARNING "stk: with STK_SYSTEMRESET_ON_EXIT a non-DEBUG program restarts on exit and QEMU does not quit")
+    endif()
+endif()
+
 # Vendor specific, global
 if (VENDOR_QEMU)
     # QEMU RISC-V virt machine mtime counter runs at 10 MHz
-    add_definitions(-DSTK_TIMER_CLOCK_FREQUENCY=10000000U -DSTK_TRACE_SEMIHOSTING_DEBUG=1)
+    add_definitions(-DSTK_TIMER_CLOCK_FREQUENCY=10000000U)
+
+    # Default semihosting channel for QEMU, unless one was selected above
+    if (NOT STK_TRACE_SEMIHOSTING AND NOT STK_TRACE_SEMIHOSTING_DEBUG)
+        add_definitions(-DSTK_TRACE_SEMIHOSTING_DEBUG=1)
+    endif()
 endif()
 
 # Output binaries path

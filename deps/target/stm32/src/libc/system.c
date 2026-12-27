@@ -96,6 +96,11 @@ void _exit(int code)
 #if defined(STK_TRACE_SEMIHOSTING_DEBUG) || defined(STK_TRACE_SEMIHOSTING)
     stk_semihosting_exit(code);
 #endif
+
+    for (;;)
+    {
+        // no reset and no semihosting: stop here, _exit() must not return
+    }
 }
 
 void abort(void) __attribute__ ((weak, used, noreturn));
