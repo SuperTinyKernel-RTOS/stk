@@ -191,6 +191,81 @@ if (VENDOR_STM32 AND NOT TARGET_CORTEX_M7)
             "/usr/local/bin"
     )
 
+    # Optionally download xPack QEMU if qemu-system-gnuarmeclipse is not installed
+    # note: 8.2.6-1 is pinned as it ships qemu-system-gnuarmeclipse (STM32 boards), 9.x does not
+    if (QEMU_ARM_DOWNLOAD AND NOT QEMU_ARM_EXECUTABLE)
+        set(_xpack_ver "8.2.6-1")
+        set(_xpack_ext "tar.gz")
+        set(_xpack_host "")
+        set(_xpack_sha256 "")
+
+        # note: the darwin-arm64 archive has no qemu-system-gnuarmeclipse, Apple Silicon runs darwin-x64 with Rosetta 2
+        if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+            set(_xpack_host "darwin-x64")
+            set(_xpack_sha256 "3f3a5e5de6e53096df083da3cb59b276d02154401913afe8576a4c169310de3c")
+        elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+            set(_xpack_host "win32-x64")
+            set(_xpack_ext "zip")
+            set(_xpack_sha256 "ac08e5c258652ab8dd959ecc8a7ef94e29b2bc8232548bc32572358d453bfab0")
+        elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+            if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+                set(_xpack_host "linux-x64")
+                set(_xpack_sha256 "cda4027bba825d7974a047e8c02bcbc263f39ea91ac34e4955fe0de8c5d509f7")
+            elseif (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+                set(_xpack_host "linux-arm64")
+                set(_xpack_sha256 "e1f437379fe4acbbed11417ed991bfc504714c468cc61ea2291ca3d045a5e699")
+            elseif (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^armv[78]")
+                set(_xpack_host "linux-arm")
+                set(_xpack_sha256 "d06182dcc1fec359a4b90aeca37c48f5f0882fdd83351cb8eea7caa25a63a5e0")
+            endif()
+        endif()
+
+        if (_xpack_host)
+            set(_xpack_name "xpack-qemu-arm-${_xpack_ver}")
+            set(_xpack_dir "${CMAKE_BINARY_DIR}/_qemu")
+            set(_xpack_archive "${_xpack_dir}/${_xpack_name}-${_xpack_host}.${_xpack_ext}")
+            set(_xpack_exe "${_xpack_dir}/${_xpack_name}/bin/qemu-system-gnuarmeclipse")
+            if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+                set(_xpack_exe "${_xpack_exe}.exe")
+            endif()
+
+            if (NOT EXISTS "${_xpack_exe}")
+                message(STATUS "QEMU: downloading ${_xpack_name} (${_xpack_host})...")
+                file(DOWNLOAD
+                    "https://github.com/xpack-dev-tools/qemu-arm-xpack/releases/download/v${_xpack_ver}/${_xpack_name}-${_xpack_host}.${_xpack_ext}"
+                    "${_xpack_archive}"
+                    EXPECTED_HASH SHA256=${_xpack_sha256}
+                    STATUS _xpack_status
+                )
+                list(GET _xpack_status 0 _xpack_error)
+                if (_xpack_error)
+                    file(REMOVE "${_xpack_archive}")
+                    message(WARNING "QEMU: download failed: ${_xpack_status}")
+                else()
+                    # extract aside and rename, so that an interrupted run can't leave a partial installation
+                    file(REMOVE_RECURSE "${_xpack_dir}/tmp" "${_xpack_dir}/${_xpack_name}")
+                    file(MAKE_DIRECTORY "${_xpack_dir}/tmp")
+                    execute_process(
+                        COMMAND ${CMAKE_COMMAND} -E tar xf "${_xpack_archive}"
+                        WORKING_DIRECTORY "${_xpack_dir}/tmp"
+                        RESULT_VARIABLE _xpack_error
+                    )
+                    if (_xpack_error)
+                        message(WARNING "QEMU: extraction failed: ${_xpack_error}")
+                    else()
+                        file(RENAME "${_xpack_dir}/tmp/${_xpack_name}" "${_xpack_dir}/${_xpack_name}")
+                    endif()
+                endif()
+            endif()
+
+            if (EXISTS "${_xpack_exe}")
+                set(QEMU_ARM_EXECUTABLE "${_xpack_exe}" CACHE FILEPATH "QEMU executable for STM32 targets" FORCE)
+            endif()
+        else()
+            message(WARNING "QEMU: no xPack download for host ${CMAKE_HOST_SYSTEM_NAME}/${CMAKE_HOST_SYSTEM_PROCESSOR}")
+        endif()
+    endif()
+
     if (QEMU_ARM_EXECUTABLE AND QEMU_STM32_BOARD AND QEMU_STM32_MCU)
         add_custom_target(qemu-${TARGET_BINARY}
             COMMAND ${QEMU_ARM_EXECUTABLE}
@@ -206,7 +281,7 @@ if (VENDOR_STM32 AND NOT TARGET_CORTEX_M7)
         )
         message(STATUS "QEMU: added target 'qemu-${TARGET_BINARY}' using ${QEMU_ARM_EXECUTABLE} (--board ${QEMU_STM32_BOARD}, --mcu ${QEMU_STM32_MCU})")
     elseif (NOT QEMU_ARM_EXECUTABLE)
-        message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': QEMU executable not found (set QEMU_ARM_EXECUTABLE or QEMU_ARM_PATH)")
+        message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': QEMU executable not found (set QEMU_ARM_EXECUTABLE, QEMU_ARM_PATH or STK_QEMU_ARM_DOWNLOAD=ON)")
     else()
         message(STATUS "QEMU: skipping target 'qemu-${TARGET_BINARY}': QEMU_STM32_BOARD or QEMU_STM32_MCU is not set")
     endif()

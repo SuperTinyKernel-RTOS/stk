@@ -31,6 +31,11 @@ option(BUILD_DOC                      "Build Documentation"                   OF
 option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
 
 # ==============================================================================
+# QEMU Options
+# ==============================================================================
+option(QEMU_ARM_DOWNLOAD              "Download xPack QEMU Arm if qemu-system-gnuarmeclipse is not found (STM32, except Cortex-M7)" OFF)
+
+# ==============================================================================
 # Feature Toggles (Mapped to stk_config.h.in)
 # ==============================================================================
 option(ENABLE_TICKLESS                "Enable tickless idle mode"             OFF)
