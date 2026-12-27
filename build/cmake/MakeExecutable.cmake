@@ -266,12 +266,18 @@ if (VENDOR_STM32 AND NOT TARGET_CORTEX_M7)
         endif()
     endif()
 
+    # The board window is hidden unless QEMU_SHOW_GUI is ON (requires a desktop session)
+    set(_qemu_display_args --nographic)
+    if (QEMU_SHOW_GUI)
+        set(_qemu_display_args "")
+    endif()
+
     if (QEMU_ARM_EXECUTABLE AND QEMU_STM32_BOARD AND QEMU_STM32_MCU)
         add_custom_target(qemu-${TARGET_BINARY}
             COMMAND ${QEMU_ARM_EXECUTABLE}
                     --board ${QEMU_STM32_BOARD}
                     --mcu ${QEMU_STM32_MCU}
-                    --nographic
+                    ${_qemu_display_args}
                     --semihosting-config enable=on,target=native
                     --image $<TARGET_FILE:${TARGET_BINARY}>
             DEPENDS ${TARGET_BINARY}

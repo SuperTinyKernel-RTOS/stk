@@ -34,6 +34,7 @@ option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds th
 # QEMU Options
 # ==============================================================================
 option(QEMU_ARM_DOWNLOAD              "Download xPack QEMU Arm if qemu-system-gnuarmeclipse is not found (STM32, except Cortex-M7)" OFF)
+option(QEMU_SHOW_GUI                  "Show the board GUI of qemu-system-gnuarmeclipse (STM32, except Cortex-M7)" OFF)
 
 # ==============================================================================
 # Feature Toggles (Mapped to stk_config.h.in)
