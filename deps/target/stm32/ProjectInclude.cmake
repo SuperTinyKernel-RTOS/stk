@@ -86,6 +86,15 @@ else()
     message(FATAL_ERROR "STK_STM32FX_TRACE must be semihosting, semihosting-debug, itm or none")
 endif()
 
+# STK_TRACE_SEMIHOSTING / STK_TRACE_SEMIHOSTING_DEBUG options override the semihosting variant of STK_STM32FX_TRACE,
+# their macro is defined by the top-level CMakeLists.txt
+if (STK_TRACE_SEMIHOSTING OR STK_TRACE_SEMIHOSTING_DEBUG)
+    if (NOT STK_STM32FX_TRACE MATCHES "^semihosting")
+        message(FATAL_ERROR "stm32: STK_TRACE_SEMIHOSTING(_DEBUG) conflicts with STK_STM32FX_TRACE=${STK_STM32FX_TRACE}")
+    endif()
+    set(STM32FX_TRACE_DEFINES -DTRACE)
+endif()
+
 # Base definitions
 add_definitions(
     -D${STM32FX_FAMILY_DEFINE}

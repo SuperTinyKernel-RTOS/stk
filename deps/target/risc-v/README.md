@@ -289,3 +289,11 @@ rest of STK as `_STK_DEVICE_INC`.
    is possible with `STK_RISCV_ALLOW_MEDLOW` (see [Toolchain flags](#toolchain-flags)).
 2. Provide the platform's timer/interrupt handlers by overriding the weak `riscv_mtvec_*` functions.
 3. Replace `semihosting.c` with a UART back-end (`_write`, ...) for hardware without a debugger.
+
+## CMake options: semihosting and exit
+
+| Option | Effect (all `OFF` by default) |
+|---|---|
+| `STK_TRACE_SEMIHOSTING` | Output goes to semihosting STDOUT (`SYS_WRITE` on `:tt`) |
+| `STK_TRACE_SEMIHOSTING_DEBUG` | Output goes to the debug channel (`SYS_WRITE0`), the default if neither is set |
+| `STK_SYSTEMRESET_ON_EXIT` | Non-`DEBUG` builds call the weak `__reset_hardware()` on exit, which restarts the program from `_enter` (not a hardware reset) |

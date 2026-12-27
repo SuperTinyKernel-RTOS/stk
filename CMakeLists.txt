@@ -31,6 +31,12 @@ option(BUILD_DOC                      "Build Documentation"                   OF
 option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
 
 # ==============================================================================
+# QEMU Options
+# ==============================================================================
+option(QEMU_ARM_DOWNLOAD              "Download xPack QEMU Arm if qemu-system-gnuarmeclipse is not found (STM32, except Cortex-M7)" OFF)
+option(QEMU_SHOW_GUI                  "Show the board GUI of qemu-system-gnuarmeclipse (STM32, except Cortex-M7)" OFF)
+
+# ==============================================================================
 # Feature Toggles (Mapped to stk_config.h.in)
 # ==============================================================================
 option(ENABLE_TICKLESS                "Enable tickless idle mode"             OFF)
@@ -41,6 +47,13 @@ option(ENABLE_STRICT_COMPLIANCY       "Disallow performance workarounds"      OF
 option(ENABLE_SEGGER_SYSVIEW          "Enable SEGGER SystemView tracing"      OFF)
 option(ENABLE_REVISION                "Embed git revision in stk_version.h"    ON)
 option(ENABLE_SBOM                    "Generate an SPDX 2.3 SBOM (sbom/stk.spdx.json)" OFF)
+
+# ==============================================================================
+# Semihosting & Program Exit (STM32 and RISC-V targets)
+# ==============================================================================
+option(STK_TRACE_SEMIHOSTING          "Semihosting output through STDOUT (SYS_WRITE on ':tt'), exclusive with STK_TRACE_SEMIHOSTING_DEBUG" OFF)
+option(STK_TRACE_SEMIHOSTING_DEBUG    "Semihosting output through the debug channel (SYS_WRITE0), exclusive with STK_TRACE_SEMIHOSTING" OFF)
+option(STK_SYSTEMRESET_ON_EXIT        "Reset on exit() instead of stopping, ignored by DEBUG builds (Debug, RelWithDebInfo)" OFF)
 
 # ==============================================================================
 # General
@@ -178,10 +191,32 @@ if (MSVC)
 	link_libraries("Winmm") # for CppUTest
 endif()
 
+# Semihosting channel and exit behavior, used by the C sources of the targets (must precede add_subdirectory)
+if (STK_TRACE_SEMIHOSTING AND STK_TRACE_SEMIHOSTING_DEBUG)
+    message(FATAL_ERROR "stk: enable only one of STK_TRACE_SEMIHOSTING and STK_TRACE_SEMIHOSTING_DEBUG")
+endif()
+if (STK_TRACE_SEMIHOSTING)
+    add_definitions(-DSTK_TRACE_SEMIHOSTING)
+endif()
+if (STK_TRACE_SEMIHOSTING_DEBUG)
+    add_definitions(-DSTK_TRACE_SEMIHOSTING_DEBUG=1)
+endif()
+if (STK_SYSTEMRESET_ON_EXIT)
+    add_definitions(-DSTK_SYSTEMRESET_ON_EXIT)
+    if (VENDOR_QEMU)
+        message(WARNING "stk: with STK_SYSTEMRESET_ON_EXIT a non-DEBUG program restarts on exit and QEMU does not quit")
+    endif()
+endif()
+
 # Vendor specific, global
 if (VENDOR_QEMU)
     # QEMU RISC-V virt machine mtime counter runs at 10 MHz
-    add_definitions(-DSTK_TIMER_CLOCK_FREQUENCY=10000000U -DSTK_TRACE_SEMIHOSTING_DEBUG=1)
+    add_definitions(-DSTK_TIMER_CLOCK_FREQUENCY=10000000U)
+
+    # Default semihosting channel for QEMU, unless one was selected above
+    if (NOT STK_TRACE_SEMIHOSTING AND NOT STK_TRACE_SEMIHOSTING_DEBUG)
+        add_definitions(-DSTK_TRACE_SEMIHOSTING_DEBUG=1)
+    endif()
 endif()
 
 # Output binaries path
