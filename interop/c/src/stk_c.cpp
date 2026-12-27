@@ -967,12 +967,12 @@ void stk_tls_set(void *ptr)
 
 stk_cs_session_t stk_critical_section_enter_ex(stk_cs_session_t ses)
 {
-    return hw::CriticalSection::Enter(ses);
+    return static_cast<CriticalSectionSessionValue>(hw::CriticalSection::Enter(static_cast<hw::CriticalSection::Session>(ses)));
 }
 
 void stk_critical_section_exit_ex(stk_cs_session_t ses)
 {
-    hw::CriticalSection::Exit(ses);
+    hw::CriticalSection::Exit(static_cast<hw::CriticalSection::Session>(ses));
 }
 
 void stk_critical_section_enter()
