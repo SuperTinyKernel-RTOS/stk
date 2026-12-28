@@ -1143,7 +1143,7 @@ The benchmark suite uses CRC32 hash calculations as the task payload. The score 
 
 The fastest way to evaluate STK is to build and run one of the bundled examples on your local machine - **no hardware required**.
 
-**Prerequisites:** Git, CMake 3.15+, and either Visual Studio (Windows) or GCC via Eclipse CDT (Windows/Linux/macOS).
+**Prerequisites:** Git, CMake 3.20+, and either Visual Studio (Windows) or GCC via Eclipse CDT (Windows/Linux/macOS).
 
 ### 1. Clone repository
 
@@ -1456,10 +1456,10 @@ lib_deps =
 
 #### Building the packages (maintainers)
 
-The packages are described by `library.json` in the repository root and by `interop/**/library.json`, all of them carry the version of `version.txt` (`update_version.py` keeps them in sync). To build the package tarballs configure with `-DBUILD_PIO_PACKAGES=ON` (requires [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html), `pio` must be in `PATH` or passed as `-DPLATFORMIO_EXECUTABLE=<path>`) and build the `pio_packages` target:
+The packages are described by `library.json` in the repository root and by `interop/**/library.json`, all of them carry the version of `version.txt` (`update_version.py` keeps them in sync). To build the package tarballs configure with `-DBUILD_PLATFORMIO_PACKAGES=ON` (requires [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html), `pio` must be in `PATH` or passed as `-DPLATFORMIO_EXECUTABLE=<path>`) and build the `pio_packages` target:
 
 ```sh
-cmake -S . -B build-pio -DBUILD_PIO_PACKAGES=ON
+cmake -S . -B build-pio -DBUILD_PLATFORMIO_PACKAGES=ON
 cmake --build build-pio --target pio_packages
 ```
 

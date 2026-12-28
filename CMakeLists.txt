@@ -7,7 +7,7 @@
 #  License: MIT License, see LICENSE for a full text.
 # 
 
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.20)
 
 project(global)
 
@@ -28,13 +28,26 @@ option(BUILD_EXAMPLES                 "Build Examples"                        OF
 option(BUILD_BENCHMARK                "Build Benchmarks"                      OFF)
 option(BUILD_TESTS                    "Build Tests"                           OFF)
 option(BUILD_DOC                      "Build Documentation"                   OFF)
-option(BUILD_PIO_PACKAGES             "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
+option(BUILD_PLATFORMIO_PACKAGES      "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
+
+include(CMakeDependentOption)
+
+# RISC-V target which does not use the Pico SDK (no parentheses in dependent conditions before CMake 3.22)
+set(_stk_riscv OFF)
+if (RISCV AND NOT VENDOR_RPI)
+    set(_stk_riscv ON)
+endif()
 
 # ==============================================================================
 # QEMU Options
+# note: ARM_CORTEX_A, ARM_CORTEX_R and RISCV are set by the toolchain files
 # ==============================================================================
-option(QEMU_ARM_DOWNLOAD              "Download xPack QEMU Arm if qemu-system-gnuarmeclipse is not found (STM32, except Cortex-M7)" OFF)
-option(QEMU_SHOW_GUI                  "Show the board GUI of qemu-system-gnuarmeclipse (STM32, except Cortex-M7)" OFF)
+cmake_dependent_option(QEMU_SHOW_GUI  "Show the board GUI of qemu-system-gnuarmeclipse (requires a desktop session)" OFF
+    "VENDOR_STM32;NOT TARGET_CORTEX_M7" OFF)
+cmake_dependent_option(QEMU_ARM_DOWNLOAD "Download xPack QEMU Arm if QEMU is not found (STM32, Cortex-A, Cortex-R)" OFF
+    "VENDOR_STM32 OR ARM_CORTEX_A OR ARM_CORTEX_R" OFF)
+cmake_dependent_option(QEMU_RISCV_DOWNLOAD "Download xPack QEMU RISC-V if QEMU is not found" OFF
+    "_stk_riscv" OFF)
 
 # ==============================================================================
 # Feature Toggles (Mapped to stk_config.h.in)
@@ -51,9 +64,12 @@ option(ENABLE_SBOM                    "Generate an SPDX 2.3 SBOM (sbom/stk.spdx.
 # ==============================================================================
 # Semihosting & Program Exit (STM32 and RISC-V targets)
 # ==============================================================================
-option(STK_TRACE_SEMIHOSTING          "Semihosting output through STDOUT (SYS_WRITE on ':tt'), exclusive with STK_TRACE_SEMIHOSTING_DEBUG" OFF)
-option(STK_TRACE_SEMIHOSTING_DEBUG    "Semihosting output through the debug channel (SYS_WRITE0), exclusive with STK_TRACE_SEMIHOSTING" OFF)
-option(STK_SYSTEMRESET_ON_EXIT        "Reset on exit() instead of stopping, ignored by DEBUG builds (Debug, RelWithDebInfo)" OFF)
+cmake_dependent_option(STK_TRACE_SEMIHOSTING "Semihosting output through STDOUT (SYS_WRITE on ':tt'), exclusive with STK_TRACE_SEMIHOSTING_DEBUG" OFF
+    "VENDOR_STM32 OR _stk_riscv" OFF)
+cmake_dependent_option(STK_TRACE_SEMIHOSTING_DEBUG "Semihosting output through the debug channel (SYS_WRITE0), exclusive with STK_TRACE_SEMIHOSTING" OFF
+    "VENDOR_STM32 OR _stk_riscv" OFF)
+cmake_dependent_option(STK_SYSTEMRESET_ON_EXIT "Reset on exit() instead of stopping, ignored by DEBUG builds (Debug, RelWithDebInfo)" OFF
+    "VENDOR_STM32 OR _stk_riscv" OFF)
 
 # ==============================================================================
 # General
@@ -125,6 +141,22 @@ set(STK_MCAS_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-mcas" CACHE STRING 
 
 # ==============================================================================
 # ==============================================================================
+
+# Hide the C interface settings from the basic view of cmake-gui/ccmake unless the C interface is built
+get_cmake_property(_stk_cache_vars CACHE_VARIABLES)
+foreach(_var ${_stk_cache_vars})
+    if (_var MATCHES "^STK_C_")
+        if (BUILD_C_IFACE)
+            mark_as_advanced(CLEAR ${_var})
+        else()
+            mark_as_advanced(FORCE ${_var})
+        endif()
+    endif()
+endforeach()
+
+if (VENDOR_STM32 AND VENDOR_RPI)
+    message(FATAL_ERROR "stk: enable only one of VENDOR_STM32 and VENDOR_RPI")
+endif()
 
 # Python3 is required
 find_package(Python3 COMPONENTS Interpreter)
@@ -243,7 +275,7 @@ endif()
 if (BUILD_DOC)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/doc)
 endif()
-if (BUILD_PIO_PACKAGES)
+if (BUILD_PLATFORMIO_PACKAGES)
     include(build/cmake/PioPackages.cmake)
     stk_add_pio_packages(ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
