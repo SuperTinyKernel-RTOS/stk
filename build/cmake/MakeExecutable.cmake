@@ -127,6 +127,8 @@ elseif (VENDOR_RPI)
     endif()
 endif()
 
+include(${ROOT_DIR}/build/cmake/QemuDownload.cmake)
+
 # Define a custom build target for running a Cortex-M7 binary in QEMU with semihosting
 # note: QEMU (also qemu-system-gnuarmeclipse) has no STM32F7 model, the only Cortex-M7 machine is Arm MPS2-AN500, which has a different
 #       memory map and no STM32 peripherals: the binary must be built with -DSTK_QEMU_MPS2=ON (see deps/target/stm32/ProjectInclude.cmake)
@@ -138,6 +140,10 @@ if (VENDOR_STM32 AND TARGET_CORTEX_M7)
                 "$ENV{QEMU_ARM_PATH}"
                 "/usr/local/bin"
         )
+        if (QEMU_ARM_DOWNLOAD AND NOT QEMU_SYSTEM_ARM_EXECUTABLE)
+            stk_download_qemu(arm 8.2.6-1 qemu-system-arm QEMU_SYSTEM_ARM_EXECUTABLE)
+        endif()
+
         if (QEMU_SYSTEM_ARM_EXECUTABLE)
             add_custom_target(qemu-${TARGET_BINARY}
                 COMMAND ${QEMU_SYSTEM_ARM_EXECUTABLE}
@@ -191,79 +197,8 @@ if (VENDOR_STM32 AND NOT TARGET_CORTEX_M7)
             "/usr/local/bin"
     )
 
-    # Optionally download xPack QEMU if qemu-system-gnuarmeclipse is not installed
-    # note: 8.2.6-1 is pinned as it ships qemu-system-gnuarmeclipse (STM32 boards), 9.x does not
     if (QEMU_ARM_DOWNLOAD AND NOT QEMU_ARM_EXECUTABLE)
-        set(_xpack_ver "8.2.6-1")
-        set(_xpack_ext "tar.gz")
-        set(_xpack_host "")
-        set(_xpack_sha256 "")
-
-        # note: the darwin-arm64 archive has no qemu-system-gnuarmeclipse, Apple Silicon runs darwin-x64 with Rosetta 2
-        if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-            set(_xpack_host "darwin-x64")
-            set(_xpack_sha256 "3f3a5e5de6e53096df083da3cb59b276d02154401913afe8576a4c169310de3c")
-        elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-            set(_xpack_host "win32-x64")
-            set(_xpack_ext "zip")
-            set(_xpack_sha256 "ac08e5c258652ab8dd959ecc8a7ef94e29b2bc8232548bc32572358d453bfab0")
-        elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-            if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-                set(_xpack_host "linux-x64")
-                set(_xpack_sha256 "cda4027bba825d7974a047e8c02bcbc263f39ea91ac34e4955fe0de8c5d509f7")
-            elseif (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-                set(_xpack_host "linux-arm64")
-                set(_xpack_sha256 "e1f437379fe4acbbed11417ed991bfc504714c468cc61ea2291ca3d045a5e699")
-            elseif (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^armv[78]")
-                set(_xpack_host "linux-arm")
-                set(_xpack_sha256 "d06182dcc1fec359a4b90aeca37c48f5f0882fdd83351cb8eea7caa25a63a5e0")
-            endif()
-        endif()
-
-        if (_xpack_host)
-            set(_xpack_name "xpack-qemu-arm-${_xpack_ver}")
-            set(_xpack_dir "${CMAKE_BINARY_DIR}/_qemu")
-            set(_xpack_archive "${_xpack_dir}/${_xpack_name}-${_xpack_host}.${_xpack_ext}")
-            set(_xpack_exe "${_xpack_dir}/${_xpack_name}/bin/qemu-system-gnuarmeclipse")
-            if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-                set(_xpack_exe "${_xpack_exe}.exe")
-            endif()
-
-            if (NOT EXISTS "${_xpack_exe}")
-                message(STATUS "QEMU: downloading ${_xpack_name} (${_xpack_host})...")
-                file(DOWNLOAD
-                    "https://github.com/xpack-dev-tools/qemu-arm-xpack/releases/download/v${_xpack_ver}/${_xpack_name}-${_xpack_host}.${_xpack_ext}"
-                    "${_xpack_archive}"
-                    EXPECTED_HASH SHA256=${_xpack_sha256}
-                    STATUS _xpack_status
-                )
-                list(GET _xpack_status 0 _xpack_error)
-                if (_xpack_error)
-                    file(REMOVE "${_xpack_archive}")
-                    message(WARNING "QEMU: download failed: ${_xpack_status}")
-                else()
-                    # extract aside and rename, so that an interrupted run can't leave a partial installation
-                    file(REMOVE_RECURSE "${_xpack_dir}/tmp" "${_xpack_dir}/${_xpack_name}")
-                    file(MAKE_DIRECTORY "${_xpack_dir}/tmp")
-                    execute_process(
-                        COMMAND ${CMAKE_COMMAND} -E tar xf "${_xpack_archive}"
-                        WORKING_DIRECTORY "${_xpack_dir}/tmp"
-                        RESULT_VARIABLE _xpack_error
-                    )
-                    if (_xpack_error)
-                        message(WARNING "QEMU: extraction failed: ${_xpack_error}")
-                    else()
-                        file(RENAME "${_xpack_dir}/tmp/${_xpack_name}" "${_xpack_dir}/${_xpack_name}")
-                    endif()
-                endif()
-            endif()
-
-            if (EXISTS "${_xpack_exe}")
-                set(QEMU_ARM_EXECUTABLE "${_xpack_exe}" CACHE FILEPATH "QEMU executable for STM32 targets" FORCE)
-            endif()
-        else()
-            message(WARNING "QEMU: no xPack download for host ${CMAKE_HOST_SYSTEM_NAME}/${CMAKE_HOST_SYSTEM_PROCESSOR}")
-        endif()
+        stk_download_qemu(arm 8.2.6-1 qemu-system-gnuarmeclipse QEMU_ARM_EXECUTABLE)
     endif()
 
     # The board window is hidden unless QEMU_SHOW_GUI is ON (requires a desktop session)
@@ -344,10 +279,33 @@ if (ARM_CORTEX_R AND NOT TARGET_CORTEX_R82)
             "/usr/local/bin"
     )
 
+    if (QEMU_ARM_DOWNLOAD)
+        set(_qemu_r_version 8.2.6-1)
+        set(_qemu_r_download OFF)
+        if (NOT QEMU_ARM_R_EXECUTABLE)
+            set(_qemu_r_download ON)
+        endif()
+
+        # mps3-an536 needs QEMU 9.0 or newer, replace an older installation
+        if (STK_ARM_R_BOARD STREQUAL "mps3-an536")
+            set(_qemu_r_version 9.2.4-1)
+            if (QEMU_ARM_R_EXECUTABLE)
+                execute_process(COMMAND ${QEMU_ARM_R_EXECUTABLE} --version OUTPUT_VARIABLE _qemu_r_output)
+                if (_qemu_r_output MATCHES "version ([0-9]+\\.[0-9]+)" AND CMAKE_MATCH_1 VERSION_LESS 9.0)
+                    set(_qemu_r_download ON)
+                endif()
+            endif()
+        endif()
+
+        if (_qemu_r_download)
+            stk_download_qemu(arm ${_qemu_r_version} qemu-system-arm QEMU_ARM_R_EXECUTABLE)
+        endif()
+    endif()
+
     if (QEMU_ARM_R_EXECUTABLE)
         add_custom_target(qemu-${TARGET_BINARY}
             COMMAND ${QEMU_ARM_R_EXECUTABLE} ${_qemu_r_args}
-                    -display none 
+                    -display none
                     -monitor none 
                     -serial null
                     -semihosting-config enable=on,target=native,userspace=on
@@ -403,8 +361,10 @@ if (ARM_CORTEX_A AND (STK_ARM_A_BOARD STREQUAL "virt" OR STK_ARM_A_BOARD STREQUA
         else()
             set(_qemu_a_args -M virt -cpu ${STK_QEMU_VIRT_CPU_A64})
         endif()
+        set(_qemu_a_exe qemu-system-aarch64)
         set(_qemu_a_names qemu-system-aarch64 qemu-system-aarch64.exe)
     else()
+        set(_qemu_a_exe qemu-system-arm)
         set(_qemu_a_names qemu-system-arm qemu-system-arm.exe)
     endif()
 
@@ -414,6 +374,10 @@ if (ARM_CORTEX_A AND (STK_ARM_A_BOARD STREQUAL "virt" OR STK_ARM_A_BOARD STREQUA
             "$ENV{QEMU_ARM_PATH}"
             "/usr/local/bin"
     )
+
+    if (QEMU_ARM_DOWNLOAD AND NOT QEMU_ARM_A_EXECUTABLE)
+        stk_download_qemu(arm 8.2.6-1 ${_qemu_a_exe} QEMU_ARM_A_EXECUTABLE)
+    endif()
 
     if (QEMU_ARM_A_EXECUTABLE)
         add_custom_target(qemu-${TARGET_BINARY}
@@ -437,10 +401,12 @@ if (RISCV)
     set(_qemu_riscv_args -M virt)
 
     if (TARGET_RV64I)
+        set(_qemu_riscv_exe qemu-system-riscv64)
         set(_qemu_riscv_names qemu-system-riscv64 qemu-system-riscv64.exe)
         set(_qemu_riscv_board_desc "virt (rv64)")
         list(APPEND _qemu_riscv_args -cpu rv64)
     else()
+        set(_qemu_riscv_exe qemu-system-riscv32)
         set(_qemu_riscv_names qemu-system-riscv32 qemu-system-riscv32.exe)
         set(_qemu_riscv_board_desc "virt (rv32)")
         list(APPEND _qemu_riscv_args -cpu rv32)
@@ -455,6 +421,10 @@ if (RISCV)
             "$ENV{QEMU_RISCV_PATH}"
             "/usr/local/bin"
     )
+
+    if (QEMU_RISCV_DOWNLOAD AND NOT QEMU_RISCV_EXECUTABLE)
+        stk_download_qemu(riscv 9.2.4-1 ${_qemu_riscv_exe} QEMU_RISCV_EXECUTABLE)
+    endif()
 
     if (QEMU_RISCV_EXECUTABLE)
         add_custom_target(qemu-${TARGET_BINARY}

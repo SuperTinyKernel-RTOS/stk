@@ -7,7 +7,7 @@
 #  License: MIT License, see LICENSE for a full text.
 # 
 
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.20)
 
 set(TARGET_NAME stk)
 project(${TARGET_NAME})

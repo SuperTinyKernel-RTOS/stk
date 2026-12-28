@@ -15,9 +15,9 @@
 #   include(<path>/build/cmake/PioPackages.cmake)
 #   stk_add_pio_packages(ROOT <STK repository root>)
 #
-# Enable with -DBUILD_PIO_PACKAGES=ON, then:
+# Enable with -DBUILD_PLATFORMIO_PACKAGES=ON, then:
 #
-#   cmake -S . -B build-pio -DBUILD_PIO_PACKAGES=ON
+#   cmake -S . -B build-pio -DBUILD_PLATFORMIO_PACKAGES=ON
 #   cmake --build build-pio --target pio_packages
 #
 # The tarballs (<name>-<version>.tar.gz) are written to <build>/pio-packages (or OUTPUT_DIR). They can be published
@@ -32,7 +32,7 @@ set(_STK_PIO_PACKAGES_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/pio_packages.py)
 function(stk_add_pio_packages)
     cmake_parse_arguments(ARG "" "ROOT;OUTPUT_DIR" "" ${ARGN})
 
-    if (NOT BUILD_PIO_PACKAGES)
+    if (NOT BUILD_PLATFORMIO_PACKAGES)
         return()
     endif()
     if (NOT ARG_ROOT)
@@ -44,14 +44,14 @@ function(stk_add_pio_packages)
 
     find_package(Python3 COMPONENTS Interpreter)
     if (NOT Python3_FOUND)
-        message(FATAL_ERROR "PlatformIO packages: BUILD_PIO_PACKAGES requires Python3")
+        message(FATAL_ERROR "PlatformIO packages: BUILD_PLATFORMIO_PACKAGES requires Python3")
     endif()
 
     # PlatformIO Core, use -DPLATFORMIO_EXECUTABLE=<path> if it is not in PATH
     find_program(PLATFORMIO_EXECUTABLE NAMES pio platformio DOC "PlatformIO Core executable (pio)")
     if (NOT PLATFORMIO_EXECUTABLE)
         message(FATAL_ERROR "PlatformIO packages: PlatformIO Core (pio) not found. Install it (pip install platformio) "
-                            "or pass -DPLATFORMIO_EXECUTABLE=<path to pio>, or disable BUILD_PIO_PACKAGES")
+                            "or pass -DPLATFORMIO_EXECUTABLE=<path to pio>, or disable BUILD_PLATFORMIO_PACKAGES")
     endif()
 
     # Validate the manifests now, so that errors are reported on configuration and not in the middle of a build
