@@ -1519,6 +1519,7 @@ public:
     */
     virtual void ForceContextSwitch(TId id) = 0;
 
+#if !STK_TICKLESS_IDLE
     /*! \brief     Process one tick.
         \note      Normally system tick is processed by the platform driver implementation.
                    In case system tick handler is used by the application and should not be implemented
@@ -1529,6 +1530,18 @@ public:
                    and then call ProcessTick() from your custom tick handler.
     */
     virtual void ProcessTick() = 0;
+#else
+    /*! \brief     Process the time which passed on an external clock (STK_EXTERNAL_TICK=1).
+        \note      Replaces ProcessTick() in tickless builds (STK_TICKLESS_IDLE=1). A periodic tick source can
+                   keep calling ProcessTick(1).
+        \param[in] elapsed_ticks: Whole ticks since the previous call (since Start() for the first one). Can be
+                   less than the previously returned value (early wake-up by another interrupt), 0 included.
+        \return    Ticks, counted from this call's tick boundary, after which the kernel needs the next call.
+        \note      Call from an ISR only. After an ISR which wakes a task while the core is idle, call it again
+                   (or pend the timer ISR), otherwise the task waits until the previously armed deadline.
+    */
+    virtual Timeout ProcessTick(Timeout elapsed_ticks) = 0;
+#endif
 
     /*! \brief     Cause a hard fault of the system.
         \note      Called by the Kernel when task missed its deadline in HRT mode (see stk::KERNEL_HRT).

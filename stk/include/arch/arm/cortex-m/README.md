@@ -142,7 +142,7 @@ With `STK_EXTERNAL_TICK=1`:
 
 - `STK_SYSTICK_HANDLER` is not defined and the handler is not generated, defining both is a compile-time error.
 - The driver does **not** start, configure or stop SysTick, nor change its priority: the timer is entirely yours (it can be SysTick itself). Your tick interrupt must run at the lowest priority (`STK_CORTEX_M_ISR_PRIORITY_LOWEST`, the one of PendSV), and call `ProcessTick()` once per tick resolution period.
-- Tickless idle (`STK_TICKLESS_IDLE`) is not available: it re-programs SysTick on every sleep (compile-time error).
+- With `STK_TICKLESS_IDLE=1`, `ProcessTick()` is replaced by `Timeout ProcessTick(Timeout elapsed_ticks)`: pass the ticks passed since the previous call and arm your timer for the returned number of ticks. After an interrupt which wakes a task while the core is idle, pend your tick interrupt.
 - `ProcessTick()` is an error (assert) without `STK_EXTERNAL_TICK=1`: the tick is served by the driver then.
 - On Cortex-M0/M0+/M23 `hw::HiResClock` reads SysTick (Cortex-M3+ use DWT): it is meaningful only if SysTick runs with the tick resolution period.
 - SEGGER SystemView: the entry/exit of your tick interrupt is not recorded by the driver, add `SEGGER_SYSVIEW_RecordEnterISR()` / `SEGGER_SYSVIEW_RecordExitISR()` around `ProcessTick()` if you need it.

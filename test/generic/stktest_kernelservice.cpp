@@ -56,7 +56,7 @@ static struct DelayContext
 
     void Process()
     {
-        platform->ProcessTick();
+        static_cast<PlatformTestMock *>(platform)->ProcessTick();
     }
 }
 g_DelayContext;

@@ -161,7 +161,7 @@ With `STK_EXTERNAL_TICK=1`:
 - Call `ProcessTick()` only while the scheduler is running: it has no "kernel started" guard.
 - Your interrupt and the scheduler run on the stack of the interrupted task, including the sleep trap, unless the interrupt switches stacks itself. Size task stacks and `STK_SLEEP_TRAP_STACK_SIZE` accordingly.
 - `hw::IsInsideISR()` returns `false` in your interrupt, because the driver recognizes only its own ISR stack. With `STK_RISCV_USER_MODE=1` do not call other kernel APIs from it: only `ProcessTick()` is handled for an interrupted U-mode task.
-- Tickless idle (`STK_TICKLESS_IDLE`) is not available: it re-programs `mtimecmp` on every sleep (compile-time error).
+- With `STK_TICKLESS_IDLE=1`, `ProcessTick()` is replaced by `Timeout ProcessTick(Timeout elapsed_ticks)`: pass the ticks passed since the previous call and arm your timer for the returned number of ticks. After an interrupt which wakes a task while the core is idle, pend your tick interrupt.
 - Without `STK_EXTERNAL_TICK=1` the tick is served by the driver, do not call `ProcessTick()` (it asserts unless `_STK_RISCV_USE_PENDSV` is defined).
 
 `STK_MSI_HANDLER` and `STK_SVC_HANDLER` do not have an equivalent disable mechanism — STK always provides those two.

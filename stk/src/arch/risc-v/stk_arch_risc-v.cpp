@@ -144,9 +144,6 @@ volatile EKernelPanicId g_StkLastPanicId = KERNEL_PANIC_NONE;
     #ifdef STK_SYSTICK_HANDLER
         #error "Bad configuration: both STK_SYSTICK_HANDLER and STK_EXTERNAL_TICK=1 are defined"
     #endif
-    #if STK_TICKLESS_IDLE
-        #error "STK_EXTERNAL_TICK=1 can not be combined with STK_TICKLESS_IDLE: tickless idle re-programs mtimecmp!"
-    #endif
     #ifndef _STK_RISCV_USE_PENDSV
         #define _STK_RISCV_USE_PENDSV
     #endif
@@ -1626,6 +1623,7 @@ struct Context final : public PlatformContext
         m_exit_buf(), m_overrider(nullptr), m_specific(nullptr), m_tick_period(0), m_last_mtime(0ULL), m_next_mtime(0ULL),
     #if STK_TICKLESS_IDLE
         m_sleep_ticks(0),
+        m_resume_ticks(0),
     #endif
         m_csu(0), m_csu_nesting(0), m_csu_npriv(false),
         m_starting(false), m_started(false), m_exiting(false)
@@ -1740,6 +1738,20 @@ struct Context final : public PlatformContext
         m_sleep_ticks = ticks;
     #endif
     }
+
+#if STK_EXTERNAL_TICK && STK_TICKLESS_IDLE
+    //! Tick from the application's clock: mtimecmp is not touched, the next deadline is returned.
+    __stk_forceinline Timeout ProcessExternalTick(Timeout elapsed_ticks)
+    {
+        const ScopedDriverLock cs_; // recursive with the one in ProcessTick()
+
+        m_sleep_ticks  = elapsed_ticks + m_resume_ticks;
+        m_resume_ticks = 0;
+        ProcessTick(); // passes m_sleep_ticks to the kernel and stores its answer there
+
+        return m_sleep_ticks;
+    }
+#endif
 
     __stk_forceinline void EnterCriticalSection()
     {
@@ -1935,7 +1947,13 @@ struct Context final : public PlatformContext
     void StartTickTimer(Timeout elapsed_ticks)
     {
     #if STK_EXTERNAL_TICK
+    #if STK_TICKLESS_IDLE
+        // the application arms its timer for this many ticks, nothing is pending from a previous session
+        m_sleep_ticks  = elapsed_ticks;
+        m_resume_ticks = 0;
+    #else
         STK_UNUSED(elapsed_ticks);
+    #endif
     #else
     #if STK_TICKLESS_IDLE
         // reset sleep ticks if kernel was restarted
@@ -2011,6 +2029,7 @@ struct Context final : public PlatformContext
     uint64_t      m_next_mtime;    //!< value programmed into mtimecmp
 #if STK_TICKLESS_IDLE
     Timeout       m_sleep_ticks;   //!< tick count programmed for the current/last period
+    Timeout       m_resume_ticks;  //!< STK_EXTERNAL_TICK: ticks of a suspension, not yet given to the kernel
 #endif
     Word          m_csu;           //!< user critical session
     uint8_t       m_csu_nesting;   //!< depth of user critical session nesting
@@ -2047,6 +2066,7 @@ void STK_PANIC_HANDLER_DEFAULT(EKernelPanicId id)
     }
 }
 
+#if !STK_TICKLESS_IDLE
 void PlatformRiscV::ProcessTick()
 {
 #ifdef _STK_RISCV_USE_PENDSV
@@ -2069,6 +2089,33 @@ void PlatformRiscV::ProcessTick()
     STK_ASSERT(false);
 #endif
 }
+#else
+Timeout PlatformRiscV::ProcessTick(Timeout elapsed_ticks)
+{
+#if STK_EXTERNAL_TICK
+    #if STK_RISCV_USER_MODE
+    // the application's ISR is M-mode but does not run on the STK's ISR stack (see HW_IsHandlerMode), the flag of an
+    // interrupted U-mode task would route a CriticalSection of the scheduler through ecall: report privileged context
+    const uint8_t hart = HW_GetHartId();
+    const bool npriv = s_StkRiscvNpriv[hart];
+    s_StkRiscvNpriv[hart] = false;
+    #endif
+
+    STK_ASSERT(GetContext().m_started);
+    const Timeout next_ticks = GetContext().ProcessExternalTick(elapsed_ticks);
+
+    #if STK_RISCV_USER_MODE
+    s_StkRiscvNpriv[hart] = npriv;
+    #endif
+
+    return next_ticks;
+#else
+    STK_UNUSED(elapsed_ticks);
+    STK_ASSERT(false); // the driver owns the tick
+    return 1;
+#endif
+}
+#endif // !STK_TICKLESS_IDLE
 
 #define STK_ASM_SAVE_CONTEXT_BASE\
     SREG " x1, 2*" REGBYTES "(sp)    \n"\
@@ -3136,6 +3183,18 @@ void Context::Start()
 #if STK_TICKLESS_IDLE
 Timeout Context::Suspend()
 {
+#if STK_EXTERNAL_TICK
+    HW_DisableInterrupts();
+
+    const Timeout sleep_ticks = m_sleep_ticks; // partial progress is known to the application only
+
+    HW_ClearPendingSwitch();
+    m_handler->OnSuspend(true);
+
+    HW_EnableInterrupts();
+
+    return sleep_ticks;
+#else
     const uint32_t resolution = static_cast<uint32_t>(ConvertTimeUsToClockCycles(HW_MtimeClockFrequency(), m_tick_resolution));
     if (resolution == 0U)
     {
@@ -3166,6 +3225,7 @@ Timeout Context::Suspend()
     HW_EnableInterrupts();
 
     return sleep_ticks;
+#endif // STK_EXTERNAL_TICK
 }
 #endif
 
@@ -3177,8 +3237,14 @@ void Context::Resume(Timeout elapsed_ticks)
     // notify core
     m_handler->OnSuspend(false);
 
+#if STK_EXTERNAL_TICK
+    // credited by the next ProcessTick(), the application restarts its timer for 1 tick
+    StartTickTimer(1);
+    m_resume_ticks = elapsed_ticks;
+#else
     // start with initially elapsed ticks (OnTick will fire with elapsed_ticks + 1)
     StartTickTimer(elapsed_ticks + 1);
+#endif
 
     HW_EnableInterrupts();
 }

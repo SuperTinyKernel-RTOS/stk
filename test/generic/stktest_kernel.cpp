@@ -2168,7 +2168,7 @@ static struct TaskSuspendContext
 
     void Process()
     {
-        platform->ProcessTick();
+        static_cast<PlatformTestMock *>(platform)->ProcessTick();
 
         if (count > 2)
         {
@@ -2458,7 +2458,7 @@ static struct GetTaskStateSuspendSelfContext
 
     void Process()
     {
-        platform->ProcessTick();
+        static_cast<PlatformTestMock *>(platform)->ProcessTick();
 
         if (count == 1)
         {
@@ -2559,7 +2559,7 @@ static struct GetTaskStateWaitContext
 
     void Process()
     {
-        platform->ProcessTick();
+        static_cast<PlatformTestMock *>(platform)->ProcessTick();
         ++counter;
 
         if (counter == 2)
@@ -2985,7 +2985,7 @@ static struct SuspendDeferredWaitContext
 
     void Process()
     {
-        platform->ProcessTick();
+        static_cast<PlatformTestMock *>(platform)->ProcessTick();
         ++counter;
 
         if (counter == 2)

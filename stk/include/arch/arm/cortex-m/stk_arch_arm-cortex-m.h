@@ -148,7 +148,11 @@ public:
     void InitStack(EStackType stack_type, Stack *stack, IStackMemory *stack_memory, ITask *user_task) override;
     uint32_t GetTickResolution() const override;
     void ForceContextSwitch(TId id) override;
+#if !STK_TICKLESS_IDLE
     void ProcessTick() override;
+#else
+    Timeout ProcessTick(Timeout elapsed_ticks) override;
+#endif
     void ProcessHardFault() override;
     void SetEventOverrider(IEventOverrider *overrider, bool non_secure) override;
     Timeout Suspend() override;

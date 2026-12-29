@@ -40,6 +40,7 @@ It covers the layout and purpose of every header and source file under `stk/`, t
 - [src/arch — Architecture Implementations](#srcarch--architecture-implementations)
 - [Dependencies](#dependencies)
 - [Quick Start](#quick-start)
+- [Tickless with your own timer (`STK_EXTERNAL_TICK`)](#tickless-with-your-own-timer-stk_external_tick)
 - [Configuration Reference (stk_config.h)](#configuration-reference-stk_configh)
 
 ---
@@ -215,7 +216,7 @@ Defines every kernel interface, type alias, and enumeration. Key contents:
 - `IStackMemory` — stack buffer abstraction.
 - `IKernelTask` — kernel-side per-task descriptor (extends `ITask` with scheduling metadata).
 - `ITaskSwitchStrategy` — scheduling strategy base, a compile-time interface: all task-related functions are non-virtual member templates parametrized by the task type (`template <class TTask> TTask *GetNext()`, `GetFirst<TTask>()`, `AddTask(TTask *)`, ...). The kernel instantiates them with its final task type, so every per-task call a strategy makes (`GetWeight()`, `IsSleeping()`, ...) is a direct call; code which holds only `IKernelTask` pointers calls them as `strategy->GetNext<IKernelTask>()`. `GetSize()` is the only virtual function (usable through the type-erased `IKernel::GetSwitchStrategy()`, the concrete `Kernel` returns its concrete strategy type). Functions: (`AddTask`, `RemoveTask`, `GetNext`, `GetFirst`, `GetSize`, `OnTaskSleep`, `OnTaskWake`, `IsPreemptedBy` (optional, default `false`: asks whether a just-woken task shall preempt the running one right away, see [Wake-up preemption](#wake-up-preemption)), `OnTaskYield`, `OnTaskTimeSlice`, `OnTaskDeadlineMissed`, `OnTaskWeightChange`); a strategy may also declare the optional `EConfig::WAIT_ORDER_HINT` constant, see [Wait order](#wait-order).
-- `IPlatform` — platform driver interface (`Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch(id)` (called by the kernel from task context with `hw::CriticalSection` held: the driver pends the switch and it is taken when the critical section is left; the caller may be unprivileged), `ProcessTick`, `ProcessHardFault`, `SetEventOverrider`, `Suspend`, `Resume`, `SetCpuFrequency(core_id, frequency)` (notifies the scheduler of a core's operating frequency for tick/tickless timing accuracy; pass `0xFF` as `core_id` to set the frequency for all cores at once — call it whenever a core's clock speed changes), etc.).
+- `IPlatform` — platform driver interface (`Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch(id)` (called by the kernel from task context with `hw::CriticalSection` held: the driver pends the switch and it is taken when the critical section is left; the caller may be unprivileged), `ProcessTick` (`ProcessTick(elapsed_ticks)` with `STK_TICKLESS_IDLE`), `ProcessHardFault`, `SetEventOverrider`, `Suspend`, `Resume`, `SetCpuFrequency(core_id, frequency)` (notifies the scheduler of a core's operating frequency for tick/tickless timing accuracy; pass `0xFF` as `core_id` to set the frequency for all cores at once — call it whenever a core's clock speed changes), etc.).
 - `IPlatform::IEventOverrider` — optional hook interface for extending the platform driver from user-space, registered via `IPlatform::SetEventOverrider(overrider, non_secure = false)` (the `non_secure` slot is TrustZone-only, for a separate Non-Secure-side overrider). Covers `OnSleep`, `OnHardFault`, `OnException` (per-exception fault reporting), and `OnConfigureMpu()` — returns a `const MpuConfig *` of global/background MPU regions applied underneath every task's own regions (see [MPU Configuration API](#mpu-configuration-api)).
 - `IKernel` — kernel control interface (`Initialize`, `AddTask` (two overloads, both returning `EAddResult`: plain, and with HRT periodicity/deadline/start-delay), `RemoveTask`, `ScheduleTaskRemoval`, `SuspendTask`, `ResumeTask`, `CancelTaskWait`, `GetTaskState` (`KERNEL_TELEMETRY`; fills a `TaskStateInfo` with an `ETaskState`), `EnumerateKernelTasks`, `EnumerateTasks`, `EnumerateTasksT<N>`, `Start`, `GetState` (`EKernelState`: `KSTATE_INACTIVE`, `KSTATE_READY`, `KSTATE_RUNNING`, `KSTATE_SUSPENDED`, `KSTATE_LOCKED`), `GetPlatform`, `GetSwitchStrategy`).
 - `IKernelService` — runtime service interface available to running tasks (`GetTid`, `GetTicks`, `GetTickResolution`, `Delay`, `Sleep`, `SleepUntil`, `SleepCancel`, `SwitchToNext`, `ExitTask`, `Wait`, `Wake`, `WakeDeleted` (wakes every waiter of a sync object with `WAIT_RESULT_DELETED`; used by `~SyncObjectBase` on TrustZone Non-Secure builds), `Suspend`, `Resume`, `InheritWeight`, `RestoreWeight`, `SetWeight`, `GetWeight` (effective run-time weight of a task: the inherited one while boosted by priority inheritance, otherwise the base weight), `GetDefaultWaitOrder` (the concrete `EWaitOrder` that suits the kernel mode and strategy, never `WAIT_ORDER_AUTO`), `SetTimeSlice`, `LockScheduler`, `UnlockScheduler`, `RestoreSchedulerLock`, plus the `ScopedSchedulerLock` RAII guard, see [Scheduler lock](#scheduler-lock)).
@@ -1080,7 +1081,7 @@ Every implementation file begins with:
 
 The `stk_config.h` note is a reminder: the config file lives in the repository root and must be copied to `include/` and customized for your target before building.
 
-All three files implement the same `IPlatform` interface — `Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch`, `ProcessTick`, `ProcessHardFault`, `SetEventOverrider`, `Suspend`, `Resume`, `SetCpuFrequency` — and the `hw::` namespace definitions (`CriticalSection::Enter/Exit`, `SpinLock::Lock/Unlock/TryLock`, `IsInsideISR`, `GetCallerContext`, `HiResClock` constructor and `GetCycles/GetFrequency`).
+All three files implement the same `IPlatform` interface — `Initialize`, `Start`, `Stop`, `InitStack`, `GetTickResolution`, `ForceContextSwitch`, `ProcessTick` (`ProcessTick(elapsed_ticks)` with `STK_TICKLESS_IDLE`), `ProcessHardFault`, `SetEventOverrider`, `Suspend`, `Resume`, `SetCpuFrequency` — and the `hw::` namespace definitions (`CriticalSection::Enter/Exit`, `SpinLock::Lock/Unlock/TryLock`, `IsInsideISR`, `GetCallerContext`, `HiResClock` constructor and `GetCycles/GetFrequency`).
 
 ---
 
@@ -1186,6 +1187,106 @@ int main()
     kernel.Start();          // never returns
 }
 ```
+
+---
+
+## Tickless with your own timer (`STK_EXTERNAL_TICK`)
+
+With `STK_EXTERNAL_TICK=1` and `STK_TICKLESS_IDLE=1` the platform driver does not touch any tick timer. Your interrupt tells the kernel how many ticks have passed, and `ProcessTick()` returns the number of ticks after which it must be called again:
+
+```cpp
+// stk_config.h
+#define STK_EXTERNAL_TICK 1
+#define STK_TICKLESS_IDLE 1
+```
+
+The example below is for Cortex-M. `MyTimer_*` stands for your hardware: a free-running 32-bit up-counter which keeps running while the core sleeps, with a compare interrupt which wakes it.
+
+```cpp
+#include <stk.h>
+
+// Your timer driver:
+uint32_t MyTimer_Count();                // current value of the counter
+void     MyTimer_SetAlarm(uint32_t at);  // interrupt at counter == at, at once if 'at' is already in the past
+void     MyTimer_ClearFlag();            // clear the compare interrupt flag
+
+#define COUNTS_PER_TICK (1000U)          // 1 ms tick with a 1 MHz counter
+#define MAX_SLEEP_TICKS ((stk::Timeout)(0x7FFFFFFFU / COUNTS_PER_TICK)) // keeps the alarm within the counter range
+
+static stk::Kernel<stk::KERNEL_STATIC | stk::KERNEL_SYNC | stk::KERNEL_TICKLESS,
+                   2,
+                   stk::sched::SwitchStrategyRR,
+                   stk::PlatformDefault> g_Kernel;
+
+static uint32_t s_last; // counter value at the last tick boundary given to the kernel
+
+extern "C" void MyTimer_IRQHandler()
+{
+    MyTimer_ClearFlag();
+
+    const stk::IKernel::EKernelState state = g_Kernel.GetState();
+
+    if (state == stk::IKernel::KSTATE_SUSPENDED)
+        return; // see Suspend/Resume below
+
+    if ((state != stk::IKernel::KSTATE_RUNNING) && (state != stk::IKernel::KSTATE_LOCKED))
+    {
+        s_last = MyTimer_Count(); // not started yet: try again in one tick
+        MyTimer_SetAlarm(s_last + COUNTS_PER_TICK);
+        return;
+    }
+
+    const uint32_t elapsed = (MyTimer_Count() - s_last) / COUNTS_PER_TICK;
+    s_last += elapsed * COUNTS_PER_TICK; // the remainder is kept: no drift
+
+    stk::Timeout next = g_Kernel.GetPlatform()->ProcessTick(static_cast<stk::Timeout>(elapsed));
+    if (next > MAX_SLEEP_TICKS)
+        next = MAX_SLEEP_TICKS; // calling earlier than requested is allowed
+
+    MyTimer_SetAlarm(s_last + static_cast<uint32_t>(next) * COUNTS_PER_TICK);
+}
+
+void StartKernel() // call from main() after SystemCoreClockUpdate() and your timer's initialization
+{
+    static SensorTask sensor; // tasks as in Quick Start
+    static LogTask    logger;
+
+    g_Kernel.Initialize(COUNTS_PER_TICK); // tick resolution in microseconds, must match the timer
+    g_Kernel.AddTask(&sensor);
+    g_Kernel.AddTask(&logger);
+
+    // same (lowest) priority as PendSV
+    NVIC_SetPriority(MyTimer_IRQn, (1U << __NVIC_PRIO_BITS) - 1U);
+    NVIC_EnableIRQ(MyTimer_IRQn);
+
+    s_last = MyTimer_Count();
+    MyTimer_SetAlarm(s_last + COUNTS_PER_TICK);
+
+    g_Kernel.Start(); // never returns
+}
+```
+
+**Waking a task from another interrupt.** The alarm which is already set does not move when another ISR signals a semaphore (or wakes a task in any other way) while the core is idle. Pend the timer interrupt after it, otherwise the task waits until that alarm:
+
+```cpp
+extern "C" void MySensor_IRQHandler()
+{
+    g_DataReady.Signal();             // stk::sync::Semaphore
+    NVIC_SetPendingIRQ(MyTimer_IRQn); // MyTimer_IRQHandler() re-arms the alarm, the task runs on the next tick
+}
+```
+
+**Suspend/Resume.** `Suspend()` does not stop your timer. After a `Suspend()`, give `Resume()` all ticks which passed since the last `ProcessTick()` call and restart the alarm for one tick:
+
+```cpp
+const uint32_t slept = (MyTimer_Count() - s_last) / COUNTS_PER_TICK;
+s_last += slept * COUNTS_PER_TICK;
+
+g_Kernel.GetPlatform()->Resume(static_cast<stk::Timeout>(slept));
+MyTimer_SetAlarm(s_last + COUNTS_PER_TICK);
+```
+
+On RISC-V the logic is the same, only the interrupt setup and pending calls differ; see also the rules for `STK_EXTERNAL_TICK` in [the port's README](include/arch/risc-v/README.md).
 
 ---
 

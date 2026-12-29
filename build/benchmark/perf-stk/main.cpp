@@ -107,7 +107,11 @@ extern "C" void SysTick_Handler()
         ++g_Ticks;
 
     if (g_Kernel.GetState() == stk::IKernel::KSTATE_RUNNING)
+#if STK_TICKLESS_IDLE
+        g_Kernel.GetPlatform()->ProcessTick(1);
+#else
         g_Kernel.GetPlatform()->ProcessTick();
+#endif
 }
 
 void BenchTask::Run()

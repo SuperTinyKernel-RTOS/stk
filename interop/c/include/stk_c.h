@@ -815,6 +815,7 @@ void stk_kernel_set_cpu_frequency(stk_kernel_t *k, uint8_t core_id, uint32_t fre
 */
 size_t stk_kernel_enumerate_tasks(stk_kernel_t *k, stk_task_t **tasks, size_t max_count);
 
+#if !STK_TICKLESS_IDLE
 /*! \brief     Manually deliver one scheduler tick to the kernel.
     \param[in] k: Kernel handle.
     \note      Use this when the platform driver's built-in SysTick handler is disabled
@@ -824,6 +825,15 @@ size_t stk_kernel_enumerate_tasks(stk_kernel_t *k, stk_task_t **tasks, size_t ma
     \note      ISR-safe.
 */
 void stk_kernel_process_tick(stk_kernel_t *k);
+#else
+/*! \brief     Deliver the time which passed on the application's clock (tickless, STK_EXTERNAL_TICK=1).
+    \param[in] k: Kernel handle.
+    \param[in] elapsed_ticks: Whole ticks since the previous call. A periodic tick source passes 1.
+    \return    Ticks after which the kernel needs the next call.
+    \note      Call from an ISR only.
+*/
+stk_timeout_t stk_kernel_process_tick_elapsed(stk_kernel_t *k, stk_timeout_t elapsed_ticks);
+#endif
 
 /*! \brief     Trigger a kernel hard fault (safe-state handler).
     \param[in] k: Kernel handle.
