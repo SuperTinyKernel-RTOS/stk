@@ -72,6 +72,11 @@ elseif (ARM_CORTEX_A)
     file(GLOB STK_LIB_PLATFORM_SRC ${STK_TARGET_ARM_CORTEX_A_BRANCH_PATH}/stk/src/arch/arm/cortex-a/*.cpp)
 elseif (ARM)
     file(GLOB STK_LIB_PLATFORM_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/arch/arm/cortex-m/*.cpp)
+    # TrustZone interface (commercial package)
+    if (ENABLE_TRUSTZONE_SECURE OR ENABLE_TRUSTZONE_NON_SECURE)
+        file(GLOB STK_LIB_TZ_SRC ${STK_TARGET_ARM_TZ_BRANCH_PATH}/src/arch/arm/cortex-m/*.cpp)
+        list(APPEND STK_LIB_PLATFORM_SRC ${STK_LIB_TZ_SRC})
+    endif()
 elseif (RISCV)
     file(GLOB STK_LIB_PLATFORM_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/arch/risc-v/*.cpp)
 else()
@@ -89,6 +94,11 @@ set(STK_LIB_SRC ${STK_LIB_SRC} ${STK_LIB_PLATFORM_SRC} ${STK_LIB_SRC_C_IFACE})
 
 # Target
 add_library(${TARGET_NAME} STATIC ${STK_LIB_SRC})
+
+# TrustZone Secure image: -mcmse for the library and everything which links it
+if (ENABLE_TRUSTZONE_SECURE)
+    target_compile_options(${TARGET_NAME} PUBLIC -mcmse)
+endif()
 
 # Device header (_STK_DEVICE_INC) comes from the CMSIS stub of the Pico SDK
 if (VENDOR_RPI AND ARM)

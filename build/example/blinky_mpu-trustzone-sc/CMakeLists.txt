@@ -12,7 +12,6 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/Example.cmake)
 stk_add_example(blinky_mpu-trustzone-sc
     SOURCES        example.cpp
     REQUIRES_HEADER arch/arm/cortex-m/stk_arch_arm-tz.h
-    REQUIRES       ENABLE_MPU ENABLE_MPU_STACK_GUARD
+    REQUIRES       ENABLE_TRUSTZONE_SECURE ENABLE_MPU ENABLE_MPU_STACK_GUARD
     REQUIRES_TARGETS pico_stdlib
-    LINK_LIBS      pico_stdlib
-    COMPILE_OPTIONS -mcmse)
+    LINK_LIBS      pico_stdlib pico_unique_id_headers)

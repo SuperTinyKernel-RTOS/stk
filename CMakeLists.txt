@@ -33,6 +33,12 @@ option(BUILD_PLATFORMIO_PACKAGES      "Add target 'pio_packages' which builds th
 include(CMakeDependentOption)
 
 # RISC-V target which does not use the Pico SDK (no parentheses in dependent conditions before CMake 3.22)
+# Cortex-R82 runs on the Arm FVP, not on QEMU
+set(_stk_arm_r_qemu OFF)
+if (ARM_CORTEX_R AND NOT TARGET_CORTEX_R82)
+    set(_stk_arm_r_qemu ON)
+endif()
+
 set(_stk_riscv OFF)
 if (RISCV AND NOT VENDOR_RPI)
     set(_stk_riscv ON)
@@ -45,7 +51,7 @@ endif()
 cmake_dependent_option(QEMU_SHOW_GUI  "Show the board GUI of qemu-system-gnuarmeclipse (requires a desktop session)" OFF
     "VENDOR_STM32;NOT TARGET_CORTEX_M7" OFF)
 cmake_dependent_option(QEMU_ARM_DOWNLOAD "Download xPack QEMU Arm if QEMU is not found (STM32, Cortex-A, Cortex-R)" OFF
-    "VENDOR_STM32 OR ARM_CORTEX_A OR ARM_CORTEX_R" OFF)
+    "VENDOR_STM32 OR ARM_CORTEX_A OR _stk_arm_r_qemu" OFF)
 cmake_dependent_option(QEMU_RISCV_DOWNLOAD "Download xPack QEMU RISC-V if QEMU is not found" OFF
     "_stk_riscv" OFF)
 
@@ -122,6 +128,12 @@ set(STK_C_SEM_VALUE_TYPE              ""   CACHE STRING "C interface: semaphore 
 set(STK_C_EF_VALUE_TYPE               ""   CACHE STRING "C interface: event flags word type (uint8_t, uint16_t, uint32_t, uint64_t), empty = default (uint32_t)")
 
 # ==============================================================================
+# Root of this repository, used by the branch packages (folder name of the repository is not fixed)
+# ==============================================================================
+
+set(STK_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
+# ==============================================================================
 # ARM Cortex-R
 # ==============================================================================
 
@@ -132,6 +144,26 @@ set(STK_TARGET_ARM_CORTEX_R_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-
 # ==============================================================================
 
 set(STK_TARGET_ARM_CORTEX_A_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-cortex-a" CACHE STRING "Path to ARM Cortex-A branch path")
+
+# ==============================================================================
+# ARM TrustZone (Cortex-M)
+# ==============================================================================
+
+set(STK_TARGET_ARM_TZ_BRANCH_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stk-arm-tz" CACHE STRING "Path to ARM TrustZone branch path")
+
+# TrustZone needs an ARMv8-M core (RP2350 on Raspberry Pi)
+set(_stk_tz OFF)
+if (TARGET_CORTEX_M23 OR TARGET_CORTEX_M33 OR TARGET_CORTEX_M35P OR TARGET_CORTEX_M55 OR TARGET_CORTEX_M85)
+    set(_stk_tz ON)
+elseif (VENDOR_RPI AND NOT RISCV AND NOT PICO_PLATFORM MATCHES "riscv|rp2040")
+    set(_stk_tz ON)
+endif()
+
+# One build produces one image, so the Secure and Non-Secure binaries need separate build folders
+cmake_dependent_option(ENABLE_TRUSTZONE_SECURE     "Build the TrustZone Secure image (requires stk-arm-tz)" OFF
+    "_stk_tz" OFF)
+cmake_dependent_option(ENABLE_TRUSTZONE_NON_SECURE "Build the TrustZone Non-Secure image (requires stk-arm-tz)" OFF
+    "_stk_tz" OFF)
 
 # ==============================================================================
 # Mixed-Criticality (MCAS) scheduling strategies
@@ -156,6 +188,35 @@ endforeach()
 
 if (VENDOR_STM32 AND VENDOR_RPI)
     message(FATAL_ERROR "stk: enable only one of VENDOR_STM32 and VENDOR_RPI")
+endif()
+
+set(STK_TZ_SECURE_STACK_SIZE    "1024" CACHE STRING "TrustZone Secure image: Secure stack size of a Non-Secure task, in words")
+set(STK_TZ_NON_SECURE_TASKS_MAX "4"    CACHE STRING "TrustZone Secure image: maximum number of Non-Secure tasks")
+if (NOT ENABLE_TRUSTZONE_SECURE)
+    mark_as_advanced(FORCE STK_TZ_SECURE_STACK_SIZE STK_TZ_NON_SECURE_TASKS_MAX)
+else()
+    mark_as_advanced(CLEAR STK_TZ_SECURE_STACK_SIZE STK_TZ_NON_SECURE_TASKS_MAX)
+endif()
+
+# TrustZone flags must be the same for the STK library and the application
+if (ENABLE_TRUSTZONE_SECURE AND ENABLE_TRUSTZONE_NON_SECURE)
+    message(FATAL_ERROR "stk: enable only one of ENABLE_TRUSTZONE_SECURE and ENABLE_TRUSTZONE_NON_SECURE")
+endif()
+if (ENABLE_TRUSTZONE_SECURE OR ENABLE_TRUSTZONE_NON_SECURE)
+    if (NOT EXISTS ${STK_TARGET_ARM_TZ_BRANCH_PATH}/include/arch/arm/cortex-m/stk_arch_arm-tz.h)
+        message(FATAL_ERROR "stk: TrustZone package not found at STK_TARGET_ARM_TZ_BRANCH_PATH '${STK_TARGET_ARM_TZ_BRANCH_PATH}'")
+    endif()
+    include_directories(${STK_TARGET_ARM_TZ_BRANCH_PATH}/include)
+    if (ENABLE_TRUSTZONE_SECURE)
+        # note: -mcmse is set on the stk target, not globally, as the Pico SDK boot stage does not accept it
+        add_compile_definitions(
+            _STK_CORTEX_M_TRUSTZONE
+            STK_TZ_SECURE_STACK_SIZE=${STK_TZ_SECURE_STACK_SIZE}U
+            STK_TZ_NON_SECURE_TASKS_MAX=${STK_TZ_NON_SECURE_TASKS_MAX}U)
+    else()
+        # note: _STK_CORTEX_M_TRUSTZONE must not be defined for the Non-Secure image
+        add_compile_definitions(_STK_CORTEX_M_TRUSTZONE_NON_SECURE)
+    endif()
 endif()
 
 # Python3 is required

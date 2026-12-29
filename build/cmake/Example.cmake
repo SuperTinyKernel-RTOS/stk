@@ -102,8 +102,9 @@ macro(stk_add_example _EX_NAME)
 
     # --- headers which may be missing in a source tree ---------------------------------------------------------
     if (NOT _EX_SKIP_REASON AND _EX_REQUIRES_HEADER)
-        if (NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../../stk/include/${_EX_REQUIRES_HEADER})
-            set(_EX_SKIP_REASON "needs stk/include/${_EX_REQUIRES_HEADER} which is not part of this source tree")
+        if (NOT EXISTS ${STK_TARGET_ARM_TZ_BRANCH_PATH}/include/${_EX_REQUIRES_HEADER}
+                AND NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../../stk/include/${_EX_REQUIRES_HEADER})
+            set(_EX_SKIP_REASON "needs ${_EX_REQUIRES_HEADER}, not found in stk/include or STK_TARGET_ARM_TZ_BRANCH_PATH")
         endif()
     endif()
 
