@@ -693,12 +693,21 @@ void stk_kernel_set_cpu_frequency(stk_kernel_t *k, uint8_t core_id, uint32_t fre
     CastCToKernelInterface(k)->GetPlatform()->SetCpuFrequency(core_id, frequency);
 }
 
+#if !STK_TICKLESS_IDLE
 void stk_kernel_process_tick(stk_kernel_t *k)
 {
     STK_ASSERT(k != nullptr);
 
     CastCToKernelInterface(k)->GetPlatform()->ProcessTick();
 }
+#else
+stk_timeout_t stk_kernel_process_tick_elapsed(stk_kernel_t *k, stk_timeout_t elapsed_ticks)
+{
+    STK_ASSERT(k != nullptr);
+
+    return CastCToKernelInterface(k)->GetPlatform()->ProcessTick(static_cast<stk::Timeout>(elapsed_ticks));
+}
+#endif
 
 void stk_kernel_process_hard_fault(stk_kernel_t *k)
 {

@@ -616,6 +616,9 @@ void my_tick_isr(void) {
 }
 ```
 
+With `STK_TICKLESS_IDLE=1` use `stk_kernel_process_tick_elapsed(k, elapsed_ticks)` instead: it returns the number of
+ticks after which it must be called again (a periodic tick source passes 1).
+
 `stk_kernel_process_hard_fault(k)` triggers the kernel's safe-state handler
 (normally invoked automatically when an HRT task misses its deadline) and
 never returns. It is exposed for custom fault handlers or test harnesses.

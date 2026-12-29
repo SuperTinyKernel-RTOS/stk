@@ -769,10 +769,19 @@ void PlatformX86Win32::ForceContextSwitch(TId id)
     GetContext().ForceContextSwitch(id);
 }
 
+#if !STK_TICKLESS_IDLE
 void PlatformX86Win32::ProcessTick()
 {
     GetContext().ProcessTick();
 }
+#else
+Timeout PlatformX86Win32::ProcessTick(Timeout elapsed_ticks)
+{
+    STK_UNUSED(elapsed_ticks);
+    STK_ASSERT(false); // the driver owns the tick, STK_EXTERNAL_TICK is not supported
+    return 1;
+}
+#endif
 
 void PlatformX86Win32::ProcessHardFault()
 {

@@ -242,10 +242,7 @@ using namespace stk;
 #endif
 
 // With STK_EXTERNAL_TICK=1 SysTick belongs to the application (it may be the source of its tick, e.g. of the HAL), the
-// driver does not touch it: tickless idle, which re-programs SysTick on every sleep, can not work.
-#if STK_EXTERNAL_TICK && STK_TICKLESS_IDLE
-    #error "STK_EXTERNAL_TICK=1 can not be combined with STK_TICKLESS_IDLE: tickless idle re-programs SysTick!"
-#endif
+// driver does not touch it: with tickless idle the application arms its own timer, see IPlatform::ProcessTick(elapsed).
 
 //! PendSV_Handler
 #ifndef STK_PENDSV_HANDLER
@@ -1892,7 +1889,7 @@ struct Context final : public PlatformContext
         m_overrider_ns(nullptr),
     #endif
     #if STK_TICKLESS_IDLE
-        m_sleep_ticks(0), m_sleep_error(0U),
+        m_sleep_ticks(0), m_resume_ticks(0), m_sleep_error(0U),
     #endif
         m_csu(0U), m_csu_nesting(0U), m_started(false), m_exiting(false)
     {}
@@ -2025,6 +2022,26 @@ struct Context final : public PlatformContext
     #endif
     }
 
+#if STK_EXTERNAL_TICK && STK_TICKLESS_IDLE
+    //! Tick from the application's clock: no hardware timer is touched, the next deadline is returned.
+    __stk_forceinline Timeout ProcessExternalTick(Timeout elapsed_ticks)
+    {
+    #if (STK_ARCH_CPU_COUNT > 1U)
+        const ScopedDriverLock cs_;
+    #else
+        const ScopedHwIrqLock cs_;
+    #endif
+
+        Timeout ticks = elapsed_ticks + m_resume_ticks;
+        m_resume_ticks = 0;
+
+        OnTick(ticks);
+        m_sleep_ticks = ticks; // used by IEventOverrider::OnSleep() and Suspend()
+
+        return ticks;
+    }
+#endif
+
     //! Forward a request of a task to switch away (e.g. a task which went to sleep) to the kernel.
     __stk_forceinline void OnForceContextSwitch(TId id)
     {
@@ -2121,7 +2138,13 @@ struct Context final : public PlatformContext
     void StartTickTimer(Timeout elapsed_ticks)
     {
     #if STK_EXTERNAL_TICK
+    #if STK_TICKLESS_IDLE
+        // the application arms its timer for this many ticks, nothing is pending from a previous session
+        m_sleep_ticks  = elapsed_ticks;
+        m_resume_ticks = 0;
+    #else
         STK_UNUSED(elapsed_ticks);
+    #endif
     #else
         #if STK_TICKLESS_IDLE
         // reset sleep ticks if kernel was restarted
@@ -2281,6 +2304,7 @@ struct Context final : public PlatformContext
 #endif
 #if STK_TICKLESS_IDLE
     Timeout       m_sleep_ticks;    //!< sleep ticks of the current session
+    Timeout       m_resume_ticks;   //!< STK_EXTERNAL_TICK: ticks of a suspension, not yet given to the kernel
     uint32_t      m_sleep_error;    //!< sleep error which is accounted in the next sleep
 #endif
     uint32_t      m_csu;            //!< user critical session
@@ -2316,6 +2340,7 @@ void STK_PANIC_HANDLER_DEFAULT(EKernelPanicId id)
     }
 }
 
+#if !STK_TICKLESS_IDLE
 void PlatformArmCortexM::ProcessTick()
 {
 #ifndef STK_SYSTICK_HANDLER
@@ -2324,6 +2349,21 @@ void PlatformArmCortexM::ProcessTick()
     STK_ASSERT(false); // break in a debug build
 #endif
 }
+#endif // !STK_TICKLESS_IDLE
+
+#if STK_TICKLESS_IDLE
+Timeout PlatformArmCortexM::ProcessTick(Timeout elapsed_ticks)
+{
+#if STK_EXTERNAL_TICK
+    STK_ASSERT(GetContext().m_started);
+    return GetContext().ProcessExternalTick(elapsed_ticks);
+#else
+    STK_UNUSED(elapsed_ticks);
+    STK_ASSERT(false); // the driver owns the tick
+    return 1;
+#endif
+}
+#endif // STK_TICKLESS_IDLE
 
 #if STK_TICKLESS_IDLE
 /*! \brief     Re-arm SysTick for a new number of ticks, accounting for the time which already elapsed.
@@ -3312,6 +3352,19 @@ void Context::OnStart()
 */
 Timeout Context::Suspend()
 {
+#if STK_EXTERNAL_TICK
+    HW_DisableInterrupts();
+
+    const Timeout sleep_ticks = m_sleep_ticks; // partial progress is known to the application only
+
+    HW_ClearPendingSwitch();
+    m_handler->OnSuspend(true);
+
+    Timeout no_sleep = 0;
+    OnTick(no_sleep);
+
+    HW_EnableInterrupts();
+#else
     Timeout sleep_ticks;
 
     const uint32_t tick_resolution = GetTickResolutionInClockCycles();
@@ -3353,6 +3406,8 @@ Timeout Context::Suspend()
         sleep_ticks = NO_WAIT;
     }
 
+#endif // STK_EXTERNAL_TICK
+
     return sleep_ticks;
 }
 #endif // STK_TICKLESS_IDLE
@@ -3369,8 +3424,14 @@ void Context::Resume(Timeout elapsed_ticks)
     // notify core
     m_handler->OnSuspend(false);
 
+#if STK_EXTERNAL_TICK
+    // credited by the next ProcessTick(), the application restarts its timer for 1 tick
+    StartTickTimer(1);
+    m_resume_ticks = elapsed_ticks;
+#else
     // start with initially elapsed ticks (OnTick will fire with elapsed_ticks + 1)
     StartTickTimer(elapsed_ticks + 1);
+#endif
 
     HW_EnableInterrupts();
 }

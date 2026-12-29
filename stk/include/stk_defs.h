@@ -65,7 +65,8 @@
     \note  Set to 1 in stk_config.h to activate. Default: 0 (disabled).
     \note  When enabled, the default tick interrupt handler is not generated or
            registered, and application or external code must drive ticks directly
-           by calling IPlatform::ProcessTick() from a custom timer or test harness.
+           by calling IPlatform::ProcessTick() from a custom timer or test harness
+           (IPlatform::ProcessTick(elapsed_ticks) if STK_TICKLESS_IDLE is 1).
     \note  Mutually exclusive with a custom tick handler macro; defining both
            triggers a compile-time error.
     \see   STK_SYSTICK_HANDLER, IPlatform::ProcessTick

@@ -262,7 +262,28 @@ public:
         m_hard_fault = true;
     }
 
-    void ProcessTick() override
+#if STK_TICKLESS_IDLE
+    Timeout ProcessTick(Timeout elapsed_ticks) override
+    {
+        Timeout ticks = elapsed_ticks;
+
+        if (m_event_handler->OnTick(m_stack_idle, m_stack_active, ticks))
+        {
+            ++m_context_switch_nr;
+        }
+
+        m_sleep_ticks = ticks;
+        m_ticks_count += elapsed_ticks;
+
+        return ticks;
+    }
+#endif
+
+    //! Test helper: elapse the period requested by the previous call. Part of IPlatform in non-tickless builds only.
+    void ProcessTick()
+#if !STK_TICKLESS_IDLE
+        override
+#endif
     {
     #if STK_TICKLESS_IDLE
         Timeout ticks = m_sleep_ticks;
