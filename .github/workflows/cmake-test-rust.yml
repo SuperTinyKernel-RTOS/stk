@@ -1,0 +1,36 @@
+name: Test - Rust (QEMU, Arm Cortex-M3,M4)
+
+on:
+  push:
+    branches: [ "main", "rust" ]
+  pull_request:
+    branches: [ "main", "rust" ]
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    name: "Rust examples"
+
+    steps:
+    - name: Install GCC arm-none-eabi
+      uses: carlosperate/arm-none-eabi-gcc-action@v1
+
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+
+    - name: Install Rust targets
+      run: rustup target add thumbv7m-none-eabi thumbv7em-none-eabi thumbv7em-none-eabihf
+
+    - name: Fetch CMSIS headers
+      run: python3 deps/scripts/fetch_deps.py stm32-f4
+
+    - name: Configure CMake
+      run: cmake -B build-rust -DBUILD_RUST=ON -DQEMU_ARM_DOWNLOAD=ON
+
+    - name: Build
+      run: cmake --build build-rust
+
+    - name: Test
+      run: ctest --test-dir build-rust --output-on-failure

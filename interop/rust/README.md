@@ -207,6 +207,30 @@ LEDs but no FPU, so it builds for `thumbv7em-none-eabi`. It therefore does not
 test FPU context switching. The external tick self-test is not ported to the
 board.
 
+## CMake
+
+The root CMake build can build and test all the examples. It only runs `cargo`, which builds STK itself, so the
+`ENABLE_*` options and `BUILD_LIB` do not apply: use cargo features and `stk_config.h`.
+
+```sh
+python3 deps/scripts/fetch_deps.py stm32-f4
+rustup target add thumbv7m-none-eabi thumbv7em-none-eabi thumbv7em-none-eabihf
+cmake -B build-rust -DBUILD_RUST=ON -DQEMU_ARM_DOWNLOAD=ON   # on Windows add -G Ninja or -G "MinGW Makefiles"
+cmake --build build-rust
+ctest --test-dir build-rust --output-on-failure               # the self-tests in QEMU
+cmake --build build-rust --target qemu-rust-blinky-stm32f4-emu
+```
+
+| Option | Meaning |
+|---|---|
+| `QEMU_ARM_DOWNLOAD`, `QEMU_ARM_PATH` (environment) | Download xPack QEMU Arm, or where to find it |
+| `QEMU_SHOW_GUI` | Show the board window of the emulated Discovery |
+| `STK_RUST_PROFILE` | `release` (default) or `dev` |
+| `STK_RUST_CMSIS_DIR` | CMSIS core headers for the MPS2 examples |
+| `STK_RUST_CARGO_ARGS` | Extra arguments of `cargo build` |
+
+The board binaries are flashed with `cargo run --release` as described above.
+
 ## Test
 
 ```sh
