@@ -79,6 +79,7 @@ STK is an open-source project developed at https://github.com/SuperTinyKernel-RT
 | **FreeRTOS compatible**                                         | Full FreeRTOS wrapper (`freertos_stk.cpp`) maps the standard FreeRTOS C API onto STK, enabling drop-in migration of existing FreeRTOS codebases with minimal or no application changes                                                                                                                                                                                                                                                         |
 | **ThreadX compatible**                                          | Full ThreadX wrapper (`threadx_stk.cpp`) maps the standard Eclipse ThreadX (Azure RTOS) C API onto STK, enabling drop-in migration of existing ThreadX codebases, including preemption-threshold and time-slicing                                                                                                                                                                                                                              |
 | **Infineon Abstraction RTOS compatible**                        | Full Infineon Abstraction RTOS wrapper (`cyabs_rtos_stk.cpp`) maps the `cy_rtos_*` C API (`cyabs_rtos.h`) onto STK, enabling drop-in use of Infineon middleware and connectivity libraries                                                                                                                                                                                                                                                     |
+| **Rust support**                                                | Safe `no_std` Rust crate over the native C++ API (`interop/rust`), see [Rust interface](#rust-interface)                                                                                                                                                                                                                                                                                                                                       |
 | **POSIX compatible**                                            | POSIX-named API (`interop/posix`) maps pthreads (threads, mutexes, condition variables, read-write locks, spinlocks, barriers, priorities, cancellation), semaphores, message queues, clocks, timers and C11 threads onto STK, usable from C and C++                                                                                                                                                                                           |
 | **Thread-safe C library (Newlib)**                              | Newlib retargetable-locking shim (`interop/newlib`) maps `__retarget_lock_*` onto STK mutexes, so `malloc`, `printf`, `fopen` and friends are safe to call from multiple tasks, with no heap use                                                                                                                                                                                                                                               |
 | **Easy porting**                                                | Requires very small to none BSP surface                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -669,6 +670,66 @@ int main(void)
     STK_C_ASSERT(false);                          /* should not reach here */
 }
 ```
+
+---
+
+## Rust interface
+
+STK has a `no_std` Rust crate, `stk`, built directly on the native C++ API. It offers safe wrappers for tasks,
+the kernel, synchronization primitives, memory pools, timers, TLS and tickless operation. Cargo compiles STK
+itself, so you need Rust and an Arm (or RISC-V) C++ cross-compiler such as `arm-none-eabi-g++`.
+
+See [interop/rust](interop/rust) for setup, configuration, the API mapping and what is not wrapped yet.
+
+**Quick example** (with [cortex-m-rt](https://crates.io/crates/cortex-m-rt); the panic handler and the build
+files are omitted):
+
+```rust
+use stk::kernel::Kernel;
+use stk::task::{Access, Task};
+use stk::{thread, Static};
+
+#[no_mangle]
+#[allow(non_upper_case_globals)]
+static mut SystemCoreClock: u32 = 16_000_000; // your core clock
+
+static LED: Static<Task<512>> = Static::new();
+static SENSOR: Static<Task<512>> = Static::new();
+
+fn led_task(period_ms: &'static u32) {
+    loop {
+        /* toggle LED */
+        thread::sleep_ms(*period_ms);
+    }
+}
+
+fn sensor_task(period_ms: &'static u32) {
+    loop {
+        /* read sensor */
+        thread::sleep_ms(*period_ms);
+    }
+}
+
+#[cortex_m_rt::entry]
+fn main() -> ! {
+    let kernel = Kernel::take().unwrap();
+    kernel.initialize(1000); // 1 ms tick
+
+    // a kernel without the "dynamic" feature asserts instead of returning an error
+    let _ = kernel.add_task(LED.spawn_with(Access::Privileged, led_task, &500));
+    let _ = kernel.add_task(SENSOR.spawn_with(Access::Privileged, sensor_task, &100));
+
+    kernel.start();
+    panic!("a static kernel does not return");
+}
+```
+
+**Ready-to-run examples** in [interop/rust/examples](interop/rust/examples): Blinky and a self-test for the
+STM32F4-Discovery (board or QEMU), and two self-tests for QEMU `mps2-an385`. They can also be built and tested
+with the root CMake build (`-DBUILD_RUST=ON`), see [CMake](interop/rust/README.md#cmake).
+
+> The Rust interface has been tested in QEMU, on Arm Cortex-M. The RISC-V port is selected by its build script
+> but has not been built yet.
 
 ---
 
