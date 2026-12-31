@@ -117,6 +117,7 @@ public:
     */
     enum EConfig
     {
+        RUNTIME_WEIGHT_API       = 1, //!< SetWeight() is supported.
         WEIGHT_API               = 1, //!< GetWeight() carries the encoded priority and preemption-threshold.
         SLEEP_EVENT_API          = 1, //!< Requires OnTaskSleep() / OnTaskWake() to maintain per-priority lists.
         DEADLINE_MISSED_API      = 0, //!< Not used.

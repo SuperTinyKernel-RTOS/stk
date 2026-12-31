@@ -510,6 +510,189 @@ TEST(SwitchStrategySWRoundRobin, YieldNoSleepSleepingTaskNotHandled)
 }
 
 
+// ----------------------------------------------------------------------------
+// SetWeight(): run-time change of the base weight
+//
+// Note: CPU shares alone do not reveal a wrong total weight. With a correct total every GetNext() adds and
+// deducts the same amount, therefore the sum of the current weights of the runnable tasks stays constant.
+// ----------------------------------------------------------------------------
+
+static struct SWRRSetWeightContext
+{
+    PlatformTestMock *platform;
+    IKernelTask      *awake;   // task which stays runnable
+    TId               sleeper; // id of the sleeping task
+    Weight            weight;  // new weight of the sleeping task
+    uint32_t          counter;
+    uint32_t          checks;
+    bool              stable;
+    Weight            credit;
+
+    void Process()
+    {
+        // the 1st call happens before the tick which moves the task to the sleep list of the strategy
+        if (counter == 1)
+        {
+            stk::SetWeight(sleeper, weight);
+            credit = awake->GetCurrentWeight();
+        }
+
+        platform->ProcessTick();
+
+        // the only runnable task gains its weight and pays the total: nothing changes if the sleeping
+        // task's weight was not added to the total
+        if ((counter >= 1) && (counter <= 3))
+        {
+            stable = stable && (awake->GetCurrentWeight() == credit);
+            ++checks;
+        }
+
+        ++counter;
+    }
+}
+g_SWRRSetWeightContext;
+
+static void SWRRSetWeightRelaxCpu()
+{
+    g_SWRRSetWeightContext.Process();
+}
+
+// Tick the kernel and count the ticks given to the task, verifying that the sum of current weights is constant.
+static int32_t SWRRCountTicks(PlatformTestMock *platform, ITask &task, IKernelTask *k1, IKernelTask *k2, int32_t ticks)
+{
+    const Weight sum = k1->GetCurrentWeight() + k2->GetCurrentWeight();
+    int32_t count = 0;
+
+    for (int32_t i = 0; i < ticks; ++i)
+    {
+        platform->ProcessTick();
+
+        CHECK_EQUAL_TEXT(sum, k1->GetCurrentWeight() + k2->GetCurrentWeight(), "total weight is inconsistent");
+
+        if (platform->m_stack_active->SP == (size_t)task.GetStack())
+            ++count;
+    }
+
+    return count;
+}
+
+template <class TStrategy>
+static void TestSWRRSetWeightRunnable()
+{
+    Kernel<KERNEL_STATIC, 2, TStrategy, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> task1, task2;
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    IKernelTask *k1 = kernel.GetSwitchStrategy()->template GetFirst<IKernelTask>();
+    IKernelTask *k2 = (*k1->GetNext());
+
+    CHECK_EQUAL(1, stk::SetWeight(task1.GetTid(), 3));
+    CHECK_EQUAL(3, stk::GetWeight(task1.GetTid()));
+    CHECK_EQUAL(300, SWRRCountTicks(platform, task1, k1, k2, 400));
+
+    // restoring returns the previous weight
+    CHECK_EQUAL(3, stk::SetWeight(task1.GetTid(), 1));
+    SWRRCountTicks(platform, task1, k1, k2, 4); // let the accumulated credit settle
+    CHECK_EQUAL(200, SWRRCountTicks(platform, task1, k1, k2, 400));
+}
+
+TEST(SwitchStrategySWRoundRobin, SetWeightRunnableTask)
+{
+    TestSWRRSetWeightRunnable<sched::SwitchStrategySWRR>();
+}
+
+TEST(SwitchStrategySWRoundRobin, SetWeightRunnableTaskNoSleepYield)
+{
+    TestSWRRSetWeightRunnable<sched::SwitchStrategySWRR_NSY>();
+}
+
+// Weight of a sleeping task is counted when it wakes up, not before.
+template <class TStrategy>
+static void TestSWRRSetWeightSleeping(Weight new_weight)
+{
+    Kernel<KERNEL_STATIC, 2, TStrategy, PlatformTestMock> kernel;
+    TaskMockW<2, ACCESS_USER> task1, task2;
+    PlatformTestMock *platform = static_cast<PlatformTestMock *>(kernel.GetPlatform());
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    IKernelTask *k1 = kernel.GetSwitchStrategy()->template GetFirst<IKernelTask>();
+    IKernelTask *k2 = (*k1->GetNext());
+
+    // the running task is the one which calls Sleep()
+    const bool first_is_active = (platform->m_stack_active->SP == (size_t)task1.GetStack());
+    ITask &sleeper = (first_is_active ? static_cast<ITask &>(task1) : static_cast<ITask &>(task2));
+
+    g_SWRRSetWeightContext.platform = platform;
+    g_SWRRSetWeightContext.awake    = (first_is_active ? k2 : k1);
+    g_SWRRSetWeightContext.sleeper  = GetTid();
+    g_SWRRSetWeightContext.weight   = new_weight;
+    g_SWRRSetWeightContext.counter  = 0;
+    g_SWRRSetWeightContext.checks   = 0;
+    g_SWRRSetWeightContext.stable   = true;
+
+    g_RelaxCpuHandler = SWRRSetWeightRelaxCpu;
+    Sleep(6);
+    g_RelaxCpuHandler = NULL;
+
+    CHECK_EQUAL(3, g_SWRRSetWeightContext.checks);
+    CHECK_TRUE_TEXT(g_SWRRSetWeightContext.stable, "sleeping task must not be in the total weight");
+    CHECK_EQUAL(new_weight, stk::GetWeight(g_SWRRSetWeightContext.sleeper));
+
+    SWRRCountTicks(platform, sleeper, k1, k2, 16); // let the wake-up boost settle
+
+    // other task has weight 2
+    const int32_t ticks = (new_weight + 2) * 100;
+    CHECK_EQUAL(new_weight * 100, SWRRCountTicks(platform, sleeper, k1, k2, ticks));
+}
+
+TEST(SwitchStrategySWRoundRobin, SetWeightSleepingTaskRaise)
+{
+    TestSWRRSetWeightSleeping<sched::SwitchStrategySWRR>(6);
+}
+
+TEST(SwitchStrategySWRoundRobin, SetWeightSleepingTaskLower)
+{
+    TestSWRRSetWeightSleeping<sched::SwitchStrategySWRR>(1);
+}
+
+TEST(SwitchStrategySWRoundRobin, SetWeightSleepingTaskNoSleepYield)
+{
+    TestSWRRSetWeightSleeping<sched::SwitchStrategySWRR_NSY>(6);
+}
+
+// A weight change between Yield() and the next selection keeps the one-shot exclusion.
+TEST(SwitchStrategySWRoundRobin, SetWeightWhileYieldPending)
+{
+    Kernel<KERNEL_STATIC, 2, sched::SwitchStrategySWRR_NSY, PlatformTestMock> kernel;
+    TaskMockW<1, ACCESS_USER> task1, task2;
+    auto *strategy = kernel.GetSwitchStrategy();
+
+    kernel.Initialize();
+    kernel.AddTask(&task1);
+    kernel.AddTask(&task2);
+    kernel.Start();
+
+    IKernelTask *k1 = strategy->GetFirst<IKernelTask>();
+    IKernelTask *k2 = (*k1->GetNext());
+    const Weight sum = k1->GetCurrentWeight() + k2->GetCurrentWeight();
+
+    CHECK_TRUE(strategy->OnTaskYield<IKernelTask>(k1));
+    stk::SetWeight(task1.GetTid(), 9);
+
+    CHECK_EQUAL_TEXT(k2, strategy->GetNext<IKernelTask>(), "yielding task must be skipped despite its new weight");
+    CHECK_EQUAL_TEXT(k1, strategy->GetNext<IKernelTask>(), "exclusion is one-shot");
+    CHECK_EQUAL(sum, k1->GetCurrentWeight() + k2->GetCurrentWeight());
+}
+
 TEST(SwitchStrategySWRoundRobin, TimeSliceNotSupported)
 {
     Kernel<KERNEL_STATIC, 1, sched::SwitchStrategySWRR, PlatformTestMock> kernel;

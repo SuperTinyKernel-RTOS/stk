@@ -71,6 +71,7 @@ public:
     */
     enum EConfig
     {
+        RUNTIME_WEIGHT_API       = 0, //!< SetWeight() is not supported.
         WEIGHT_API               = 0, //!< This strategy does not use per-task weights. Deadline tracking is handled by the kernel in KERNEL_HRT mode via GetHrtRelativeDeadline().
         SLEEP_EVENT_API          = 1, //!< This strategy requires OnTaskSleep() / OnTaskWake() events to move tasks between the runnable and sleeping lists.
         DEADLINE_MISSED_API      = 0, //!< This strategy does not use OnTaskDeadlineMissed() events.
