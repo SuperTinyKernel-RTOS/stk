@@ -104,6 +104,14 @@ size_t stk_rs_task_stack_space(const stk_rs::Task *t) { return t->GetStackSpace(
 
 // ---- services --------------------------------------------------------------
 uintptr_t stk_rs_tid() { RequireKernel(); return GetTid().Value; }
+// STK asserts if the strategy or the kernel mode does not support the call, or if the task is not in the kernel
+int32_t stk_rs_get_weight(uintptr_t tid) { RequireKernel(); return Service()->GetWeight(TId(tid)); }
+int32_t stk_rs_set_weight(uintptr_t tid, int32_t weight) { RequireKernel(); return Service()->SetWeight(TId(tid), weight); }
+uint32_t stk_rs_set_time_slice(uintptr_t tid, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<uint32_t>(Service()->SetTimeSlice(TId(tid), ToTimeout(ticks)));
+}
 int64_t stk_rs_ticks() { return Service()->GetTicks(); }
 uint32_t stk_rs_tick_resolution() { return Service()->GetTickResolution(); }
 bool stk_rs_sleep(uint32_t ticks) { return Service()->Sleep(ToTimeout(ticks)); }

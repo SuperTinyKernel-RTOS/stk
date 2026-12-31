@@ -12,6 +12,7 @@
 | `cpp/stk_rs_layout.cpp` | Lets `build.rs` read `sizeof` of the C++ objects, so Rust allocates exactly that |
 | `build.rs` | Compiles STK, the port of the target and the glue (`cc` crate) |
 | `examples/qemu-mps2/` | Self-testing firmware for QEMU |
+| `examples/qemu-mps2-priority/` | Run-time weights and time slices (`pt32_ts`, `fp32`, `swrr`), self-testing on QEMU |
 | `examples/blinky-stm32f4-discovery/` | Blinky for the STM32F4-Discovery board |
 | `examples/selftest-stm32f4-discovery/` | The self-test on the STM32F4-Discovery, board or emulator |
 | `examples/qemu-mps2-external-tick/` | Tickless with an application-owned timer, self-testing on QEMU |
@@ -81,6 +82,9 @@ kernel.start();
 |---|---|
 | `Kernel<>` | `kernel::Kernel` |
 | `ITask`, stack | `task::Task<WORDS>`, `task::TaskRef` |
+| `GetWeight`, `SetWeight` (run time) | `TaskId::weight`, `TaskId::set_weight` (`swrr`, `fp32`, `fp64`, `pt32`, `pt32_ts`) |
+| `SetTimeSlice` | `TaskId::set_time_slice` (feature `timeslice`) |
+| `SwitchStrategyPT32::MakeWeight` | `task::preemption_weight` |
 | `stk::Sleep`, `Yield`, `GetTicks`, critical section, scheduler lock, `HiResClock` | `thread::*` |
 | `sync::Mutex`, `ConditionVariable` | `sync::Mutex<T>`, `sync::Condvar` |
 | `sync::Semaphore`, `Event`, `EventFlags` | same names |

@@ -85,6 +85,14 @@ fn main() {
         "the timeslice feature requires STK_STRATEGY=pt32_ts"
     );
     let strategy = strategy(&strategy_name);
+    // which parts of the API the strategy supports
+    println!("cargo:rustc-check-cfg=cfg(stk_weight_api, stk_preemption_threshold)");
+    if matches!(strategy_name.as_str(), "swrr" | "fp32" | "fp64" | "pt32" | "pt32_ts") {
+        println!("cargo:rustc-cfg=stk_weight_api");
+    }
+    if matches!(strategy_name.as_str(), "pt32" | "pt32_ts") {
+        println!("cargo:rustc-cfg=stk_preemption_threshold");
+    }
 
     let mut mode = vec![if feature("dynamic") {
         "stk::KERNEL_DYNAMIC"

@@ -46,9 +46,9 @@ if (QEMU_SHOW_GUI)
 endif()
 
 # stk_add_rust_example(<name> DIR <folder in examples/> BIN <binary> TRIPLE <rust target>
-#                      MACHINE <discovery | mps2> [TEST] [ENV <cmake -E env args>] [FEATURES <list>])
+#                      MACHINE <discovery | mps2> [TEST] [ENV <cmake -E env args>] [FEATURES <list>] [OPTIONS <cargo args>])
 function(stk_add_rust_example name)
-    cmake_parse_arguments(A "TEST" "DIR;BIN;TRIPLE;MACHINE" "ENV;FEATURES" ${ARGN})
+    cmake_parse_arguments(A "TEST" "DIR;BIN;TRIPLE;MACHINE" "ENV;FEATURES;OPTIONS" ${ARGN})
 
     set(_target_dir ${CMAKE_CURRENT_BINARY_DIR}/${name})
     set(_elf ${_target_dir}/${A_TRIPLE}/${_profile_dir}/${A_BIN})
@@ -67,7 +67,7 @@ function(stk_add_rust_example name)
     # always run cargo, it knows what is out of date; it must start in the example to see .cargo/config.toml
     add_custom_target(${name} ALL
         COMMAND ${CMAKE_COMMAND} -E env ${_env}
-                ${CARGO_EXECUTABLE} build --target ${A_TRIPLE} --target-dir ${_target_dir} ${_features} ${_cargo_args}
+                ${CARGO_EXECUTABLE} build --target ${A_TRIPLE} --target-dir ${_target_dir} ${_features} ${A_OPTIONS} ${_cargo_args}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/examples/${A_DIR}
         USES_TERMINAL
         VERBATIM
@@ -120,6 +120,15 @@ if (EXISTS "${STK_RUST_CMSIS_DIR}/core_cm3.h")
         TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)
     stk_add_rust_example(rust-selftest-mps2-external-tick DIR qemu-mps2-external-tick BIN stk-qemu-mps2-external-tick
         TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)
+    # run-time weights and time slices: with preemption thresholds, fixed priorities and weighted round-robin
+    stk_add_rust_example(rust-priority-mps2 DIR qemu-mps2-priority BIN stk-qemu-mps2-priority
+        TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)
+    stk_add_rust_example(rust-priority-mps2-fp32 DIR qemu-mps2-priority BIN stk-qemu-mps2-priority
+        TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} STK_STRATEGY=fp32
+        OPTIONS --no-default-features TEST)
+    stk_add_rust_example(rust-priority-mps2-swrr DIR qemu-mps2-priority BIN stk-qemu-mps2-priority
+        TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} STK_STRATEGY=swrr
+        OPTIONS --no-default-features TEST)
 else()
     message(WARNING "stk: skipping the Rust MPS2 self-tests, set STK_RUST_CMSIS_DIR to the CMSIS core headers")
 endif()

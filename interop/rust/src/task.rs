@@ -1,5 +1,7 @@
 //! Tasks: static storage and handle.
 use crate::cell::{Construct, Opaque};
+#[cfg(feature = "timeslice")]
+use crate::Ticks;
 use crate::{ffi, layout, Static};
 use core::cell::UnsafeCell;
 use core::ffi::{c_void, CStr};
@@ -129,6 +131,51 @@ unsafe impl<const WORDS: usize> Construct for Task<WORDS> {
             );
         }
     }
+}
+
+impl TaskId {
+    /// Effective weight of the task: the inherited one while priority inheritance boosts it.
+    ///
+    /// # Panics
+    /// If the task is not in the kernel.
+    pub fn weight(self) -> i32 {
+        // SAFETY: STK checks the id
+        unsafe { ffi::stk_rs_get_weight(self.0) }
+    }
+
+    /// Changes the base weight of a task which is in the kernel and returns the previous one. With `fp32` and
+    /// `fp64` the weight is the priority (higher is more urgent), with `pt32` see [`preemption_weight`], with `swrr`
+    /// it is the share of CPU time (1..=0x7FFFFF).
+    ///
+    /// Exists only if `STK_STRATEGY` is `swrr`, `fp32`, `fp64`, `pt32` or `pt32_ts`. A raised priority of another task
+    /// or a new share, takes effect at the next
+    /// scheduling point, at the latest on the next tick. Task context only.
+    ///
+    /// # Panics
+    /// If the task is not in the kernel or the weight is out of the range of the strategy.
+    #[cfg(stk_weight_api)]
+    pub fn set_weight(self, weight: i32) -> i32 {
+        // SAFETY: STK checks the id and the weight
+        unsafe { ffi::stk_rs_set_weight(self.0, weight) }
+    }
+
+    /// Changes the time slice of a task which is in the kernel, restarts its current slice and returns the
+    /// previous value. Zero disables time slicing for the task, which is what every task starts with.
+    ///
+    /// # Panics
+    /// If the task is not in the kernel.
+    #[cfg(feature = "timeslice")]
+    pub fn set_time_slice(self, ticks: Ticks) -> Ticks {
+        // SAFETY: STK checks the id
+        unsafe { ffi::stk_rs_set_time_slice(self.0, ticks) }
+    }
+}
+
+/// Weight of a task for the `pt32` strategies: its priority and its preemption threshold (0..=31, higher is more
+/// urgent). Only tasks with a priority above the threshold preempt it.
+#[cfg(stk_preemption_threshold)]
+pub const fn preemption_weight(priority: u16, threshold: u16) -> i32 {
+    ((priority as i32) << 16) | threshold as i32
 }
 
 /// Handle of a constructed task.

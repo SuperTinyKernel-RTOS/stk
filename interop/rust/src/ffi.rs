@@ -42,6 +42,11 @@ extern "C" {
         mode: u32,
     );
     pub(crate) fn stk_rs_task_set_weight(t: *mut u8, weight: i32);
+    pub(crate) fn stk_rs_get_weight(tid: usize) -> i32;
+    #[cfg(stk_weight_api)]
+    pub(crate) fn stk_rs_set_weight(tid: usize, weight: i32) -> i32;
+    #[cfg(feature = "timeslice")]
+    pub(crate) fn stk_rs_set_time_slice(tid: usize, ticks: u32) -> u32;
     pub(crate) fn stk_rs_task_set_name(t: *mut u8, name: *const c_char);
     pub(crate) fn stk_rs_task_tid(t: *const u8) -> usize;
     pub(crate) fn stk_rs_task_stack_space(t: *const u8) -> usize;
