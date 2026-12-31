@@ -1,0 +1,515 @@
+/*
+ * SuperTinyKernel(TM) RTOS: Rust interface, C++ side.
+ *
+ * Every function here is a direct call into the native C++ API (no registry, no handle tables). It is only the
+ * language boundary; with cross-language LTO it is inlined into the Rust caller.
+ *
+ * Source: https://github.com/SuperTinyKernel-RTOS
+ * License: MIT License, see LICENSE for a full text.
+ */
+#include "stk_rs_types.h"
+#include <new>
+
+using namespace stk;
+
+extern "C" __attribute__((noreturn)) void stk_rs_no_kernel();
+
+namespace {
+
+typedef Kernel<STK_RS_MODE, STK_RS_MAX_TASKS, STK_RS_STRATEGY, PlatformDefault> KernelType;
+
+// constructed on request in static storage: a Rust firmware does not necessarily run C++ static constructors
+alignas(KernelType) uint8_t s_kernel_mem[sizeof(KernelType)];
+KernelType *s_kernel = nullptr;
+
+inline Timeout ToTimeout(uint32_t ticks)
+{
+    return ((ticks >= static_cast<uint32_t>(WAIT_INFINITE)) ? WAIT_INFINITE : static_cast<Timeout>(ticks));
+}
+
+// IKernelService::GetInstance() is null until Kernel::Initialize(): refuse with a Rust panic instead
+inline void RequireKernel()
+{
+    if ((s_kernel == nullptr) || (s_kernel->GetState() == IKernel::KSTATE_INACTIVE))
+    {
+        stk_rs_no_kernel();
+    }
+}
+
+inline IKernelService *Service()
+{
+    RequireKernel();
+    return IKernelService::GetInstance();
+}
+
+} // namespace
+
+extern "C" {
+
+// note: only referenced if a pure virtual function is called during construction/destruction
+__attribute__((weak)) void __cxa_pure_virtual() { for (;;) {} }
+
+// ---- once ------------------------------------------------------------------
+bool stk_rs_claim(uint8_t *flag)
+{
+    const hw::CriticalSection::ScopedLock guard;
+    const bool first = (*flag == 0U);
+    *flag = 1U;
+    return first;
+}
+
+void stk_rs_release(uint8_t *flag)
+{
+    const hw::CriticalSection::ScopedLock guard;
+    *flag = 0U;
+}
+
+// ---- kernel ----------------------------------------------------------------
+void stk_rs_kernel_create() { s_kernel = ::new (s_kernel_mem) KernelType(); }
+void stk_rs_kernel_initialize(uint32_t period_us) { s_kernel->Initialize(period_us); }
+void stk_rs_kernel_start() { s_kernel->Start(); }
+uint8_t stk_rs_kernel_state() { return static_cast<uint8_t>(s_kernel->GetState()); }
+int8_t stk_rs_kernel_add_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->AddTask(t)); }
+int8_t stk_rs_kernel_add_task_hrt(stk_rs::Task *t, uint32_t period, uint32_t deadline, uint32_t delay)
+{
+    return static_cast<int8_t>(s_kernel->AddTask(t, ToTimeout(period), ToTimeout(deadline), ToTimeout(delay)));
+}
+void stk_rs_kernel_remove_task(stk_rs::Task *t) { s_kernel->RemoveTask(t); }
+void stk_rs_kernel_schedule_removal(stk_rs::Task *t) { s_kernel->ScheduleTaskRemoval(t); }
+int8_t stk_rs_kernel_suspend_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->SuspendTask(t)); }
+int8_t stk_rs_kernel_resume_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->ResumeTask(t)); }
+void stk_rs_kernel_cancel_wait(stk_rs::Task *t) { s_kernel->CancelTaskWait(t); }
+bool stk_rs_kernel_task_state(stk_rs::Task *t, uint8_t *state, uint32_t *remaining)
+{
+    TaskStateInfo info = {};
+    const bool ok = s_kernel->GetTaskState(t, info);
+    if (ok)
+    {
+        *state     = static_cast<uint8_t>(info.state);
+        *remaining = static_cast<uint32_t>(info.remaining);
+    }
+    return ok;
+}
+
+// ---- task ------------------------------------------------------------------
+void stk_rs_task_construct(void *mem, stk_rs::Thunk thunk, stk_rs::UserFn fn, const void *arg,
+                           Word *stack, size_t words, uint32_t mode)
+{
+    ::new (mem) stk_rs::Task(thunk, fn, arg, stack, words, static_cast<EAccessMode>(mode));
+}
+void stk_rs_task_set_weight(stk_rs::Task *t, int32_t weight) { t->SetWeight(weight); }
+void stk_rs_task_set_name(stk_rs::Task *t, const char *name) { t->SetName(name); }
+uintptr_t stk_rs_task_tid(const stk_rs::Task *t) { return GetTidFromUserTask(t).Value; }
+size_t stk_rs_task_stack_space(const stk_rs::Task *t) { return t->GetStackSpace(); }
+
+// ---- services --------------------------------------------------------------
+uintptr_t stk_rs_tid() { RequireKernel(); return GetTid().Value; }
+int64_t stk_rs_ticks() { return Service()->GetTicks(); }
+uint32_t stk_rs_tick_resolution() { return Service()->GetTickResolution(); }
+bool stk_rs_sleep(uint32_t ticks) { return Service()->Sleep(ToTimeout(ticks)); }
+bool stk_rs_sleep_until(int64_t timestamp) { return Service()->SleepUntil(timestamp); }
+void stk_rs_delay(uint32_t ticks) { Service()->Delay(ToTimeout(ticks)); }
+void stk_rs_yield() { Service()->SwitchToNext(); }
+void stk_rs_exit_task() { Service()->ExitTask(); }
+void stk_rs_sleep_cancel(uintptr_t tid) { Service()->SleepCancel(TId(tid)); }
+int8_t stk_rs_lock_scheduler() { return static_cast<int8_t>(Service()->LockScheduler()); }
+void stk_rs_restore_scheduler(bool locked) { Service()->RestoreSchedulerLock(locked); }
+uint32_t stk_rs_cs_enter() { return static_cast<uint32_t>(hw::CriticalSection::Enter()); }
+void stk_rs_cs_exit(uint32_t ses) { hw::CriticalSection::Exit(static_cast<hw::CriticalSection::Session>(ses)); }
+
+// ---- periodic trigger ------------------------------------------------------
+void stk_rs_trigger_construct(void *mem, uint32_t period) { ::new (mem) time::PeriodicTrigger(period); }
+void stk_rs_trigger_restart(time::PeriodicTrigger *t) { RequireKernel(); t->Restart(); }
+bool stk_rs_trigger_poll(time::PeriodicTrigger *t) { RequireKernel(); return t->Poll(); }
+void stk_rs_trigger_set_period(time::PeriodicTrigger *t, uint32_t period) { t->SetPeriod(period); }
+uint32_t stk_rs_trigger_period(const time::PeriodicTrigger *t) { return t->GetPeriod(); }
+
+#if STK_RS_TICKLESS || STK_RS_EXTERNAL_TICK
+// leaves headroom: the port adds pending ticks to the value
+static __stk_forceinline Timeout ClampElapsed(uint32_t ticks)
+{
+    return static_cast<Timeout>((ticks > 0x3FFFFFFFU) ? 0x3FFFFFFFU : ticks);
+}
+#endif
+
+// ---- application-driven tick, suspension -----------------------------------
+#if STK_RS_EXTERNAL_TICK
+// -1: not in an ISR, -2: the scheduler is not running, -3: it is suspended
+static int64_t TickAllowed()
+{
+#ifndef _STK_ARCH_RISC_V // the RISC-V port does not recognize an application's ISR
+    if (!hw::IsInsideISR())
+    {
+        return -1;
+    }
+#endif
+    if (s_kernel == nullptr)
+    {
+        return -2;
+    }
+    const IKernel::EKernelState state = s_kernel->GetState();
+    if (state == IKernel::KSTATE_SUSPENDED)
+    {
+        return -3;
+    }
+    return ((state == IKernel::KSTATE_RUNNING) || (state == IKernel::KSTATE_LOCKED)) ? 0 : -2;
+}
+#if STK_TICKLESS_IDLE
+int64_t stk_rs_tick_elapsed(uint32_t elapsed)
+{
+    const int64_t status = TickAllowed();
+    return (status != 0) ? status : s_kernel->GetPlatform()->ProcessTick(ClampElapsed(elapsed));
+}
+#else
+int64_t stk_rs_tick()
+{
+    const int64_t status = TickAllowed();
+    if (status == 0)
+    {
+        s_kernel->GetPlatform()->ProcessTick();
+    }
+    return status;
+}
+#endif
+#endif // STK_RS_EXTERNAL_TICK
+
+#if STK_RS_TICKLESS
+// The port masks interrupts with instructions which unprivileged code silently can not execute
+static bool CanSuspend()
+{
+#ifdef _STK_ARCH_ARM_CORTEX_M
+    return hw::IsInsideISR() || ((__get_CONTROL() & 1U) == 0U);
+#else
+    return true;
+#endif
+}
+int64_t stk_rs_suspend()
+{
+    if ((s_kernel == nullptr) || (s_kernel->GetState() != IKernel::KSTATE_RUNNING) || !CanSuspend())
+    {
+        return -1;
+    }
+    return s_kernel->GetPlatform()->Suspend();
+}
+bool stk_rs_resume(uint32_t elapsed)
+{
+    if ((s_kernel == nullptr) || (s_kernel->GetState() != IKernel::KSTATE_SUSPENDED) || !CanSuspend())
+    {
+        return false;
+    }
+    s_kernel->GetPlatform()->Resume(ClampElapsed(elapsed));
+    return true;
+}
+#endif // STK_RS_TICKLESS
+
+#if STK_RS_HAS_TLS
+// ---- thread-local storage --------------------------------------------------
+// Task context of a running kernel only: before that there is no active task slot to access.
+static bool IsTaskContext()
+{
+    return (s_kernel != nullptr) && !hw::IsInsideISR() &&
+           ((s_kernel->GetState() == IKernel::KSTATE_RUNNING) || (s_kernel->GetState() == IKernel::KSTATE_LOCKED));
+}
+uintptr_t stk_rs_tls_get() { return IsTaskContext() ? static_cast<uintptr_t>(hw::GetTls()) : 0U; }
+bool stk_rs_tls_set(uintptr_t value)
+{
+    const bool ok = IsTaskContext();
+    if (ok)
+    {
+        hw::SetTls(static_cast<Word>(value));
+    }
+    return ok;
+}
+#endif
+
+// ---- high-resolution clock -------------------------------------------------
+void stk_rs_hires_construct(void *mem) { ::new (mem) hw::HiResClock(); }
+uint64_t stk_rs_hires_cycles(hw::HiResClock *c) { return c->GetCycles(); }
+uint32_t stk_rs_hires_frequency(const hw::HiResClock *c) { return c->GetFrequency(); }
+
+// ---- spin lock -------------------------------------------------------------
+void stk_rs_spin_construct(void *mem) { ::new (mem) hw::SpinLock(); }
+void stk_rs_spin_lock(hw::SpinLock *s) { s->Lock(); }
+bool stk_rs_spin_try_lock(hw::SpinLock *s) { return s->TryLock(); }
+void stk_rs_spin_unlock(hw::SpinLock *s) { s->Unlock(); }
+
+#if STK_RS_HAS_SYNC
+// ---- mutex -----------------------------------------------------------------
+// Rust hands out &mut to the protected data, therefore the recursion of sync::Mutex is rejected (result -2).
+static int8_t RejectRecursion(sync::Mutex *m, EWaitResult result)
+{
+    int8_t r = static_cast<int8_t>(result);
+    if ((result == WAIT_RESULT_SIGNAL) && (m->GetRecursionCount() > 1U))
+    {
+        m->Unlock();
+        r = -2;
+    }
+    return r;
+}
+void stk_rs_mutex_construct(void *mem) { ::new (mem) sync::Mutex(); }
+int8_t stk_rs_mutex_lock(sync::Mutex *m)
+{
+    RequireKernel();
+    m->Lock();
+    return RejectRecursion(m, WAIT_RESULT_SIGNAL);
+}
+int8_t stk_rs_mutex_timed_lock(sync::Mutex *m, uint32_t ticks) { RequireKernel(); return RejectRecursion(m, m->TimedLockEx(ToTimeout(ticks))); }
+void stk_rs_mutex_unlock(sync::Mutex *m) { m->Unlock(); }
+
+// ---- semaphore -------------------------------------------------------------
+void stk_rs_sem_construct(void *mem, uint16_t initial, uint16_t max) { ::new (mem) stk_rs::Semaphore(initial, max); }
+int8_t stk_rs_sem_wait(stk_rs::Semaphore *s, uint32_t ticks) { RequireKernel(); return static_cast<int8_t>(s->WaitEx(ToTimeout(ticks))); }
+void stk_rs_sem_signal(stk_rs::Semaphore *s) { RequireKernel(); s->Signal(); }
+bool stk_rs_sem_try_signal(stk_rs::Semaphore *s) { RequireKernel(); return s->TrySignal(); }
+uint16_t stk_rs_sem_count(const stk_rs::Semaphore *s) { return s->GetCount(); }
+
+// ---- event -----------------------------------------------------------------
+void stk_rs_event_construct(void *mem, bool manual_reset, bool signaled) { ::new (mem) sync::Event(manual_reset, signaled); }
+bool stk_rs_event_set(sync::Event *e) { RequireKernel(); return e->Set(); }
+bool stk_rs_event_reset(sync::Event *e) { RequireKernel(); return e->Reset(); }
+void stk_rs_event_pulse(sync::Event *e) { RequireKernel(); e->Pulse(); }
+int8_t stk_rs_event_wait(sync::Event *e, uint32_t ticks) { RequireKernel(); return static_cast<int8_t>(e->WaitEx(ToTimeout(ticks))); }
+
+// ---- event flags -----------------------------------------------------------
+void stk_rs_flags_construct(void *mem, uint32_t initial) { ::new (mem) stk_rs::EventFlags(initial); }
+uint32_t stk_rs_flags_set(stk_rs::EventFlags *f, uint32_t flags) { RequireKernel(); return f->Set(flags); }
+uint32_t stk_rs_flags_clear(stk_rs::EventFlags *f, uint32_t flags) { RequireKernel(); return f->Clear(flags); }
+uint32_t stk_rs_flags_get(const stk_rs::EventFlags *f) { return f->Get(); }
+int8_t stk_rs_flags_wait(stk_rs::EventFlags *f, uint32_t flags, uint32_t options, uint32_t ticks, uint32_t *actual)
+{
+    RequireKernel();
+    return static_cast<int8_t>(f->WaitEx(flags, options, ToTimeout(ticks), *actual));
+}
+
+// ---- condition variable ----------------------------------------------------
+void stk_rs_cv_construct(void *mem) { ::new (mem) sync::ConditionVariable(); }
+int8_t stk_rs_cv_wait(sync::ConditionVariable *cv, sync::Mutex *m, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(cv->WaitEx(*m, ToTimeout(ticks)));
+}
+void stk_rs_cv_notify_one(sync::ConditionVariable *cv) { RequireKernel(); cv->NotifyOne(); }
+void stk_rs_cv_notify_all(sync::ConditionVariable *cv) { RequireKernel(); cv->NotifyAll(); }
+
+// ---- message queue ---------------------------------------------------------
+void stk_rs_queue_construct(void *mem, uint8_t *buf, size_t capacity, size_t msg_size)
+{
+    ::new (mem) sync::MessageQueue(buf, capacity, msg_size);
+}
+int8_t stk_rs_queue_put(sync::MessageQueue *q, const void *msg, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(q->PutEx(msg, ToTimeout(ticks)));
+}
+int8_t stk_rs_queue_get(sync::MessageQueue *q, void *msg, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(q->GetEx(msg, ToTimeout(ticks)));
+}
+size_t stk_rs_queue_count(const sync::MessageQueue *q) { return q->GetCount(); }
+
+// ---- reader/writer lock ----------------------------------------------------
+void stk_rs_rw_construct(void *mem) { ::new (mem) sync::RWMutex(); }
+int8_t stk_rs_rw_read_lock(sync::RWMutex *rw, uint32_t ticks) { RequireKernel(); return static_cast<int8_t>(rw->TimedReadLockEx(ToTimeout(ticks))); }
+int8_t stk_rs_rw_write_lock(sync::RWMutex *rw, uint32_t ticks) { RequireKernel(); return static_cast<int8_t>(rw->TimedLockEx(ToTimeout(ticks))); }
+void stk_rs_rw_read_unlock(sync::RWMutex *rw) { rw->ReadUnlock(); }
+void stk_rs_rw_write_unlock(sync::RWMutex *rw) { rw->Unlock(); }
+
+// ---- block memory pool -----------------------------------------------------
+void stk_rs_pool_construct(void *mem, size_t capacity, size_t block_size, uint8_t *storage, size_t storage_size, size_t align)
+{
+    ::new (mem) memory::BlockMemoryPool(capacity, block_size, storage, storage_size, nullptr, align);
+}
+void *stk_rs_pool_alloc(memory::BlockMemoryPool *p, uint32_t ticks)
+{
+    RequireKernel();
+    void *block = nullptr;
+    p->TimedAllocEx(&block, ToTimeout(ticks));
+    return block;
+}
+void stk_rs_pool_free(memory::BlockMemoryPool *p, void *block) { RequireKernel(); p->Free(block); }
+size_t stk_rs_pool_free_count(const memory::BlockMemoryPool *p) { return p->GetFreeCount(); }
+size_t stk_rs_pool_capacity(const memory::BlockMemoryPool *p) { return p->GetCapacity(); }
+
+// ---- pipe ------------------------------------------------------------------
+void stk_rs_pipe_construct(void *mem, uint8_t *buf, size_t capacity, size_t element_size)
+{
+    ::new (mem) sync::Pipe(buf, capacity, element_size);
+}
+int8_t stk_rs_pipe_write(sync::Pipe *p, const void *data, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(p->WriteEx(data, ToTimeout(ticks)));
+}
+int8_t stk_rs_pipe_read(sync::Pipe *p, void *data, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(p->ReadEx(data, ToTimeout(ticks)));
+}
+int8_t stk_rs_pipe_write_bulk(sync::Pipe *p, const void *src, size_t count, size_t *done, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(p->WriteBulkEx(src, count, *done, ToTimeout(ticks)));
+}
+int8_t stk_rs_pipe_read_bulk(sync::Pipe *p, void *dst, size_t count, size_t *done, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(p->ReadBulkEx(dst, count, *done, ToTimeout(ticks)));
+}
+int8_t stk_rs_pipe_read_triggered(sync::Pipe *p, void *dst, size_t trigger, size_t max_count, size_t *done,
+                                  uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(p->ReadBulkTriggeredEx(dst, trigger, max_count, *done, ToTimeout(ticks)));
+}
+void stk_rs_pipe_reset(sync::Pipe *p) { RequireKernel(); p->Reset(); }
+size_t stk_rs_pipe_count(const sync::Pipe *p) { return p->GetCount(); }
+
+// ---- barrier ---------------------------------------------------------------
+void stk_rs_barrier_construct(void *mem, uint32_t count) { ::new (mem) sync::Barrier(count); }
+uint8_t stk_rs_barrier_wait(sync::Barrier *b) { RequireKernel(); return static_cast<uint8_t>(b->WaitEx()); }
+
+// ---- fast mutex ------------------------------------------------------------
+// The C++ object treats recursion as a deadlock (kernel panic): report it (-2) instead.
+void stk_rs_fmutex_construct(void *mem) { ::new (mem) sync::FastMutex(); }
+int8_t stk_rs_fmutex_lock(sync::FastMutex *m)
+{
+    RequireKernel();
+    if (m->IsLocked() && (m->GetOwner() == GetTid()))
+    {
+        return -2;
+    }
+    m->Lock();
+    return static_cast<int8_t>(WAIT_RESULT_SIGNAL);
+}
+int8_t stk_rs_fmutex_timed_lock(sync::FastMutex *m, uint32_t ticks)
+{
+    RequireKernel();
+    if (m->IsLocked() && (m->GetOwner() == GetTid()))
+    {
+        return -2;
+    }
+    return static_cast<int8_t>(m->TimedLockEx(ToTimeout(ticks)));
+}
+void stk_rs_fmutex_unlock(sync::FastMutex *m) { m->Unlock(); }
+
+// ---- unfair mutexes --------------------------------------------------------
+// Same recursion rules as above: -2 to the second lock by the owner.
+static int8_t RejectUnfairRecursion(sync::UnfairMutex *m, EWaitResult result)
+{
+    int8_t r = static_cast<int8_t>(result);
+    if ((result == WAIT_RESULT_SIGNAL) && (m->GetRecursionCount() > 1U))
+    {
+        m->Unlock();
+        r = -2;
+    }
+    return r;
+}
+void stk_rs_umutex_construct(void *mem) { ::new (mem) sync::UnfairMutex(); }
+int8_t stk_rs_umutex_lock(sync::UnfairMutex *m)
+{
+    RequireKernel();
+    m->Lock();
+    return RejectUnfairRecursion(m, WAIT_RESULT_SIGNAL);
+}
+int8_t stk_rs_umutex_timed_lock(sync::UnfairMutex *m, uint32_t ticks) { RequireKernel(); return RejectUnfairRecursion(m, m->TimedLockEx(ToTimeout(ticks))); }
+void stk_rs_umutex_unlock(sync::UnfairMutex *m) { m->Unlock(); }
+int8_t stk_rs_cv_wait_umutex(sync::ConditionVariable *cv, sync::UnfairMutex *m, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(cv->WaitEx(*m, ToTimeout(ticks)));
+}
+
+void stk_rs_ufmutex_construct(void *mem) { ::new (mem) sync::UnfairFastMutex(); }
+int8_t stk_rs_ufmutex_lock(sync::UnfairFastMutex *m)
+{
+    RequireKernel();
+    if (m->IsLocked() && (m->GetOwner() == GetTid()))
+    {
+        return -2;
+    }
+    m->Lock();
+    return static_cast<int8_t>(WAIT_RESULT_SIGNAL);
+}
+int8_t stk_rs_ufmutex_timed_lock(sync::UnfairFastMutex *m, uint32_t ticks)
+{
+    RequireKernel();
+    if (m->IsLocked() && (m->GetOwner() == GetTid()))
+    {
+        return -2;
+    }
+    return static_cast<int8_t>(m->TimedLockEx(ToTimeout(ticks)));
+}
+void stk_rs_ufmutex_unlock(sync::UnfairFastMutex *m) { m->Unlock(); }
+int8_t stk_rs_cv_wait_ufmutex(sync::ConditionVariable *cv, sync::UnfairFastMutex *m, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(cv->WaitEx(*m, ToTimeout(ticks)));
+}
+
+// ---- recursive spin lock ---------------------------------------------------
+// Not from an ISR: it could not unlock (asserted by STK).
+void stk_rs_rspin_construct(void *mem) { ::new (mem) sync::SpinLock(); }
+bool stk_rs_rspin_lock(sync::SpinLock *s)
+{
+    RequireKernel();
+    const bool ok = !hw::IsInsideISR();
+    if (ok)
+    {
+        s->Lock();
+    }
+    return ok;
+}
+bool stk_rs_rspin_try_lock(sync::SpinLock *s)
+{
+    RequireKernel();
+    return !hw::IsInsideISR() && s->TryLock();
+}
+void stk_rs_rspin_unlock(sync::SpinLock *s) { s->Unlock(); }
+
+// ---- byte pool -------------------------------------------------------------
+void stk_rs_bpool_construct(void *mem, uint8_t *storage, size_t size) { ::new (mem) memory::BytePool(storage, size); }
+void *stk_rs_bpool_try_alloc(memory::BytePool *p, size_t size) { return p->TryAlloc(size); }
+int8_t stk_rs_bpool_alloc(memory::BytePool *p, void **block, size_t size, uint32_t ticks)
+{
+    if (ticks != 0U)
+    {
+        RequireKernel();
+    }
+    return static_cast<int8_t>(p->TimedAllocEx(block, size, ToTimeout(ticks)));
+}
+bool stk_rs_bpool_free(memory::BytePool *p, void *block) { return p->Free(block); }
+void stk_rs_bpool_info(const memory::BytePool *p, size_t *available, size_t *largest, size_t *fragments)
+{
+    p->GetInfo(*available, *largest, *fragments);
+}
+size_t stk_rs_bpool_peak_used(const memory::BytePool *p) { return p->GetPeakUsedSize(); }
+
+// ---- software timers -------------------------------------------------------
+void stk_rs_timer_host_construct(void *mem) { ::new (mem) time::TimerHost(); }
+int8_t stk_rs_timer_host_initialize(time::TimerHost *h, uint32_t mode)
+{
+    return static_cast<int8_t>(h->Initialize(s_kernel, static_cast<EAccessMode>(mode)));
+}
+void stk_rs_timer_construct(void *mem, stk_rs::UserFn thunk, const void *arg) { ::new (mem) stk_rs::Timer(thunk, arg); }
+int8_t stk_rs_timer_start(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->Start(*t, delay, period));
+}
+int8_t stk_rs_timer_restart(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->Restart(*t, delay, period));
+}
+int8_t stk_rs_timer_stop(time::TimerHost *h, stk_rs::Timer *t) { RequireKernel(); return static_cast<int8_t>(h->Stop(*t)); }
+bool stk_rs_timer_is_active(const stk_rs::Timer *t) { return t->IsActive(); }
+void stk_rs_timer_host_initialize_polled(time::TimerHost *h) { h->InitializePolled(); }
+uint32_t stk_rs_timer_host_process(time::TimerHost *h)
+{
+    RequireKernel();
+    return static_cast<uint32_t>(h->Process());
+}
+#endif // STK_RS_HAS_SYNC
+
+} // extern "C"

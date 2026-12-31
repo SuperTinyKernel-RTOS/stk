@@ -1,0 +1,219 @@
+# STK Rust interface
+
+`no_std` crate `stk` over the native C++ API of SuperTinyKernel. It does not go through `interop/c`.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/` | Safe Rust API |
+| `cpp/stk_rs.cpp` | One-to-one `extern "C"` calls into the C++ objects (Rust cannot call C++ directly) |
+| `cpp/stk_rs_types.h` | `ITask` / `Timer` subclasses and template instantiations used from Rust |
+| `cpp/stk_rs_layout.cpp` | Lets `build.rs` read `sizeof` of the C++ objects, so Rust allocates exactly that |
+| `build.rs` | Compiles STK, the port of the target and the glue (`cc` crate) |
+| `examples/qemu-mps2/` | Self-testing firmware for QEMU |
+| `examples/blinky-stm32f4-discovery/` | Blinky for the STM32F4-Discovery board |
+| `examples/selftest-stm32f4-discovery/` | The self-test on the STM32F4-Discovery, board or emulator |
+| `examples/qemu-mps2-external-tick/` | Tickless with an application-owned timer, self-testing on QEMU |
+
+## Using it
+
+```toml
+# Cargo.toml
+[dependencies]
+stk = { path = "path/to/stk/interop/rust", features = ["dynamic"] }
+
+# .cargo/config.toml
+[env]
+STK_CONFIG_DIR = { value = ".", relative = true }   # directory of your stk_config.h
+STK_MAX_TASKS = "8"
+```
+
+`stk_config.h` is the same file a C++ project uses: it selects the architecture and includes the CMSIS device
+header. Your firmware also provides `SystemCoreClock`. A C++ cross compiler with its standard headers is needed
+(for example `arm-none-eabi-g++`).
+
+With `cortex-m-rt` add `-C link-arg=-Tstk-cortex-m-rt.x` to the rustflags (after `-Tlink.x`). Without it the STK
+handlers are never installed. With your own vector table use `SysTick_Handler`, `PendSV_Handler`, `SVC_Handler`.
+
+```rust
+static COUNTER: Static<Mutex<u32>> = Static::new();
+static BLINK: Static<Task<256>> = Static::new();
+
+fn blink(counter: &'static Mutex<u32>) {
+    loop {
+        *counter.lock() += 1;
+        thread::sleep_ms(500);
+    }
+}
+
+let counter = COUNTER.init(0);
+let kernel = Kernel::take().unwrap();
+kernel.initialize(1000); // tick in microseconds
+kernel.add_task(BLINK.spawn_with(Access::Privileged, blink, counter)).unwrap();
+kernel.start();
+```
+
+## Configuration
+
+| Cargo feature | Effect |
+|---|---|
+| `dynamic` | `KERNEL_DYNAMIC` instead of `KERNEL_STATIC`: tasks may return and be added at runtime |
+| `sync` (default) | `KERNEL_SYNC`: synchronization, memory, timers |
+| `hrt` | `KERNEL_HRT`: `add_task_hrt` replaces `add_task`; software timers in polled mode only |
+| `tls` | `STK_TLS=1`: `stk::tls` |
+| `external-tick` | `STK_EXTERNAL_TICK=1`: your timer drives the kernel, see below |
+| `tickless` | `KERNEL_TICKLESS`, needs `STK_TICKLESS_IDLE 1` in `stk_config.h`; STK does not allow it with `hrt` |
+| `timeslice` | `KERNEL_TIMESLICE`, needs `STK_STRATEGY=pt32_ts` |
+| `telemetry` | `KERNEL_TELEMETRY`: `Kernel::task_state` |
+
+| Environment | Meaning (default) |
+|---|---|
+| `STK_CONFIG_DIR` | Directory of `stk_config.h` (required) |
+| `STK_MAX_TASKS` | Kernel task slots (8). A `TimerHost` uses `timer::HOST_TASKS` of them |
+| `STK_STRATEGY` | `rr` (default), `swrr`, `fp32`, `fp64`, `rm`, `dm`, `edf`, `pt32`, `pt32_ts` |
+| `STK_INCLUDE_DIRS` | Extra include directories (CMSIS, vendor headers), separated by `;` (or as in `PATH`) |
+| `STK_ROOT` | STK sources (`../..`) |
+
+## API
+
+| C++ | Rust |
+|---|---|
+| `Kernel<>` | `kernel::Kernel` |
+| `ITask`, stack | `task::Task<WORDS>`, `task::TaskRef` |
+| `stk::Sleep`, `Yield`, `GetTicks`, critical section, scheduler lock, `HiResClock` | `thread::*` |
+| `sync::Mutex`, `ConditionVariable` | `sync::Mutex<T>`, `sync::Condvar` |
+| `sync::Semaphore`, `Event`, `EventFlags` | same names |
+| `sync::MessageQueue`, `RWMutex`, `hw::SpinLock` | `sync::Queue<T, N>`, `RwLock<T>`, `SpinLock<T>` |
+| `memory::BlockMemoryPool` | `pool::Pool<T, N>` |
+| `time::TimerHost` | `timer::TimerHost`, `timer::Timer` |
+| `TimerHost::InitializePolled`, `Process` | `TimerHost::start_polled`, `process` |
+| `sync::Pipe` | `sync::Pipe<T, N>` |
+| `sync::Barrier` | `sync::Barrier` |
+| `sync::FastMutex` | `sync::FastMutex<T>` |
+| `sync::UnfairMutex`, `UnfairFastMutex` | `sync::UnfairMutex<T>`, `sync::UnfairFastMutex<T>` (both work with `Condvar`) |
+| `sync::SpinLock` | `sync::ReentrantSpinLock<T>` |
+| `memory::BytePool` | `memory::BytePool<SIZE>`, `memory::ByteBox<T>`, `memory::Heap<SIZE>` (global allocator) |
+| `time::PeriodicTrigger` | `time::PeriodicTrigger` |
+| `hw::GetTls`, `SetTls` | `tls::Local`, `tls::set`, `tls::get<T>` |
+| `IPlatform::ProcessTick()`, `ProcessTick(elapsed)` | `tick::process`, `tick::process_elapsed` |
+| `IPlatform::Suspend`, `Resume` | `tick::suspend`, `tick::resume` (with `tickless`) |
+
+Not wrapped: event overrider, `time::Stopwatch`, TrustZone, more than one kernel instance (AMP).
+
+Notes:
+
+- `memory::Heap` never blocks and returns null when exhausted. Build with `alloc` in `-Zbuild-std` if you use that.
+- `tls` needs `STK_TLS_PREFER_REGISTER 0` on Cortex-M (the default). STK documents its memory-based slot as
+  unsupported for unprivileged tasks.
+- A polled `TimerHost` runs callbacks inside `process()`, so their run time is part of the caller's.
+
+## Rules enforced by the API
+
+- Kernel objects live in `Static<T>` and are constructed once, in place. The kernel links them into intrusive lists,
+  so they must never move.
+- `sync::Mutex` and `UnfairMutex` are recursive in C++, `FastMutex` and `UnfairFastMutex` treat recursion as a
+  kernel panic. Here a second lock by the owner of any of them is rejected with an error.
+- `sync::SpinLock` stays recursive, so `ReentrantSpinLock` gives `&T` only.
+- `Heap::new` is `unsafe`: the heap must be a `static`.
+- Kernel services used before `Kernel::initialize` panic. Sleeping, yielding, blocking and locking a `Mutex`
+  need a running task: before `Kernel::start` they panic too. The same holds for waiting on a `Pipe`,
+  `Barrier`, `FastMutex`, `UnfairMutex`, `UnfairFastMutex` or `BytePool`.
+- `STK_ASSERT` is always active and becomes a Rust panic.
+- `thread::exit` and `Kernel::schedule_task_removal` are `unsafe`: destructors on the task stack do not run.
+- Use `panic = "abort"`.
+
+## Overhead
+
+The C++ objects are used directly: no registry, handle table or second object layer. Each operation is one call into
+the glue plus a kernel-initialized check.
+
+The glue call can be removed by cross-language LTO: compile C++ with clang (`CXX_<target>=clang++`,
+`CXXFLAGS_<target>="-flto=thin ..."`, `AR_<target>=llvm-ar`) and Rust with `-Clinker-plugin-lto` and `lld`. The LLVM
+versions must be compatible. LLVM only inlines across the boundary if the target features match; on Cortex-M3 this
+needed `-mcpu=cortex-m3` for clang and `-Ctarget-cpu=cortex-m3 -Ctarget-feature=+soft-float` for rustc.
+Check with `nm`: inlined `stk_rs_*` functions disappear.
+
+## Your own tick timer
+
+With `external-tick` STK starts no timer and has no `SysTick_Handler`; the vector is yours, and
+`stk-cortex-m-rt.x` leaves it alone. Do not define `STK_EXTERNAL_TICK` in `stk_config.h`, the feature does it.
+
+| Features | In your tick interrupt |
+|---|---|
+| `external-tick` | `tick::process()` once per tick period |
+| `external-tick`, `tickless` | `tick::process_elapsed(elapsed)`, then arm the timer for the returned ticks |
+
+The interrupt must have exactly the priority of PendSV (the lowest one). After another interrupt wakes a task, pend
+the tick interrupt. Kernel time (`thread::ticks`) advances only when a tick is delivered. See
+`examples/qemu-mps2-external-tick` for the whole pattern, including suspension, and the C++ description in
+`stk/README.md`.
+
+```sh
+cd examples/qemu-mps2-external-tick && cargo run --release   # STK_INCLUDE_DIRS as for the other test
+```
+
+## Blinky on STM32F4-Discovery
+
+Rust port of `build/example/blinky` for the STM32F407G-DISC1: the LEDs light one at a time, clockwise, 250 ms each.
+All four lit means a panic.
+
+```sh
+python3 deps/scripts/fetch_deps.py stm32-f4        # in the STK root: CMSIS headers
+cd interop/rust/examples/blinky-stm32f4-discovery
+rustup target add thumbv7em-none-eabihf
+cargo run --release                                 # needs arm-none-eabi-g++ and probe-rs
+```
+
+The core stays on the 16 MHz internal oscillator (the C++ example runs at 168 MHz from the crystal). If you set up
+the PLL, update `SystemCoreClock` to match.
+
+It also runs in xPack QEMU Arm 8.2.6-1, with its `bin/` directory on `PATH`. The LED changes are printed; remove
+`--nographic` from the runner in `.cargo/config.toml` to see them on a picture of the board.
+
+```sh
+rustup target add thumbv7em-none-eabi    # the emulated board has no FPU
+cargo qemu                               # runs until you stop it
+```
+
+## Self-test on STM32F4-Discovery
+
+Runs the tests of `examples/qemu-mps2` (same sources) on the STM32F407, clocked
+by the 16 MHz HSI. Fetch the headers as for Blinky.
+
+```sh
+cd interop/rust/examples/selftest-stm32f4-discovery
+
+# on the board (hard-float), flashed through ST-LINK with probe-rs
+rustup target add thumbv7em-none-eabihf
+cargo run --release
+
+# in xPack QEMU Arm 8.2.6-1, with its bin/ directory on PATH
+rustup target add thumbv7em-none-eabi
+cargo qemu
+```
+
+| LED | Meaning |
+|---|---|
+| orange | running; if it stays on, a test hangs |
+| green | all tests passed |
+| red | a check failed, a panic or a HardFault |
+
+With a debugger attached (`cargo run`) the log and the result are also printed.
+Without one only the LEDs report.
+
+`cargo qemu` uses `qemu-system-gnuarmeclipse`, which models the board and its
+LEDs but no FPU, so it builds for `thumbv7em-none-eabi`. It therefore does not
+test FPU context switching. The external tick self-test is not ported to the
+board.
+
+## Test
+
+```sh
+cd examples/qemu-mps2
+export STK_INCLUDE_DIRS=/path/to/CMSIS_5/CMSIS/Core/Include
+cargo run --release      # needs qemu-system-arm; ends with PASS
+```
+
+Run on QEMU only, not on hardware (Cortex-M3 and M4F; Cortex-M0 library build only). The self-test does not cover `hrt`, `tickless`
+with an actual idle period or `timeslice`. The RISC-V and Windows ports are selected by `build.rs` but have not been built.

@@ -1,0 +1,301 @@
+//! Self-test of the STK Rust interface. Exit code 0 on success.
+//! Shared with `../selftest-stm32f4-discovery`, which builds it with `--cfg discovery`.
+#![no_std]
+#![no_main]
+
+mod extra;
+#[cfg_attr(not(discovery), path = "semihosting.rs")]
+#[cfg_attr(discovery, path = "../../selftest-stm32f4-discovery/src/platform.rs")]
+mod platform;
+
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use stk::kernel::{AddError, Kernel, Resume, Suspend, TaskState};
+use stk::pool::Pool;
+use stk::sync::{
+    Condvar, Event, EventFlags, FlagsOptions, Mutex, Queue, RwLock, Semaphore, SpinLock,
+};
+use stk::task::{Access, Task, TaskRef};
+use stk::timer::{Callback, Timer, TimerArgs, TimerHost};
+use stk::{thread, Static, WaitError};
+
+#[no_mangle]
+#[allow(non_upper_case_globals)]
+static mut SystemCoreClock: u32 = platform::CORE_CLOCK;
+
+const ROUNDS: u32 = 50;
+
+static COUNTER: Static<Mutex<u32>> = Static::new();
+static QUEUE: Static<Queue<u32, 4>> = Static::new();
+static DONE: Static<Semaphore> = Static::new();
+static START: Static<Event> = Static::new();
+static FLAGS: Static<EventFlags> = Static::new();
+static READY: Static<Mutex<bool>> = Static::new();
+static READY_CV: Static<Condvar> = Static::new();
+static TABLE: Static<RwLock<[u32; 4]>> = Static::new();
+static SPIN: Static<SpinLock<u32>> = Static::new();
+static POOL: Static<Pool<[u32; 3], 2>> = Static::new();
+static NEVER: Static<Semaphore> = Static::new();
+static HOST: Static<TimerHost> = Static::new();
+static TIMER: Static<Timer> = Static::new();
+static TIMER_HITS: AtomicU32 = AtomicU32::new(0);
+static TIMER_CB: Callback<AtomicU32> = Callback {
+    func: on_timer,
+    param: &TIMER_HITS,
+};
+static SUM: AtomicU32 = AtomicU32::new(0);
+static CANCELED: AtomicU32 = AtomicU32::new(0);
+
+static PRODUCER: Static<Task<256>> = Static::new();
+static CONSUMER: Static<Task<256>> = Static::new();
+static WORKER: Static<Task<256>> = Static::new();
+static VICTIM: Static<Task<256>> = Static::new();
+static PEER: Static<Task<256>> = Static::new();
+static CHECKER: Static<Task<768>> = Static::new();
+
+struct Ctx {
+    kernel: Kernel,
+    victim: TaskRef,
+}
+static CTX: Static<Holder> = Static::new();
+
+struct Holder(Ctx);
+// SAFETY: constructs the only field
+unsafe impl stk::Construct for Holder {
+    type Args = Ctx;
+    unsafe fn construct(slot: *mut Self, args: Ctx) {
+        // SAFETY: `slot` is valid for writes
+        unsafe { slot.write(Holder(args)) }
+    }
+}
+
+fn on_timer(hits: &'static AtomicU32) {
+    hits.fetch_add(1, SeqCst);
+}
+
+fn bump() {
+    for _ in 0..ROUNDS {
+        let mut c = COUNTER.get().unwrap().lock();
+        let seen = *c;
+        thread::yield_now(); // others must block on the mutex meanwhile
+        *c = seen + 1;
+    }
+}
+
+fn producer(_: &'static ()) {
+    START.get().unwrap().wait().unwrap();
+    for i in 1..=ROUNDS {
+        QUEUE.get().unwrap().send(i).unwrap();
+    }
+    bump();
+    FLAGS.get().unwrap().set(0b001).unwrap();
+    DONE.get().unwrap().release();
+}
+
+fn consumer(_: &'static ()) {
+    START.get().unwrap().wait().unwrap();
+    for _ in 0..ROUNDS {
+        SUM.fetch_add(QUEUE.get().unwrap().recv().unwrap(), SeqCst);
+    }
+    bump();
+    FLAGS.get().unwrap().set(0b010).unwrap();
+    DONE.get().unwrap().release();
+}
+
+fn worker(_: &'static ()) {
+    START.get().unwrap().wait().unwrap();
+    bump();
+    *SPIN.get().unwrap().lock() += 1;
+    TABLE.get().unwrap().write()[2] = 7;
+    *READY.get().unwrap().lock() = true;
+    READY_CV.get().unwrap().notify_all();
+    FLAGS.get().unwrap().set(0b100).unwrap();
+    DONE.get().unwrap().release();
+}
+
+/// Blocks forever unless its wait is cancelled.
+fn victim(_: &'static ()) {
+    if NEVER.get().unwrap().acquire() == Err(WaitError::Canceled) {
+        CANCELED.fetch_add(1, SeqCst);
+    }
+}
+
+pub(crate) fn check(ok: bool, what: &str) {
+    if !ok {
+        println!("FAIL: {}", what);
+        platform::exit(1);
+    }
+    println!("ok: {}", what);
+}
+
+fn checker(ctx: &'static Holder) {
+    let Ctx { kernel, victim } = ctx.0;
+
+    // timeouts and time
+    let before = thread::ticks();
+    check(
+        NEVER.get().unwrap().acquire_for(5) == Err(WaitError::Timeout),
+        "semaphore timeout",
+    );
+    check(thread::ticks() - before >= 5, "ticks advance");
+    check(thread::sleep_ms(3), "sleep");
+
+    // recursion must not give a second &mut
+    {
+        let m = COUNTER.get().unwrap();
+        let guard = m.lock();
+        check(
+            matches!(m.try_lock_for(1), Err(WaitError::Recursive)),
+            "recursive lock rejected",
+        );
+        drop(guard);
+        check(m.try_lock().is_some(), "unlocked again");
+    }
+
+    // task control
+    check(
+        matches!(kernel.task_state(victim), Some((TaskState::Waiting, _))),
+        "victim is waiting",
+    );
+    check(
+        kernel.suspend_task(victim) == Suspend::Deferred,
+        "suspend deferred",
+    );
+    check(
+        kernel.resume_task(victim) == Resume::Lifted,
+        "suspend lifted",
+    );
+    check(
+        kernel.add_task(victim) == Err(AddError::Duplicate),
+        "duplicate rejected",
+    );
+    kernel.cancel_task_wait(victim);
+    thread::sleep(3);
+    check(CANCELED.load(SeqCst) == 1, "wait cancelled");
+    check(
+        matches!(kernel.task_state(victim), Some((TaskState::Removed, _))),
+        "victim exited",
+    );
+
+    // pool
+    {
+        let pool = POOL.get().unwrap();
+        let a = pool.try_alloc([1; 3]).ok().unwrap();
+        let b = pool.try_alloc([2; 3]).ok().unwrap();
+        check(
+            pool.try_alloc([3; 3]).is_err() && pool.available() == 0,
+            "pool exhausted",
+        );
+        check(a[2] == 1 && b[0] == 2, "pool blocks are distinct");
+        drop((a, b));
+        check(pool.available() == pool.capacity(), "pool refilled");
+    }
+
+    // go
+    START.get().unwrap().set();
+    let cv = READY_CV.get().unwrap();
+    let mut ready = READY.get().unwrap().lock();
+    while !*ready {
+        ready = cv.wait(ready);
+    }
+    drop(ready);
+    check(true, "condition variable");
+
+    let all = FlagsOptions {
+        all: true,
+        keep: false,
+    };
+    check(
+        FLAGS.get().unwrap().wait_for(0b111, all, 2000) == Ok(0b111),
+        "event flags",
+    );
+    for _ in 0..3 {
+        DONE.get().unwrap().acquire().unwrap();
+    }
+    check(
+        SUM.load(SeqCst) == ROUNDS * (ROUNDS + 1) / 2,
+        "queue transfers every value",
+    );
+    check(
+        *COUNTER.get().unwrap().lock() == 3 * ROUNDS,
+        "mutex excludes",
+    );
+    {
+        let spin = SPIN.get().unwrap();
+        let held = spin.lock();
+        check(*held == 1 && spin.try_lock().is_none(), "spin lock");
+    }
+    check(TABLE.get().unwrap().read()[2] == 7, "rwlock");
+    check(
+        thread::critical_section(|| 41) + 1 == 42,
+        "critical section",
+    );
+    check(
+        thread::with_scheduler_locked(|| thread::ticks()).is_some(),
+        "scheduler lock",
+    );
+
+    let timer = TIMER.get().unwrap();
+    timer.start(2, 2).unwrap();
+    thread::sleep(11);
+    timer.stop().unwrap();
+    thread::sleep(2);
+    let hits = TIMER_HITS.load(SeqCst);
+    check(
+        (4..=6).contains(&hits) && !timer.is_active(),
+        "periodic timer",
+    );
+
+    check(thread::current() != victim.id(), "task id");
+    extra::run();
+    println!("PASS");
+    platform::exit(0);
+}
+
+#[cortex_m_rt::entry]
+fn main() -> ! {
+    platform::init();
+    COUNTER.init(0);
+    QUEUE.init(());
+    DONE.init((0, 3));
+    START.init((true, false));
+    FLAGS.init(0);
+    READY.init(false);
+    READY_CV.init(());
+    TABLE.init([0; 4]);
+    SPIN.init(0);
+    POOL.init(());
+    NEVER.init((0, 1));
+    let host = HOST.init(());
+    TIMER.init(TimerArgs::new(host, &TIMER_CB));
+
+    let kernel = Kernel::take().unwrap();
+    assert!(Kernel::take().is_none());
+    kernel.initialize(1000);
+    host.start_tasks(kernel, Access::Privileged);
+    extra::init(kernel);
+
+    let victim_task = VICTIM.spawn(Access::Privileged, victim);
+    let ctx = CTX.init(Ctx {
+        kernel,
+        victim: victim_task,
+    });
+
+    for task in [
+        victim_task,
+        PRODUCER.spawn(Access::Privileged, producer),
+        CONSUMER.spawn(Access::Privileged, consumer),
+        WORKER.spawn(Access::User, worker),
+        PEER.spawn(Access::Privileged, extra::peer),
+        CHECKER.spawn_with(Access::Privileged, checker, ctx),
+    ] {
+        kernel.add_task(task).unwrap();
+    }
+    kernel.start();
+    platform::exit(2);
+}
+
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    println!("PANIC: {}", info);
+    platform::exit(3);
+}

@@ -1,0 +1,23 @@
+[build]
+target = "thumbv7em-none-eabihf"
+
+[target.thumbv7em-none-eabihf]
+# flashes and runs through the on-board ST-LINK (https://probe.rs)
+runner = "probe-rs run --chip STM32F407VGTx"
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=-Tstk-cortex-m-rt.x"]
+
+# The same program in xPack QEMU Arm 8.2.6-1 (`cargo qemu`, see [alias]). Its
+# STM32F4-Discovery has no FPU, hence the soft-float target.
+[target.thumbv7em-none-eabi]
+runner = "qemu-system-gnuarmeclipse --board STM32F4-Discovery --mcu STM32F407VG --semihosting-config enable=on,target=native --image"
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=-Tstk-cortex-m-rt.x"]
+
+[alias]
+qemu = "run --release --target thumbv7em-none-eabi"
+
+[env]
+STK_CONFIG_DIR = { value = ".", relative = true }
+STK_MAX_TASKS = "4"
+# Fetch first: python3 deps/scripts/fetch_deps.py stm32-f4 (in the STK root).
+# Relative to interop/rust.
+STK_INCLUDE_DIRS = "../../deps/ext/stm32/cmsis-core/Include;../../deps/ext/stm32/f4/cmsis-device/Include;../../deps/target/stm32/include"

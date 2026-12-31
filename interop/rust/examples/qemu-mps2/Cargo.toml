@@ -1,0 +1,25 @@
+[package]
+name = "stk-qemu-mps2"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stk = { path = "../..", features = ["dynamic", "telemetry", "tls"] }
+cortex-m-rt = "0.7"
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = 2
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
+
+[lints.rust]
+# set by the STM32F4-Discovery build of the same sources
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(discovery)"] }
+
+[workspace]
