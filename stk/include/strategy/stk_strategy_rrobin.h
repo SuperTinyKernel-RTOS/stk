@@ -52,6 +52,7 @@ public:
     */
     enum EConfig
     {
+        RUNTIME_WEIGHT_API       = 0, //!< SetWeight() is not supported.
         WEIGHT_API               = 0, //!< This strategy does not use per-task weights; all tasks are treated equally.
         SLEEP_EVENT_API          = 1, //!< This strategy requires OnTaskSleep() / OnTaskWake() events to maintain the active/sleep list split.
         DEADLINE_MISSED_API      = 0, //!< This strategy does not use OnTaskDeadlineMissed() events.

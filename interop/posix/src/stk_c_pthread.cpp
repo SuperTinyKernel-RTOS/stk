@@ -2588,7 +2588,7 @@ static int ApplySchedParam(pthread_t thread, int policy, int prio)
             }
             else
             {
-                // requires WEIGHT_API=1 and PRIORITY_INHERITANCE_API=1 in the strategy (asserts otherwise)
+                // requires WEIGHT_API=1 and RUNTIME_WEIGHT_API=1 in the strategy (asserts otherwise)
                 (void)stk::SetWeight(TidOf(thread), static_cast<Weight>(prio));
 
                 thread->task.SetSchedule(static_cast<int32_t>(prio), policy);

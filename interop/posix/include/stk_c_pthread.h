@@ -355,7 +355,7 @@ typedef struct pthread_stk_ctrl_t *pthread_t;
 /*! \def       STK_C_PTHREAD_RUNTIME_PRIORITY
     \brief     1 (default): pthread_setschedparam() / pthread_setschedprio() change the priority of a running thread with
                stk::SetWeight(), which requires a kernel switch strategy with WEIGHT_API = 1 and
-               PRIORITY_INHERITANCE_API = 1 (sched::SwitchStrategyFixedPriority). Set it to 0 for other strategies: the
+               RUNTIME_WEIGHT_API = 1 (e.g. sched::SwitchStrategyFixedPriority). Set it to 0 for other strategies: the
                functions then return ENOTSUP for any change (an unchanged value still succeeds).
 */
 #ifndef STK_C_PTHREAD_RUNTIME_PRIORITY

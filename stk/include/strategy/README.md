@@ -56,7 +56,9 @@ Proportional CPU distribution with burst-free interleaving. A task with weight 3
 
 **No-sleep yield (`SwitchStrategySWRR_NSY`):** `Yield()` keeps the task runnable. The next selection excludes the yielding task (one-shot), unless it is the only runnable task. It still accrues its static weight in that step, so the proportional accounting is preserved.
 
-**Capability flags:** `WEIGHT_API = 1`, `SLEEP_EVENT_API = 1`, `NOSLEEP_YIELD_API = 0` (`1` for `_NSY`), `WAIT_ORDER_HINT = WAIT_ORDER_FIFO` (a weight is a CPU share, not urgency)
+**Run-time weight change:** `stk::SetWeight()` changes a task's share while it runs or sleeps. The accumulated current weight is preserved; a sleeping task's new weight is counted when it wakes.
+
+**Capability flags:** `WEIGHT_API = 1`, `SLEEP_EVENT_API = 1`, `RUNTIME_WEIGHT_API = 1`, `NOSLEEP_YIELD_API = 0` (`1` for `_NSY`), `WAIT_ORDER_HINT = WAIT_ORDER_FIFO` (a weight is a CPU share, not urgency)
 
 **Best for:**
 - Mixed workloads with meaningfully different CPU demands.
@@ -76,7 +78,7 @@ Classic fixed-priority preemptive scheduling. Tasks are assigned a numeric prior
 
 **Priority constants:** the class provides ready-made levels scaled to `MAX_PRIORITIES`: `PRIORITY_HIGHEST` (`MAX_PRIORITIES - 1`), `PRIORITY_HIGH`, `PRIORITY_ABOVE_NORMAL`, `PRIORITY_NORMAL` (`MAX_PRIORITIES / 2`), `PRIORITY_BELOW_NORMAL`, `PRIORITY_LOWER`, `PRIORITY_ABOVE_LOWEST` and `PRIORITY_LOWEST` (0), e.g. `SwitchStrategyFP32::PRIORITY_HIGH` (23 on `FP32`).
 
-**Capability flags:** `WEIGHT_API = 1` (weight = priority level), `SLEEP_EVENT_API = 1`, `PRIORITY_INHERITANCE_API = 1`, `NOSLEEP_YIELD_API = 0` (`1` for `_NSY`), `WAIT_ORDER_HINT = WAIT_ORDER_PRIORITY`
+**Capability flags:** `WEIGHT_API = 1` (weight = priority level), `SLEEP_EVENT_API = 1`, `PRIORITY_INHERITANCE_API = 1`, `RUNTIME_WEIGHT_API = 1`, `NOSLEEP_YIELD_API = 0` (`1` for `_NSY`), `WAIT_ORDER_HINT = WAIT_ORDER_PRIORITY`
 
 **Best for:**
 - Systems with clearly defined task importance tiers.
@@ -105,7 +107,7 @@ static stk::Kernel<stk::KERNEL_STATIC | stk::KERNEL_TIMESLICE, 3, stk::sched::Sw
 - **Held tasks are not time-sliced** (as in ThreadX): a task holding its threshold (*T* > *P*) keeps the CPU until it sleeps, yields or is removed. The slice is reloaded when a task goes to sleep or yields.
 - **Without `_TS`** (`SwitchStrategyPT32`) the slice is fixed at 1 tick: every `GetNext()` rotates the highest ready level.
 
-**Capability flags:** `WEIGHT_API = 1` (weight = encoded priority/threshold), `SLEEP_EVENT_API = 1`, `PRIORITY_INHERITANCE_API = 1`, `NOSLEEP_YIELD_API = 1`, `TIMESLICE_API = 0` (`1` for `_TS`), `WAIT_ORDER_HINT = WAIT_ORDER_PRIORITY_PACKED` (priority = high 16 bits of the weight, threshold ignored)
+**Capability flags:** `WEIGHT_API = 1` (weight = encoded priority/threshold), `SLEEP_EVENT_API = 1`, `PRIORITY_INHERITANCE_API = 1`, `RUNTIME_WEIGHT_API = 1`, `NOSLEEP_YIELD_API = 1`, `TIMESLICE_API = 0` (`1` for `_TS`), `WAIT_ORDER_HINT = WAIT_ORDER_PRIORITY_PACKED` (priority = high 16 bits of the weight, threshold ignored)
 
 **Differences from ThreadX:** STK priority numbering, the number of priority levels is limited by the bitmap type (32 for `PT32`, 64 for `PT64`, up to 1024 with `PriorityBitmap<>`); without `_TS` the time slice is fixed at 1 tick with no per-task length, with `_TS` the quantum is in kernel ticks.
 
@@ -254,6 +256,7 @@ If a strategy declines a yield (for example the task is not in its runnable set)
 | `SLEEP_EVENT_API`          | `1`   | Strategy **requires** `OnTaskSleep()` / `OnTaskWake()` from the kernel                                                                  |
 | `PRIORITY_INHERITANCE_API` | `0`   | Strategy does not handle `OnTaskWeightChange()` events                                                                                  |
 | `PRIORITY_INHERITANCE_API` | `1`   | Strategy handles `OnTaskWeightChange()` (priority inheritance, `SetWeight()`); requires `WEIGHT_API = 1`                                |
+| `RUNTIME_WEIGHT_API` (optional) | `0` / `1` | `1`: strategy handles `OnTaskWeightChange()` for `SetWeight()`; requires `WEIGHT_API = 1`. If omitted it equals `PRIORITY_INHERITANCE_API` |
 | `NOSLEEP_YIELD_API`        | `0`   | Kernel performs the legacy yield: the task sleeps for one tick                                                                          |
 | `NOSLEEP_YIELD_API`        | `1`   | Strategy implements `OnTaskYield()`; the yielding task stays runnable (non-HRT modes only)                                              |
 | `TIMESLICE_API`            | `0`   | Strategy does not support `KERNEL_TIMESLICE` (`OnTaskTimeSlice()` is never called)                                                      |

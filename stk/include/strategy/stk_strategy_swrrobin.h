@@ -47,6 +47,12 @@ namespace sched {
 
     Over time this produces fair, proportional CPU distribution without consecutive bursts.
 
+    \par Run-time weight change
+    IKernelService::SetWeight() replaces the static weight (RUNTIME_WEIGHT_API = 1). The current weight is
+    preserved, so the new share takes effect without restarting the selection cycle. A new weight of a
+    sleeping task is counted when it wakes. The limit of the static weight applies, and the sum of the
+    weights of all tasks must fit in int32_t.
+
     \par No-sleep yield
     When \c NoSleepYield is true, Yield() keeps the calling task runnable (it is NOT put to sleep).
     OnTaskYield() remembers the yielding task and the next GetNext() excludes it from the selection
@@ -81,6 +87,7 @@ public:
     */
     enum EConfig
     {
+        RUNTIME_WEIGHT_API       = 1, //!< Base weight can be changed by SetWeight().
         WEIGHT_API               = 1, //!< This strategy uses per-task static and dynamic weights; the kernel must expose the Weight API on each IKernelTask.
         SLEEP_EVENT_API          = 1, //!< This strategy requires OnTaskSleep() / OnTaskWake() events to keep \c m_total_weight accurate as tasks move between the runnable and sleeping sets.
         DEADLINE_MISSED_API      = 0, //!< This strategy does not use OnTaskDeadlineMissed() events.
@@ -255,6 +262,19 @@ public:
     size_t GetSize() const override
     {
         return m_tasks.GetSize() + m_sleep.GetSize();
+    }
+
+    /*! \brief Base weight changed (SetWeight): keep the total consistent, the accumulated credit is preserved. */
+    template <class TTask>
+    void OnTaskWeightChange(TTask *task, Weight old_weight)
+    {
+        STK_ASSERT((task->GetWeight() > 0) && (task->GetWeight() <= 0x7FFFFF));
+
+        // a sleeping task is not in the total, AddActive() counts its new weight on wake-up
+        if (task->GetHead() == &m_tasks)
+        {
+            m_total_weight += task->GetWeight() - old_weight;
+        }
     }
 
     /*! \brief     Notification that a task has entered the sleeping state.

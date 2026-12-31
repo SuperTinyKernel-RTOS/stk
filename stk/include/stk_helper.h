@@ -751,7 +751,8 @@ static __stk_forceinline Weight GetWeight()
     \param[in] weight: New base weight (must not be NO_WEIGHT, must be valid for the active strategy,
                e.g. built with SwitchStrategyPreemptionThreshold::MakeWeight).
     \return    Previous base weight (pass it back to restore).
-    \note      Requires a strategy with WEIGHT_API = 1 and PRIORITY_INHERITANCE_API = 1, asserts otherwise.
+    \note      Requires a strategy with WEIGHT_API = 1 and RUNTIME_WEIGHT_API = 1 (see
+               IKernelService::SetWeight), asserts otherwise.
     \note      Takes the kernel critical section internally. Intended for task context.
     \see       IKernelService::SetWeight, sched::SwitchStrategyPreemptionThreshold::ChangeThreshold
 */

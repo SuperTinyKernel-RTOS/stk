@@ -129,16 +129,17 @@ protected:
     }
 
     // Kernel modes:
-    static constexpr bool IsStaticMode()    { return HasMode(TMode, KERNEL_STATIC); }
-    static constexpr bool IsDynamicMode()   { return HasMode(TMode, KERNEL_DYNAMIC); }
-    static constexpr bool IsHrtMode()       { return HasMode(TMode, KERNEL_HRT); }
-    static constexpr bool IsSyncMode()      { return HasMode(TMode, KERNEL_SYNC); }
-    static constexpr bool IsTicklessMode()  { return HasMode(TMode, KERNEL_TICKLESS); }
-    static constexpr bool IsTimesliceMode() { return HasMode(TMode, KERNEL_TIMESLICE); }
-    static constexpr bool IsTelemetryMode() { return HasMode(TMode, KERNEL_TELEMETRY); }
-    static constexpr bool IsAmpMode()       { return (STK_ARCH_CPU_COUNT > 1); }
-    static constexpr bool IsTzSecureMode()  { return (STK_TZ_SECURE != 0); }
-    static constexpr bool IsTickMaskMode()  { return ((TSize <= 64U) && !IsHrtMode() && !IsTicklessMode()); } //! Tick mask (see UpdateTaskState): one bit per slot, up to 64 slots. HRT/tickless need every slot visited.
+    static constexpr bool IsStaticMode()       { return HasMode(TMode, KERNEL_STATIC); }
+    static constexpr bool IsDynamicMode()      { return HasMode(TMode, KERNEL_DYNAMIC); }
+    static constexpr bool IsHrtMode()          { return HasMode(TMode, KERNEL_HRT); }
+    static constexpr bool IsSyncMode()         { return HasMode(TMode, KERNEL_SYNC); }
+    static constexpr bool IsTicklessMode()     { return HasMode(TMode, KERNEL_TICKLESS); }
+    static constexpr bool IsTimesliceMode()    { return HasMode(TMode, KERNEL_TIMESLICE); }
+    static constexpr bool IsTelemetryMode()    { return HasMode(TMode, KERNEL_TELEMETRY); }
+    static constexpr bool IsAmpMode()          { return (STK_ARCH_CPU_COUNT > 1); }
+    static constexpr bool IsTzSecureMode()     { return (STK_TZ_SECURE != 0); }
+    static constexpr bool IsTickMaskMode()     { return ((TSize <= 64U) && !IsHrtMode() && !IsTicklessMode()); } //! Tick mask (see UpdateTaskState): one bit per slot, up to 64 slots. HRT/tickless need every slot visited.
+    static constexpr bool IsSetWeightAllowed() { return ((TStrategy::PRIORITY_INHERITANCE_API && TStrategy::WEIGHT_API) || TStrategy::RUNTIME_WEIGHT_API); }
 
     /*! \class KernelTask
         \brief Internal per-slot kernel descriptor that wraps a user ITask instance.
@@ -1800,7 +1801,7 @@ protected:
         {
             Weight result;
 
-            if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API)
+            if __stk_constexpr_cpp17 (TStrategy::WEIGHT_API && IsSetWeightAllowed())
             {
                 // critical section: avoid race with OnTick
 
@@ -3534,7 +3535,7 @@ protected:
     Weight OnSetWeight(TId tid, Weight weight)
     {
         STK_ASSERT(tid != TID_NONE);
-        STK_ASSERT(TStrategy::WEIGHT_API && TStrategy::PRIORITY_INHERITANCE_API);
+        STK_ASSERT(TStrategy::WEIGHT_API && IsSetWeightAllowed());
         STK_ASSERT(weight != NO_WEIGHT);
 
         KernelTask *const task = ResolveTask(tid);
@@ -3546,7 +3547,7 @@ protected:
         task->SetBaseWeight(weight);
 
         // an inherited weight that does not exceed the new base weight is no longer a boost
-        if ((task->GetCurrentWeight() != NO_WEIGHT) && (task->GetCurrentWeight() <= weight))
+        if (TStrategy::PRIORITY_INHERITANCE_API && (task->GetCurrentWeight() != NO_WEIGHT) && (task->GetCurrentWeight() <= weight))
         {
             task->SetCurrentWeight(NO_WEIGHT);
         }
