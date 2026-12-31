@@ -50,7 +50,7 @@ static CONSUMER: Static<Task<256>> = Static::new();
 static WORKER: Static<Task<256>> = Static::new();
 static VICTIM: Static<Task<256>> = Static::new();
 static PEER: Static<Task<256>> = Static::new();
-static CHECKER: Static<Task<768>> = Static::new();
+static CHECKER: Static<Task<1024>> = Static::new();
 
 struct Ctx {
     kernel: Kernel,
@@ -127,6 +127,45 @@ pub(crate) fn check(ok: bool, what: &str) {
     println!("ok: {}", what);
 }
 
+/// Task enumeration. The kernel also holds the tasks of the timer host.
+/// Not inlined: the lists would stay in the caller's stack frame.
+#[inline(never)]
+fn check_listed(kernel: Kernel, victim: TaskRef) {
+    let tasks = kernel.tasks::<8>();
+    let me = tasks.iter().find(|t| t.id() == thread::current());
+    check(
+        matches!(me, Some(t) if t.name() == Some(c"checker")
+            && t.is_privileged() && t.stack_words() == 1024 && t.stack_space() < 1024),
+        "this task is listed",
+    );
+    let found = tasks.iter().find(|t| t.id() == victim.id());
+    check(
+        matches!(found, Some(t) if t.name().is_none()
+            && matches!(t.state(), Some((TaskState::Waiting, _)))),
+        "victim is listed",
+    );
+    check(
+        tasks.iter().any(|t| !t.is_privileged()),
+        "the user task is listed",
+    );
+    check(tasks.len() > 6, "timer host tasks are listed");
+    check(kernel.tasks::<1>().len() == 1, "short list");
+}
+
+#[inline(never)]
+fn check_exited(kernel: Kernel, victim: TaskRef) {
+    check(
+        kernel.tasks::<8>().iter().all(|t| t.id() != victim.id()),
+        "an exited task is not listed",
+    );
+    // its slot is free now, tasks behind it must still be found by a short list
+    let all = kernel.tasks::<8>().len();
+    check(
+        kernel.tasks::<8>().len() == all && kernel.tasks::<5>().len() == 5,
+        "free slots are skipped",
+    );
+}
+
 fn checker(ctx: &'static Holder) {
     let Ctx { kernel, victim } = ctx.0;
 
@@ -168,6 +207,8 @@ fn checker(ctx: &'static Holder) {
         kernel.add_task(victim) == Err(AddError::Duplicate),
         "duplicate rejected",
     );
+    check_listed(kernel, victim);
+
     kernel.cancel_task_wait(victim);
     thread::sleep(3);
     check(CANCELED.load(SeqCst) == 1, "wait cancelled");
@@ -175,6 +216,7 @@ fn checker(ctx: &'static Holder) {
         matches!(kernel.task_state(victim), Some((TaskState::Removed, _))),
         "victim exited",
     );
+    check_exited(kernel, victim);
 
     // pool
     {
@@ -280,13 +322,17 @@ fn main() -> ! {
         victim: victim_task,
     });
 
+    let checker_task = CHECKER.spawn_with(Access::Privileged, checker, ctx);
+    // SAFETY: not added yet
+    unsafe { checker_task.set_name(c"checker") };
+
     for task in [
         victim_task,
         PRODUCER.spawn(Access::Privileged, producer),
         CONSUMER.spawn(Access::Privileged, consumer),
         WORKER.spawn(Access::User, worker),
         PEER.spawn(Access::Privileged, extra::peer),
-        CHECKER.spawn_with(Access::Privileged, checker, ctx),
+        checker_task,
     ] {
         kernel.add_task(task).unwrap();
     }

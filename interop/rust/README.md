@@ -83,6 +83,7 @@ kernel.start();
 | `Kernel<>` | `kernel::Kernel` |
 | `ITask`, stack | `task::Task<WORDS>`, `task::TaskRef` |
 | `GetWeight`, `SetWeight` (run time) | `TaskId::weight`, `TaskId::set_weight` (`swrr`, `fp32`, `fp64`, `pt32`, `pt32_ts`) |
+| `IKernel::EnumerateTasks` | `Kernel::tasks::<N>()`, giving `kernel::TaskInfo` |
 | `SetTimeSlice` | `TaskId::set_time_slice` (feature `timeslice`) |
 | `SwitchStrategyPT32::MakeWeight` | `task::preemption_weight` |
 | `stk::Sleep`, `Yield`, `GetTicks`, critical section, scheduler lock, `HiResClock` | `thread::*` |

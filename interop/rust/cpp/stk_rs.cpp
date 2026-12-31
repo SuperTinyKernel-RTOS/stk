@@ -79,7 +79,45 @@ void stk_rs_kernel_schedule_removal(stk_rs::Task *t) { s_kernel->ScheduleTaskRem
 int8_t stk_rs_kernel_suspend_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->SuspendTask(t)); }
 int8_t stk_rs_kernel_resume_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->ResumeTask(t)); }
 void stk_rs_kernel_cancel_wait(stk_rs::Task *t) { s_kernel->CancelTaskWait(t); }
-bool stk_rs_kernel_task_state(stk_rs::Task *t, uint8_t *state, uint32_t *remaining)
+struct stk_rs_task_info
+{
+    const ITask *task;
+    uintptr_t    id;
+    const char  *name;
+    size_t       stack_words;
+    bool         privileged;
+};
+
+size_t stk_rs_kernel_tasks(stk_rs_task_info *out, size_t capacity)
+{
+    // full size: EnumerateTasks() looks at as many task slots as the array holds, a shorter one would miss tasks
+    ITask *tasks[STK_RS_MAX_TASKS];
+
+    // one critical section, so that no task leaves the kernel while it is being described
+    const hw::CriticalSection::ScopedLock cs_;
+
+    size_t count = s_kernel->EnumerateTasks(ArrayView<ITask *>(tasks));
+    if (count > capacity)
+    {
+        count = capacity;
+    }
+
+    for (size_t i = 0U; i < count; ++i)
+    {
+        const ITask *const task = tasks[i];
+
+        out[i].task        = task;
+        out[i].id          = GetTidFromUserTask(task).Value;
+        out[i].name        = task->GetTraceName();
+        out[i].stack_words = task->GetStackSize();
+        out[i].privileged  = (task->GetAccessMode() == ACCESS_PRIVILEGED);
+    }
+
+    return count;
+}
+size_t stk_rs_itask_stack_space(const ITask *t) { return t->GetStackSpace(); }
+
+bool stk_rs_kernel_task_state(ITask *t, uint8_t *state, uint32_t *remaining)
 {
     TaskStateInfo info = {};
     const bool ok = s_kernel->GetTaskState(t, info);

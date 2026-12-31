@@ -1,10 +1,12 @@
 //! The kernel instance.
 use crate::ffi;
-use crate::task::TaskRef;
+use crate::task::{TaskId, TaskRef};
 #[cfg(any(feature = "hrt", feature = "telemetry"))]
 use crate::Ticks;
 use core::cell::UnsafeCell;
+use core::ffi::{c_char, CStr};
 use core::marker::PhantomData;
+use core::ops::Deref;
 
 /// Why a task was not added (`stk::EAddResult`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,97 @@ pub enum TaskState {
     Exiting,
 }
 
+#[cfg(feature = "telemetry")]
+impl TaskState {
+    fn from_raw(state: u8) -> Self {
+        match state {
+            1 => TaskState::Ready,
+            2 => TaskState::Sleeping,
+            3 => TaskState::Waiting,
+            4 => TaskState::Suspended,
+            5 => TaskState::Exiting,
+            _ => TaskState::Removed,
+        }
+    }
+}
+
+/// A task of the kernel, as found by [`Kernel::tasks`]. It may belong to STK itself, e.g. to
+/// [`crate::timer::TimerHost`].
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct TaskInfo {
+    // layout of `stk_rs_task_info` in stk_rs.cpp
+    task: *const u8,
+    id: usize,
+    name: *const c_char,
+    stack_words: usize,
+    privileged: bool,
+}
+
+impl TaskInfo {
+    const EMPTY: Self = Self {
+        task: core::ptr::null(),
+        id: 0,
+        name: core::ptr::null(),
+        stack_words: 0,
+        privileged: false,
+    };
+
+    pub fn id(&self) -> TaskId {
+        TaskId(self.id)
+    }
+
+    /// Trace name, if the task has one.
+    pub fn name(&self) -> Option<&'static CStr> {
+        if self.name.is_null() {
+            return None;
+        }
+        // SAFETY: trace names are static strings, see `TaskRef::set_name`
+        Some(unsafe { CStr::from_ptr(self.name) })
+    }
+
+    pub fn is_privileged(&self) -> bool {
+        self.privileged
+    }
+
+    /// Size of the stack in machine words.
+    pub fn stack_words(&self) -> usize {
+        self.stack_words
+    }
+
+    /// Stack words never used so far. Measured now, not when the list was made.
+    pub fn stack_space(&self) -> usize {
+        // SAFETY: task objects are static, also after a task has left the kernel
+        unsafe { ffi::stk_rs_itask_stack_space(self.task) }
+    }
+
+    /// State and ticks left of the sleep or wait, now. [`TaskState::Removed`] if the task has left the kernel.
+    #[cfg(feature = "telemetry")]
+    pub fn state(&self) -> Option<(TaskState, Ticks)> {
+        let (mut state, mut remaining) = (0u8, 0u32);
+        // SAFETY: the task is static, the kernel does not modify it through this pointer
+        if !unsafe {
+            ffi::stk_rs_kernel_task_state(self.task.cast_mut(), &mut state, &mut remaining)
+        } {
+            return None;
+        }
+        Some((TaskState::from_raw(state), remaining))
+    }
+}
+
+/// Snapshot of up to `N` tasks of the kernel, dereferences to a slice.
+pub struct Tasks<const N: usize> {
+    items: [TaskInfo; N],
+    len: usize,
+}
+
+impl<const N: usize> Deref for Tasks<N> {
+    type Target = [TaskInfo];
+    fn deref(&self) -> &[TaskInfo] {
+        &self.items[..self.len]
+    }
+}
+
 /// Handle of the kernel. There is one, obtained with [`Kernel::take`].
 #[derive(Clone, Copy)]
 pub struct Kernel(PhantomData<&'static ()>);
@@ -66,6 +159,16 @@ unsafe impl Sync for Flag {}
 static TAKEN: Flag = Flag(UnsafeCell::new(0));
 
 impl Kernel {
+    /// The tasks which are in the kernel now, at most `N` of them. `N` of `STK_MAX_TASKS` always holds all.
+    ///
+    /// Interrupts are masked while the list is made. It takes `N` entries of stack.
+    pub fn tasks<const N: usize>(self) -> Tasks<N> {
+        let mut items = [TaskInfo::EMPTY; N];
+        // SAFETY: the kernel exists and `items` holds `N` entries
+        let len = unsafe { ffi::stk_rs_kernel_tasks(items.as_mut_ptr(), N) };
+        Tasks { items, len }
+    }
+
     /// Constructs the kernel on the first call, `None` afterwards.
     pub fn take() -> Option<Kernel> {
         // SAFETY: the flag makes the construction happen once
@@ -211,14 +314,6 @@ impl Kernel {
         if !unsafe { ffi::stk_rs_kernel_task_state(task.ptr(), &mut state, &mut remaining) } {
             return None;
         }
-        let state = match state {
-            1 => TaskState::Ready,
-            2 => TaskState::Sleeping,
-            3 => TaskState::Waiting,
-            4 => TaskState::Suspended,
-            5 => TaskState::Exiting,
-            _ => TaskState::Removed,
-        };
-        Some((state, remaining))
+        Some((TaskState::from_raw(state), remaining))
     }
 }

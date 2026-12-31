@@ -28,6 +28,8 @@ extern "C" {
     pub(crate) fn stk_rs_kernel_suspend_task(t: *mut u8) -> i8;
     pub(crate) fn stk_rs_kernel_resume_task(t: *mut u8) -> i8;
     pub(crate) fn stk_rs_kernel_cancel_wait(t: *mut u8);
+    pub(crate) fn stk_rs_kernel_tasks(out: *mut crate::kernel::TaskInfo, capacity: usize) -> usize;
+    pub(crate) fn stk_rs_itask_stack_space(t: *const u8) -> usize;
     #[cfg(feature = "telemetry")]
     pub(crate) fn stk_rs_kernel_task_state(t: *mut u8, state: *mut u8, remaining: *mut u32)
         -> bool;
