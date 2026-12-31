@@ -3338,6 +3338,7 @@ class StrategyDeadlineMissedMock final : public ITaskSwitchStrategy
 public:
     enum EConfig
     {
+    	RUNTIME_WEIGHT_API       = 0,
         WEIGHT_API               = 0,
         SLEEP_EVENT_API          = 1,
         DEADLINE_MISSED_API      = 1,

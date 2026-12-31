@@ -1275,6 +1275,7 @@ class NoHintStrategy final : public ITaskSwitchStrategy
 public:
     enum EConfig
     {
+    	RUNTIME_WEIGHT_API       = (TWeighted ? 1 : 0),
         WEIGHT_API               = (TWeighted ? 1 : 0),
         SLEEP_EVENT_API          = 1,
         DEADLINE_MISSED_API      = 0,
