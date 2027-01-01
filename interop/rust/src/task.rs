@@ -93,14 +93,14 @@ impl<const WORDS: usize> Static<Task<WORDS>> {
 
 /// Type-erased [`Entry`].
 pub struct RawEntry {
-    access: Access,
-    thunk: ffi::Thunk,
-    func: *const c_void,
-    param: *const c_void,
+    pub(crate) access: Access,
+    pub(crate) thunk: ffi::Thunk,
+    pub(crate) func: *const c_void,
+    pub(crate) param: *const c_void,
 }
 
 impl<P: Sync + 'static> Entry<P> {
-    fn erase(self) -> RawEntry {
+    pub(crate) fn erase(self) -> RawEntry {
         RawEntry {
             access: self.access,
             thunk: thunk::<P>,
@@ -180,7 +180,7 @@ pub const fn preemption_weight(priority: u16, threshold: u16) -> i32 {
 
 /// Handle of a constructed task.
 #[derive(Clone, Copy)]
-pub struct TaskRef(&'static Opaque<{ layout::TASK }>);
+pub struct TaskRef(pub(crate) &'static Opaque<{ layout::TASK }>);
 
 // SAFETY: every operation goes through the kernel which synchronizes internally.
 unsafe impl Send for TaskRef {}

@@ -243,6 +243,68 @@ pub trait EventOverrider: Sync + 'static {
     fn on_hard_fault(&self) -> bool {
         false
     }
+
+    /// The global MPU regions, applied when the kernel starts. `None` leaves the MPU untouched, which is also
+    /// what happens without an event overrider.
+    ///
+    /// Also called when a task is added, with interrupts masked: return the same value every time, and quickly.
+    #[cfg(feature = "mpu")]
+    fn on_configure_mpu(&self) -> Option<crate::mpu::Config> {
+        None
+    }
+
+    /// A hardware fault. Called from the fault handler, and only if `stk_config.h` sets
+    /// `STK_USE_MEMMANAGE_HANDLER` or `STK_USE_HARDFAULT_HANDLER`. `task` is meaningful with the feature
+    /// `mpu-stack-guard` only.
+    ///
+    /// On `false` STK breaks into the debugger and resets the device. Returning `true` resumes the faulting
+    /// code, which repeats the access unless the cause has been removed: usually do not return, reset instead.
+    #[cfg(feature = "mpu")]
+    fn on_exception(
+        &self,
+        exception: crate::mpu::Exception,
+        task: TaskId,
+        fault: &crate::mpu::Fault,
+    ) -> bool {
+        let _ = (exception, task, fault);
+        false
+    }
+}
+
+#[cfg(feature = "mpu")]
+unsafe extern "C" fn on_configure_mpu<T: EventOverrider>(
+    arg: *const c_void,
+    regions: *mut *const crate::mpu::Region,
+    count: *mut usize,
+    mode: *mut u32,
+) -> bool {
+    // SAFETY: created from a &'static T in `set_event_overrider`
+    let Some(config) = unsafe { &*arg.cast::<T>() }.on_configure_mpu() else {
+        return false;
+    };
+    // SAFETY: the C++ caller passes valid out pointers
+    unsafe {
+        *regions = config.regions.as_ptr();
+        *count = config.regions.len();
+        *mode = config.flags;
+    }
+    true
+}
+
+#[cfg(feature = "mpu")]
+unsafe extern "C" fn on_exception<T: EventOverrider>(
+    arg: *const c_void,
+    exception: u8,
+    task: usize,
+    fault: *const crate::mpu::Fault,
+) -> bool {
+    let exception = if exception == 1 {
+        crate::mpu::Exception::MemoryAccess
+    } else {
+        crate::mpu::Exception::Fatal
+    };
+    // SAFETY: `arg` as above, `fault` lives for the duration of the call
+    unsafe { &*arg.cast::<T>() }.on_exception(exception, TaskId(task), unsafe { &*fault })
 }
 
 unsafe extern "C" fn on_sleep<T: EventOverrider>(arg: *const c_void, ticks: u32) -> bool {
@@ -277,6 +339,11 @@ impl Kernel {
 
     /// Constructs the kernel on the first call, `None` afterwards.
     pub fn take() -> Option<Kernel> {
+        #[cfg(feature = "mpu")]
+        assert!(
+            crate::mpu::memory_initialized(),
+            "call stk::mpu::init_memory first"
+        );
         // SAFETY: the flag makes the construction happen once
         unsafe {
             if !ffi::stk_rs_claim(TAKEN.0.get()) {
@@ -331,7 +398,9 @@ impl Kernel {
                 on_sleep::<T>,
                 on_hard_fault::<T>,
                 core::ptr::from_ref(overrider).cast(),
-            )
+            );
+            #[cfg(feature = "mpu")]
+            ffi::stk_rs_kernel_set_mpu_handlers(on_configure_mpu::<T>, on_exception::<T>);
         }
     }
 

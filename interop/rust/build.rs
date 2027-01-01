@@ -59,6 +59,13 @@ fn main() {
         ),
     };
 
+    assert!(
+        !feature("mpu") || port == "arm/cortex-m",
+        "the mpu features support Arm Cortex-M only"
+    );
+    println!("cargo:rustc-check-cfg=cfg(stk_armv8m)");
+
+    let mut startup = String::new();
     if port == "arm/cortex-m" {
         // optional linker fragment for firmware based on cortex-m-rt
         let mut script = fs::read_to_string(here.join("stk-cortex-m-rt.x")).unwrap();
@@ -68,12 +75,14 @@ fn main() {
                 .replace("SysTick = SysTick_Handler;\n", "")
                 .replace("SysTick_Handler ", "");
         }
-        fs::write(out.join("stk-cortex-m-rt.x"), script).unwrap();
+        startup = script;
         println!("cargo:rustc-link-search={}", out.display());
-        println!(
-            "cargo:rerun-if-changed={}",
-            here.join("stk-cortex-m-rt.x").display()
-        );
+        for name in ["stk-cortex-m-rt.x", "stk-mpu.x"] {
+            println!("cargo:rerun-if-changed={}", here.join(name).display());
+        }
+        if feature("mpu") {
+            fs::copy(here.join("stk-mpu.x"), out.join("stk-mpu.x")).unwrap();
+        }
     }
 
     let config_dir =
@@ -178,6 +187,19 @@ fn main() {
         if feature("external-tick") {
             b.define("STK_EXTERNAL_TICK", Some("1"));
         }
+        for (name, rs, stk) in [
+            ("mpu", "STK_RS_MPU", "STK_MPU"),
+            (
+                "mpu-stack-guard",
+                "STK_RS_MPU_STACK_GUARD",
+                "STK_MPU_STACK_GUARD",
+            ),
+        ] {
+            b.define(rs, Some(if feature(name) { "1" } else { "0" }));
+            if feature(name) {
+                b.define(stk, Some("1"));
+            }
+        }
         if let Some(paths) = var("STK_INCLUDE_DIRS") {
             for p in split_list(&paths) {
                 b.include(p);
@@ -219,6 +241,27 @@ fn main() {
             let value: usize = value.trim_start_matches(['#', '$']).parse().unwrap();
             writeln!(layout, "pub const {name}: usize = {value};").unwrap();
         }
+    }
+    if layout.contains("MPU_ARMV8M: usize = 1;") {
+        println!("cargo:rustc-cfg=stk_armv8m");
+    }
+    if port == "arm/cortex-m" {
+        // the MemManage handler of STK exists only if stk_config.h asks for it
+        if layout.contains("MPU_MEMMANAGE: usize = 1;") {
+            startup.push_str("EXTERN(MemManage_Handler);\nMemoryManagement = MemManage_Handler;\n");
+        }
+        fs::write(out.join("stk-cortex-m-rt.x"), startup).unwrap();
+    }
+    if let Some(align) = layout
+        .lines()
+        .find_map(|l| l.strip_prefix("pub const TIMER_HOST_ALIGN: usize = "))
+    {
+        let align: usize = align.trim_end_matches(';').parse().unwrap();
+        writeln!(
+            layout,
+            "#[repr(align({align}))]\npub struct TimerHostAlign;"
+        )
+        .unwrap();
     }
     fs::write(out.join("layout.rs"), layout).unwrap();
 

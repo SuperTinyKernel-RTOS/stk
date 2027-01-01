@@ -10,6 +10,8 @@
 mod cell;
 mod ffi;
 pub mod kernel;
+#[cfg(feature = "mpu")]
+pub mod mpu;
 pub mod task;
 pub mod thread;
 #[cfg(any(feature = "external-tick", feature = "tickless"))]

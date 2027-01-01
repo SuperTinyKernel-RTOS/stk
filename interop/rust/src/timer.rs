@@ -206,6 +206,7 @@ fn sync_result(code: i8) -> Result<Done, TimerError> {
 /// Host of software timers: runs their callbacks in its own tasks, or in [`TimerHost::process`].
 pub struct TimerHost {
     object: Opaque<{ layout::TIMER_HOST }>,
+    _align: [layout::TimerHostAlign; 0],
     started: UnsafeCell<u8>,
     polled: AtomicBool,
     processing: UnsafeCell<u8>,

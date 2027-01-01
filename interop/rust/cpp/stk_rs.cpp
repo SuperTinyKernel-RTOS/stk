@@ -32,6 +32,13 @@ inline Timeout ToTimeout(uint32_t ticks)
 // IKernelService::GetInstance() is null until Kernel::Initialize(): refuse with a Rust panic instead
 inline void RequireKernel()
 {
+#if STK_MPU
+    // the kernel object is privileged memory, and unprivileged code is a task of an initialized kernel
+    if (!hw::IsPrivilegedContext())
+    {
+        return;
+    }
+#endif
     if ((s_kernel == nullptr) || (s_kernel->GetState() == IKernel::KSTATE_INACTIVE))
     {
         stk_rs_no_kernel();
@@ -75,6 +82,20 @@ void stk_rs_kernel_set_event_overrider(stk_rs::EventOverrider::SleepFn sleep,
 {
     s_kernel->GetPlatform()->SetEventOverrider(::new (s_overrider_mem) stk_rs::EventOverrider(sleep, fault, arg));
 }
+#if STK_MPU
+void stk_rs_kernel_set_mpu_handlers(stk_rs::EventOverrider::ConfigureMpuFn configure,
+                                    stk_rs::EventOverrider::ExceptionFn exception)
+{
+    // the object of stk_rs_kernel_set_event_overrider(), which was called just before
+    reinterpret_cast<stk_rs::EventOverrider *>(s_overrider_mem)->SetMpuHandlers(configure, exception);
+}
+#endif
+#if STK_MPU_STACK_GUARD
+void stk_rs_task_set_mpu_regions(stk_rs::Task *t, const MpuRegionConfig *regions, size_t count)
+{
+    t->SetMpuRegions(regions, count);
+}
+#endif
 uint8_t stk_rs_kernel_state() { return static_cast<uint8_t>(s_kernel->GetState()); }
 int8_t stk_rs_kernel_add_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->AddTask(t)); }
 int8_t stk_rs_kernel_add_task_hrt(stk_rs::Task *t, uint32_t period, uint32_t deadline, uint32_t delay)

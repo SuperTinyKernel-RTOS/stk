@@ -16,6 +16,22 @@ extern "C" {
         fault: unsafe extern "C" fn(*const c_void) -> bool,
         arg: *const c_void,
     );
+    #[cfg(feature = "mpu")]
+    pub(crate) fn stk_rs_kernel_set_mpu_handlers(
+        configure: unsafe extern "C" fn(
+            *const c_void,
+            *mut *const crate::mpu::Region,
+            *mut usize,
+            *mut u32,
+        ) -> bool,
+        exception: unsafe extern "C" fn(*const c_void, u8, usize, *const crate::mpu::Fault) -> bool,
+    );
+    #[cfg(feature = "mpu-stack-guard")]
+    pub(crate) fn stk_rs_task_set_mpu_regions(
+        t: *mut u8,
+        regions: *const crate::mpu::Region,
+        count: usize,
+    );
     pub(crate) fn stk_rs_kernel_state() -> u8;
     #[cfg(not(feature = "hrt"))]
     pub(crate) fn stk_rs_kernel_add_task(t: *mut u8) -> i8;

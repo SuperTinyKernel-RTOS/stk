@@ -129,6 +129,9 @@ if (EXISTS "${STK_RUST_CMSIS_DIR}/core_cm3.h")
     stk_add_rust_example(rust-priority-mps2-swrr DIR qemu-mps2-priority BIN stk-qemu-mps2-priority
         TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} STK_STRATEGY=swrr
         OPTIONS --no-default-features TEST)
+    # MPU: unprivileged tasks, per-task regions, stack guard and the faults they raise
+    stk_add_rust_example(rust-mpu-mps2 DIR qemu-mps2-mpu BIN stk-qemu-mps2-mpu
+        TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)
     # hard real-time: rate-monotonic with schedulability analysis, and earliest deadline first
     stk_add_rust_example(rust-hrt-mps2 DIR qemu-mps2-hrt BIN stk-qemu-mps2-hrt
         TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)

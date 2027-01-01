@@ -17,6 +17,7 @@
 | `examples/selftest-stm32f4-discovery/` | The self-test on the STM32F4-Discovery, board or emulator |
 | `examples/qemu-mps2-hrt/` | Hard real-time tasks, self-testing on QEMU |
 | `examples/qemu-mps2-external-tick/` | Tickless with an application-owned timer, self-testing on QEMU |
+| `examples/qemu-mps2-mpu/` | MPU: unprivileged tasks, per-task regions and stack guard, self-testing on QEMU |
 
 ## Using it
 
@@ -68,6 +69,8 @@ kernel.start();
 | `tickless` | `KERNEL_TICKLESS`, needs `STK_TICKLESS_IDLE 1` in `stk_config.h`; STK does not allow it with `hrt` |
 | `timeslice` | `KERNEL_TIMESLICE`, needs `STK_STRATEGY=pt32_ts` |
 | `telemetry` | `KERNEL_TELEMETRY`: `Kernel::task_state` |
+| `mpu` | `STK_MPU=1`: `stk::mpu`, see [MPU](#mpu) |
+| `mpu-stack-guard` | `STK_MPU_STACK_GUARD=1`: `stk::mpu::Task`, implies `mpu` |
 
 | Environment | Meaning (default) |
 |---|---|
@@ -129,6 +132,77 @@ Both methods return `false` by default, so implement only what you need. Neither
 sleep or lock a mutex in them. `on_sleep` runs on the small stack of the idle context (raise
 `STK_SLEEP_TRAP_STACK_SIZE` in `stk_config.h` if it does more than this), `on_hard_fault` in the tick interrupt.
 
+## MPU
+
+Arm Cortex-M with an MPU (ARMv7-M, ARMv8-M). The features `mpu` and `mpu-stack-guard` set `STK_MPU` and
+`STK_MPU_STACK_GUARD`; do not define them in `stk_config.h`.
+
+```
+# memory.x (works with LLD and GNU ld), in addition to -Tlink.x and -Tstk-cortex-m-rt.x
+INCLUDE stk-mpu.x
+```
+
+```rust
+#[link_section = ".stk_mpu_shared_bss"] // `#[unsafe(link_section = ...)]` in edition 2024
+static DONE: Static<Semaphore> = Static::new();
+static SENSOR: Static<mpu::Task> = Static::new();
+static TABLE: Static<[Region; 3]> = Static::new();
+mpu_stack!(static SENSOR_STACK: 1024);
+
+struct Handler;
+impl EventOverrider for Handler {
+    fn on_configure_mpu(&self) -> Option<mpu::Config> {
+        Some(mpu::Config::new(TABLE.get()?).privileged_default_map().clear_on_init())
+    }
+}
+static HANDLER: Handler = Handler;
+
+unsafe { mpu::init_memory() }; // first thing in main
+TABLE.init([                   // ARMv7-M, adjust to the memory of the part
+    Region::new(core::ptr::null(), 4 << 20, Permission::PrivRoUserRo).executable(),
+    Region::new(0x2000_0000 as *const u8, 4 << 20, Permission::PrivRwUserRo),
+    Section::SharedData.region(Permission::Full),
+]);
+let kernel = Kernel::take().unwrap();
+kernel.initialize(1000);
+kernel.set_event_overrider(&HANDLER);
+kernel.add_task(SENSOR.spawn(&SENSOR_STACK, &[], Access::User, sensor)).unwrap();
+kernel.start();
+```
+
+| C++ | Rust |
+|---|---|
+| `IEventOverrider::OnConfigureMpu`, `MpuConfig` | `EventOverrider::on_configure_mpu`, `mpu::Config` |
+| `MpuRegionConfig` | `mpu::Region`, `mpu::Permission`, `MemType`, `Share` |
+| `ITask::GetMpuRegions`, `Task<N, ACCESS_USER>` with the guard | `mpu::Task`, `mpu_stack!` |
+| `STK_MPU_SHARED_DATA_SECTION`, ... | `#[link_section]`, `mpu::Section` |
+| `IEventOverrider::OnException` | `EventOverrider::on_exception` |
+
+What an `Access::User` task needs access to:
+
+- Code and constants (flash), including STK's shared code window.
+- The shared data window (`Section::SharedData`): STK's service proxy, and every `stk::sync` object, pool, timer
+  and `Static` the task uses.
+- Its stack. `mpu::Task` gets it from the guard region. A plain `task::Task` has no regions of its own, so a
+  global region must cover it (the example puts such a task into the shared window).
+- Its task object, to read. On ARMv7-M a "privileged read/write, user read only" region over the RAM does that and
+  protects the function pointers in it. ARMv8-M has no such permission and forbids overlapping regions: put the
+  task objects into the shared window.
+
+Notes:
+
+- `Kernel` methods are for privileged code; a user task which calls one faults. `thread::*` and `stk::sync` work in
+  both modes. A panic in a user task runs your panic handler unprivileged.
+- `on_exception` needs `STK_USE_MEMMANAGE_HANDLER 1` in `stk_config.h` (`stk-cortex-m-rt.x` then binds the
+  vector). Its task id is meaningful with `mpu-stack-guard` only.
+- Without an event overrider returning a configuration the MPU stays off.
+- `STK_MPU_TASK_REGIONS` (2) counts the guard: set 4 or more to give a task more than one region.
+- ARMv7-M with FPU and `mpu-stack-guard`: set `STK_STACK_SIZE_MIN` to 128, stacks must be powers of two.
+- User tasks need more stack than privileged ones, above all in unoptimized builds, and so may the tasks of a
+  `TimerHost` (`timer::Config`).
+- Window sizes of `stk-mpu.x`: `-C link-arg=--defsym=STK_MPU_SHARED_RAM_WINDOW=0x2000` and the like.
+- Not supported: RISC-V (PMP), TrustZone. `hrt`, `tickless` and task exit (`dynamic`) are not tested with the MPU.
+
 ## Hard real-time
 
 With the feature `hrt` every task is periodic. Times are in ticks.
@@ -189,7 +263,7 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `IPlatform::ProcessTick()`, `ProcessTick(elapsed)` | `tick::process`, `tick::process_elapsed` |
 | `IPlatform::Suspend`, `Resume` | `tick::suspend`, `tick::resume` (with `tickless`) |
 
-Not wrapped: `IEventOverrider::OnException` and `OnConfigureMpu`, `time::Stopwatch`, TrustZone, more than one kernel instance (AMP).
+Not wrapped: `time::Stopwatch`, TrustZone, more than one kernel instance (AMP).
 
 Notes:
 
@@ -331,5 +405,6 @@ export STK_INCLUDE_DIRS=/path/to/CMSIS_5/CMSIS/Core/Include
 cargo run --release      # needs qemu-system-arm; ends with PASS
 ```
 
-Run on QEMU only, not on hardware (Cortex-M3 and M4F; Cortex-M0 library build only). The self-tests do not cover `tickless`
+Run on QEMU only, not on hardware (Cortex-M3 and M4F; Cortex-M0 library build only). The MPU test ran on
+Cortex-M3 and, with adapted configuration, M4F and M33. The self-tests do not cover `tickless`
 with an actual idle period or `timeslice`. The RISC-V and Windows ports are selected by `build.rs` but have not been built.

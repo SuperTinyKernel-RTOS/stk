@@ -737,7 +737,7 @@
         // ARM Cortex-M and other architectures
         #if defined(__ARM_FP)
             // ARM Cortex-M with FPU (e.g., M4F/M7/M33/M55)
-            #define STK_STACK_SIZE_MIN 96U
+            #define STK_STACK_SIZE_MIN 128U
         #else
             // ARM Cortex-M without FPU and other targets
             #define STK_STACK_SIZE_MIN 64U
