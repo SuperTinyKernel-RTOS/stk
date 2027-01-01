@@ -1,5 +1,5 @@
 use crate::cell::{Construct, Opaque};
-use crate::{ffi, layout, wait_result, Ticks, WaitError, WAIT_INFINITE};
+use crate::{ffi, layout, wait_result, Ticks, WaitError, NO_WAIT, WAIT_INFINITE};
 use core::cell::UnsafeCell;
 use core::mem::{ManuallyDrop, MaybeUninit};
 use core::ptr::addr_of_mut;
@@ -62,6 +62,71 @@ impl<T: Send, const N: usize> Queue<T, N> {
         })?;
         // SAFETY: success means a complete value was copied out and removed from the queue
         Ok(unsafe { value.assume_init() })
+    }
+
+    /// Like [`Queue::send`], but the value goes to the front: it is the next one received.
+    pub fn send_front(&'static self, value: T) -> Result<(), (T, WaitError)> {
+        self.send_front_for(value, WAIT_INFINITE)
+    }
+
+    pub fn send_front_for(&'static self, value: T, ticks: Ticks) -> Result<(), (T, WaitError)> {
+        let value = ManuallyDrop::new(value);
+        // SAFETY: as in `send_for`
+        let code = unsafe {
+            ffi::stk_rs_queue_put_front(self.object.ptr(), (&*value as *const T).cast(), ticks)
+        };
+        wait_result(code).map_err(|e| (ManuallyDrop::into_inner(value), e))
+    }
+
+    /// Copy of the value which is received next, it stays in the queue. Blocks while empty.
+    ///
+    /// Only for `Copy` values: a copy of an owning value would give it two owners.
+    pub fn peek(&'static self) -> Result<T, WaitError>
+    where
+        T: Copy,
+    {
+        self.peek_for(WAIT_INFINITE)
+    }
+
+    pub fn peek_for(&'static self, ticks: Ticks) -> Result<T, WaitError>
+    where
+        T: Copy,
+    {
+        let mut value = MaybeUninit::<T>::uninit();
+        // SAFETY: the buffer has room for one T
+        wait_result(unsafe {
+            ffi::stk_rs_queue_peek(self.object.ptr(), value.as_mut_ptr().cast(), ticks)
+        })?;
+        // SAFETY: success means a complete value was copied out, and `T` is `Copy`
+        Ok(unsafe { value.assume_init() })
+    }
+
+    /// Discards the queued values and lets blocked senders continue.
+    ///
+    /// For a `T` without a destructor this is `MessageQueue::Reset`, one atomic step. Otherwise the values are
+    /// received and dropped one by one in the caller's context, as many as were queued at the call: other
+    /// tasks can use the queue meanwhile.
+    pub fn reset(&'static self) {
+        if core::mem::needs_drop::<T>() {
+            for _ in 0..self.len() {
+                if self.recv_for(NO_WAIT).is_err() {
+                    break;
+                }
+            }
+        } else {
+            // SAFETY: constructed object, discarded values need no destructor
+            unsafe { ffi::stk_rs_queue_reset(self.object.ptr()) }
+        }
+    }
+
+    /// Maximum number of values, `N`.
+    pub const fn capacity(&self) -> usize {
+        N
+    }
+
+    /// Free slots now. May be stale when other tasks use the queue.
+    pub fn free_space(&'static self) -> usize {
+        N - self.len()
     }
 
     pub fn len(&'static self) -> usize {

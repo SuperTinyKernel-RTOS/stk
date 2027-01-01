@@ -435,6 +435,17 @@ int8_t stk_rs_queue_get(sync::MessageQueue *q, void *msg, uint32_t ticks)
     RequireKernel();
     return static_cast<int8_t>(q->GetEx(msg, ToTimeout(ticks)));
 }
+int8_t stk_rs_queue_put_front(sync::MessageQueue *q, const void *msg, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(q->PutFrontEx(msg, ToTimeout(ticks)));
+}
+int8_t stk_rs_queue_peek(sync::MessageQueue *q, void *msg, uint32_t ticks)
+{
+    RequireKernel();
+    return static_cast<int8_t>(q->PeekEx(msg, ToTimeout(ticks)));
+}
+void stk_rs_queue_reset(sync::MessageQueue *q) { RequireKernel(); q->Reset(); }
 size_t stk_rs_queue_count(const sync::MessageQueue *q) { return q->GetCount(); }
 
 // ---- reader/writer lock ----------------------------------------------------

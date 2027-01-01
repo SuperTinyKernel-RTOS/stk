@@ -125,6 +125,8 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `sync::Mutex`, `ConditionVariable` | `sync::Mutex<T>`, `sync::Condvar` |
 | `sync::Semaphore`, `Event`, `EventFlags` | same names |
 | `sync::MessageQueue`, `RWMutex`, `hw::SpinLock` | `sync::Queue<T, N>`, `RwLock<T>`, `SpinLock<T>` |
+| `MessageQueue::PutFront`, `Peek`, `PeekFront` | `Queue::send_front`, `peek` (`T: Copy`) |
+| `MessageQueue::Reset`, `GetCapacity`, `GetSpace` | `Queue::reset`, `capacity`, `free_space` |
 | `memory::BlockMemoryPool` | `pool::Pool<T, N>` |
 | `time::TimerHost` | `timer::TimerHost`, `timer::Timer` |
 | `TimerHost::InitializePolled`, `Process` | `TimerHost::start_polled`, `process` |

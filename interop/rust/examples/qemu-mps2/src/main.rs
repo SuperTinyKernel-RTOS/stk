@@ -28,6 +28,14 @@ const ROUNDS: u32 = 50;
 
 static COUNTER: Static<Mutex<u32>> = Static::new();
 static QUEUE: Static<Queue<u32, 4>> = Static::new();
+static SMALL: Static<Queue<u32, 2>> = Static::new();
+static OWNED: Static<Queue<Tracked, 2>> = Static::new();
+static DROPS: AtomicU32 = AtomicU32::new(0);
+static RESET_TIMER: Static<Timer> = Static::new();
+static RESET_CB: Callback<Static<Queue<u32, 2>>> = Callback {
+    func: reset_queue,
+    param: &SMALL,
+};
 static DONE: Static<Semaphore> = Static::new();
 static START: Static<Event> = Static::new();
 static FLAGS: Static<EventFlags> = Static::new();
@@ -104,6 +112,52 @@ fn check_exit_handler(kernel: Kernel, victim: TaskRef) {
     unsafe { kernel.schedule_task_removal(victim) };
     thread::sleep(3);
     check(EXITS.load(SeqCst) == 2, "exit handler after removal");
+}
+
+struct Tracked(#[allow(dead_code)] u8);
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        DROPS.fetch_add(1, SeqCst);
+    }
+}
+
+fn reset_queue(queue: &'static Static<Queue<u32, 2>>) {
+    queue.get().unwrap().reset();
+}
+
+#[inline(never)]
+fn check_queue(host: &'static TimerHost) {
+    let q = SMALL.init(());
+    check(q.capacity() == 2 && q.free_space() == 2, "empty queue space");
+    check(
+        q.peek_for(stk::NO_WAIT).is_err() && q.peek_for(2) == Err(WaitError::Timeout),
+        "peek of empty queue",
+    );
+    q.send(1).unwrap();
+    q.send_front(2).unwrap();
+    check(q.free_space() == 0 && q.len() == 2, "full queue space");
+    check(
+        matches!(q.send_front_for(3, 2), Err((3, WaitError::Timeout))),
+        "send_front to full queue",
+    );
+    check(q.peek() == Ok(2) && q.len() == 2, "peek keeps the value");
+    check(q.recv() == Ok(2) && q.recv() == Ok(1), "front is received first");
+    q.send(1).unwrap();
+    q.send(2).unwrap();
+    q.reset();
+    check(q.is_empty() && q.free_space() == 2, "reset");
+
+    q.send(1).unwrap();
+    q.send(2).unwrap();
+    let timer = RESET_TIMER.init(TimerArgs::new(host, &RESET_CB));
+    timer.start(3, 0).unwrap();
+    check(q.send_for(3, 100).is_ok(), "reset releases a blocked sender");
+    check(q.recv() == Ok(3) && q.is_empty(), "only the new value is left");
+
+    let owned = OWNED.init(());
+    check(owned.send(Tracked(1)).is_ok() && owned.send_front(Tracked(2)).is_ok(), "owned values queued");
+    owned.reset();
+    check(DROPS.load(SeqCst) == 2 && owned.is_empty(), "reset drops owned values");
 }
 
 fn bump() {
@@ -386,6 +440,7 @@ fn checker(ctx: &'static Holder) {
     );
 
     check(thread::current() != victim.id(), "task id");
+    check_queue(HOST.get().unwrap());
     extra::run();
     timers::run();
     println!("PASS");

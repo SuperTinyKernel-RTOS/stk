@@ -155,6 +155,9 @@ extern "C" {
     );
     pub(crate) fn stk_rs_queue_put(q: *mut u8, msg: *const c_void, ticks: u32) -> i8;
     pub(crate) fn stk_rs_queue_get(q: *mut u8, msg: *mut c_void, ticks: u32) -> i8;
+    pub(crate) fn stk_rs_queue_put_front(q: *mut u8, msg: *const c_void, ticks: u32) -> i8;
+    pub(crate) fn stk_rs_queue_peek(q: *mut u8, msg: *mut c_void, ticks: u32) -> i8;
+    pub(crate) fn stk_rs_queue_reset(q: *mut u8);
     pub(crate) fn stk_rs_queue_count(q: *const u8) -> usize;
 
     pub(crate) fn stk_rs_rw_construct(mem: *mut u8);
