@@ -50,6 +50,7 @@ static TIMER_CB: Callback<AtomicU32> = Callback {
 static SUM: AtomicU32 = AtomicU32::new(0);
 static MET: AtomicU32 = AtomicU32::new(0);
 static CANCELED: AtomicU32 = AtomicU32::new(0);
+static EXITS: AtomicU32 = AtomicU32::new(0);
 
 static PRODUCER: Static<Task<256>> = Static::new();
 static CONSUMER: Static<Task<256>> = Static::new();
@@ -86,6 +87,23 @@ unsafe impl stk::Construct for Holder {
 
 fn on_timer(hits: &'static AtomicU32) {
     hits.fetch_add(1, SeqCst);
+}
+
+fn on_exit(exits: &'static AtomicU32) {
+    exits.fetch_add(1, SeqCst);
+}
+
+/// The victim has returned once. Runs it again and removes it while it is blocked.
+#[inline(never)]
+fn check_exit_handler(kernel: Kernel, victim: TaskRef) {
+    check(EXITS.load(SeqCst) == 1, "exit handler after return");
+    check(kernel.add_task(victim).is_ok(), "exited task added again");
+    thread::sleep(3);
+    check(EXITS.load(SeqCst) == 1, "no exit while blocked");
+    // SAFETY: the victim has no locals to drop
+    unsafe { kernel.schedule_task_removal(victim) };
+    thread::sleep(3);
+    check(EXITS.load(SeqCst) == 2, "exit handler after removal");
 }
 
 fn bump() {
@@ -290,6 +308,7 @@ fn checker(ctx: &'static Holder) {
         "victim exited",
     );
     check_exited(kernel, victim);
+    check_exit_handler(kernel, victim);
 
     // pool
     {
@@ -420,6 +439,7 @@ fn main() -> ! {
     ] {
         kernel.add_task(task).unwrap();
     }
+    kernel.set_exit_handler(victim_task, on_exit, &EXITS);
     kernel.set_event_overrider(&IDLE);
     kernel.start();
     platform::exit(2);

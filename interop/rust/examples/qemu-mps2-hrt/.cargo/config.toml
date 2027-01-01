@@ -1,0 +1,12 @@
+# CMSIS_CORE must name CMSIS/Core/Include of https://github.com/ARM-software/CMSIS_5
+[build]
+target = "thumbv7m-none-eabi"
+
+[target.thumbv7m-none-eabi]
+runner = "qemu-system-arm -M mps2-an385 -cpu cortex-m3 -nographic -semihosting-config enable=on,target=native -kernel"
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=-Tstk-cortex-m-rt.x"]
+
+[env]
+STK_CONFIG_DIR = { value = ".", relative = true }
+STK_MAX_TASKS = "4"
+STK_STRATEGY = "rm"

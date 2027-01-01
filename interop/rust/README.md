@@ -77,6 +77,20 @@ kernel.start();
 | `STK_INCLUDE_DIRS` | Extra include directories (CMSIS, vendor headers), separated by `;` (or as in `PATH`) |
 | `STK_ROOT` | STK sources (`../..`) |
 
+## Task exit
+
+With the feature `dynamic`, `set_exit_handler` is called when the kernel removes a task (`ITask::OnExit`), which
+can be used to build a join:
+
+```rust
+fn on_exit(done: &'static Static<Semaphore>) { done.get().unwrap().release(); }
+
+kernel.set_exit_handler(task, on_exit, &DONE);             // before add_task
+kernel.add_task(task)?;
+```
+
+The handler usually runs in the tick interrupt, so it must not block.
+
 ## Hard real-time
 
 With the feature `hrt` every task is periodic. Times are in ticks.
@@ -120,6 +134,7 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `TimerHost::Shutdown`, `IsHostTid`, `GetSize`, `GetTimeNow` | `TimerHost::shutdown`, `is_host_task`, `len`, `time_now` |
 | `IEventOverrider::OnSleep`, `OnHardFault` | `kernel::EventOverrider`, `Kernel::set_event_overrider` |
 | `IKernel::AddTask` (periodic), `ITask::OnDeadlineMissed` | `Kernel::add_task_hrt`, `set_deadline_handler` |
+| `ITask::OnExit` | `Kernel::set_exit_handler` (`dynamic`) |
 | `sched::SchedulabilityCheck` | `Kernel::schedulability::<N>()` (`rm`, `dm`) |
 | `EventFlags::Sync`, `SyncContext` | `sync::EventFlags::sync`, `sync::SyncContext` |
 | `RWMutex::TryReadLock`, `TryLock` | `sync::RwLock::try_read`, `try_write` |

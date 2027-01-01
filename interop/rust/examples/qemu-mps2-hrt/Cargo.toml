@@ -1,0 +1,21 @@
+[package]
+name = "stk-qemu-mps2-hrt"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stk = { path = "../..", features = ["hrt"] }
+cortex-m-rt = "0.7"
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = 2
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
+
+[workspace]

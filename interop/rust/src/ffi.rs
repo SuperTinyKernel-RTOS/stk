@@ -25,6 +25,13 @@ extern "C" {
         thunk: unsafe extern "C" fn(*const c_void, u32),
         handler: *const c_void,
     );
+    #[cfg(feature = "dynamic")]
+    pub(crate) fn stk_rs_task_set_exit_handler(
+        t: *mut u8,
+        thunk: Thunk,
+        handler: *const c_void,
+        param: *const c_void,
+    );
     #[cfg(stk_schedulability)]
     pub(crate) fn stk_rs_kernel_schedulability(
         out: *mut crate::kernel::TaskResponse,

@@ -46,7 +46,8 @@ class Task final : public stk::ITask
 public:
     Task(Thunk thunk, UserFn fn, const void *arg, stk::Word *stack, size_t words, stk::EAccessMode mode)
         : m_thunk(thunk), m_fn(fn), m_arg(arg), m_stack(stack), m_words(words), m_name(nullptr),
-          m_weight(stk::DEFAULT_WEIGHT), m_mode(mode), m_missed(nullptr), m_missed_fn(nullptr)
+          m_weight(stk::DEFAULT_WEIGHT), m_mode(mode), m_missed(nullptr), m_missed_fn(nullptr),
+          m_exit(nullptr), m_exit_fn(nullptr), m_exit_arg(nullptr)
     {}
 
     const stk::Word *GetStack() const override { return m_stack; }
@@ -62,10 +63,23 @@ public:
         m_missed    = thunk;
         m_missed_fn = fn;
     }
+    //! Must not be preempted by OnExit(): call in a critical section.
+    void SetExitHandler(Thunk thunk, UserFn fn, const void *arg)
+    {
+        m_exit     = thunk;
+        m_exit_fn  = fn;
+        m_exit_arg = arg;
+    }
 
 private:
     void Run() override { m_thunk(m_fn, m_arg); }
-    void OnExit() override {} // storage is static, nothing to release
+    void OnExit() override // dynamic only, storage is static so nothing to release
+    {
+        if (m_exit != nullptr)
+        {
+            m_exit(m_exit_fn, m_exit_arg);
+        }
+    }
     void OnDeadlineMissed(uint32_t duration) override // hrt only
     {
         if (m_missed != nullptr)
@@ -84,6 +98,9 @@ private:
     stk::EAccessMode  m_mode;
     DeadlineFn        m_missed;
     const void       *m_missed_fn;
+    Thunk             m_exit;
+    UserFn            m_exit_fn;
+    const void       *m_exit_arg;
 };
 
 //! Platform events forwarded to Rust functions.

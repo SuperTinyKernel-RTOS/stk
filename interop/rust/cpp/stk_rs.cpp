@@ -85,6 +85,11 @@ void stk_rs_task_set_deadline_handler(stk_rs::Task *t, stk_rs::DeadlineFn thunk,
 {
     t->SetDeadlineHandler(thunk, fn);
 }
+void stk_rs_task_set_exit_handler(stk_rs::Task *t, stk_rs::Thunk thunk, stk_rs::UserFn fn, const void *arg)
+{
+    const hw::CriticalSection::ScopedLock guard; // OnExit() fires from the tick
+    t->SetExitHandler(thunk, fn, arg);
+}
 void stk_rs_kernel_remove_task(stk_rs::Task *t) { s_kernel->RemoveTask(t); }
 void stk_rs_kernel_schedule_removal(stk_rs::Task *t) { s_kernel->ScheduleTaskRemoval(t); }
 int8_t stk_rs_kernel_suspend_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->SuspendTask(t)); }

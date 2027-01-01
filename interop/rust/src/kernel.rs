@@ -155,6 +155,18 @@ unsafe extern "C" fn on_deadline_missed(handler: *const c_void, duration: u32) {
     handler(duration);
 }
 
+#[cfg(feature = "dynamic")]
+unsafe extern "C" fn on_exit<P: Sync + 'static>(handler: *const c_void, param: *const c_void) {
+    // SAFETY: both pointers were created from these types in `set_exit_handler`
+    let (handler, param) = unsafe {
+        (
+            core::mem::transmute::<*const c_void, fn(&'static P)>(handler),
+            &*param.cast::<P>(),
+        )
+    };
+    handler(param);
+}
+
 /// One task of a [`Schedulability`] analysis. Times are in ticks, loads in percent.
 #[cfg(stk_schedulability)]
 #[derive(Clone, Copy, Debug)]
@@ -409,6 +421,35 @@ impl Kernel {
             schedulable,
             items,
             len: count.min(N),
+        }
+    }
+
+    /// Calls `handler(param)` when the kernel removes `task` (`ITask::OnExit`): after its entry function returned,
+    /// after [`crate::thread::exit`], or on [`Kernel::schedule_task_removal`] and [`Kernel::remove_task`].
+    /// Replaces an earlier handler and stays set if the task is added again. Set it before adding the task,
+    /// or the exit may be missed.
+    ///
+    /// The handler usually runs in the tick interrupt ([`Kernel::remove_task`] calls it directly). Keep it
+    /// short: do not block, sleep or lock a mutex. To wake a joiner, release a semaphore or set event flags.
+    ///
+    /// The task is still in the kernel while the handler runs, so adding it again there fails. It is free once
+    /// another task observes what the handler signalled.
+    #[cfg(feature = "dynamic")]
+    pub fn set_exit_handler<P: Sync + 'static>(
+        self,
+        task: TaskRef,
+        handler: fn(&'static P),
+        param: &'static P,
+    ) {
+        // SAFETY: the task is 'static, the C++ side excludes the tick while it stores the handler, and the
+        // thunk gets back the types which are erased here
+        unsafe {
+            ffi::stk_rs_task_set_exit_handler(
+                task.ptr(),
+                on_exit::<P>,
+                handler as *const c_void,
+                core::ptr::from_ref(param).cast(),
+            )
         }
     }
 
