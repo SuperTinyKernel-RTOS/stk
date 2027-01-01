@@ -85,6 +85,28 @@ fn main() {
         "the timeslice feature requires STK_STRATEGY=pt32_ts"
     );
     let strategy = strategy(&strategy_name);
+    // combinations which STK rejects at compile or at run time
+    let deadline_driven = matches!(strategy_name.as_str(), "rm" | "dm" | "edf");
+    if feature("hrt") {
+        assert!(
+            deadline_driven || strategy_name == "rr",
+            "the hrt feature does not work with weighted strategies, use STK_STRATEGY=rr, rm, dm or edf"
+        );
+        assert!(
+            !feature("tickless") && !feature("timeslice"),
+            "the hrt feature does not work with tickless or timeslice"
+        );
+    } else {
+        assert!(
+            !deadline_driven,
+            "STK_STRATEGY={strategy_name} needs the hrt feature"
+        );
+    }
+    let schedulability = feature("hrt") && matches!(strategy_name.as_str(), "rm" | "dm");
+    println!("cargo:rustc-check-cfg=cfg(stk_schedulability)");
+    if schedulability {
+        println!("cargo:rustc-cfg=stk_schedulability");
+    }
     // which parts of the API the strategy supports
     println!("cargo:rustc-check-cfg=cfg(stk_weight_api, stk_preemption_threshold)");
     if matches!(
@@ -136,6 +158,10 @@ fn main() {
                 "STK_RS_HAS_SYNC",
                 Some(if feature("sync") { "1" } else { "0" }),
             );
+        b.define(
+            "STK_RS_SCHEDULABILITY",
+            Some(if schedulability { "1" } else { "0" }),
+        );
         b.define(
             "STK_RS_HAS_TLS",
             Some(if feature("tls") { "1" } else { "0" }),

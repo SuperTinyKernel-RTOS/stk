@@ -38,6 +38,7 @@ namespace stk_rs {
 
 typedef void (*UserFn)(const void *);
 typedef void (*Thunk)(UserFn fn, const void *arg);
+typedef void (*DeadlineFn)(const void *fn, uint32_t duration);
 
 //! User task whose entry, argument and stack are owned by Rust.
 class Task final : public stk::ITask
@@ -45,7 +46,7 @@ class Task final : public stk::ITask
 public:
     Task(Thunk thunk, UserFn fn, const void *arg, stk::Word *stack, size_t words, stk::EAccessMode mode)
         : m_thunk(thunk), m_fn(fn), m_arg(arg), m_stack(stack), m_words(words), m_name(nullptr),
-          m_weight(stk::DEFAULT_WEIGHT), m_mode(mode)
+          m_weight(stk::DEFAULT_WEIGHT), m_mode(mode), m_missed(nullptr), m_missed_fn(nullptr)
     {}
 
     const stk::Word *GetStack() const override { return m_stack; }
@@ -56,10 +57,22 @@ public:
 
     void SetWeight(stk::Weight weight) { m_weight = weight; }
     void SetName(const char *name) { m_name = name; }
+    void SetDeadlineHandler(DeadlineFn thunk, const void *fn)
+    {
+        m_missed    = thunk;
+        m_missed_fn = fn;
+    }
 
 private:
     void Run() override { m_thunk(m_fn, m_arg); }
     void OnExit() override {} // storage is static, nothing to release
+    void OnDeadlineMissed(uint32_t duration) override // hrt only
+    {
+        if (m_missed != nullptr)
+        {
+            m_missed(m_missed_fn, duration);
+        }
+    }
 
     Thunk             m_thunk;
     UserFn            m_fn;
@@ -69,6 +82,25 @@ private:
     const char       *m_name;
     stk::Weight       m_weight;
     stk::EAccessMode  m_mode;
+    DeadlineFn        m_missed;
+    const void       *m_missed_fn;
+};
+
+//! Platform events forwarded to Rust functions.
+class EventOverrider final : public stk::IPlatform::IEventOverrider
+{
+public:
+    typedef bool (*SleepFn)(const void *, uint32_t);
+    typedef bool (*HardFaultFn)(const void *);
+
+    EventOverrider(SleepFn sleep, HardFaultFn fault, const void *arg) : m_sleep(sleep), m_fault(fault), m_arg(arg) {}
+    bool OnSleep(stk::Timeout sleep_ticks) override { return m_sleep(m_arg, static_cast<uint32_t>(sleep_ticks)); }
+    bool OnHardFault() override { return m_fault(m_arg); }
+
+private:
+    SleepFn     m_sleep;
+    HardFaultFn m_fault;
+    const void *m_arg;
 };
 
 #if STK_RS_HAS_SYNC

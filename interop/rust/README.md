@@ -15,6 +15,7 @@
 | `examples/qemu-mps2-priority/` | Run-time weights and time slices (`pt32_ts`, `fp32`, `swrr`), self-testing on QEMU |
 | `examples/blinky-stm32f4-discovery/` | Blinky for the STM32F4-Discovery board |
 | `examples/selftest-stm32f4-discovery/` | The self-test on the STM32F4-Discovery, board or emulator |
+| `examples/qemu-mps2-hrt/` | Hard real-time tasks, self-testing on QEMU |
 | `examples/qemu-mps2-external-tick/` | Tickless with an application-owned timer, self-testing on QEMU |
 
 ## Using it
@@ -61,7 +62,7 @@ kernel.start();
 |---|---|
 | `dynamic` | `KERNEL_DYNAMIC` instead of `KERNEL_STATIC`: tasks may return and be added at runtime |
 | `sync` (default) | `KERNEL_SYNC`: synchronization, memory, timers |
-| `hrt` | `KERNEL_HRT`: `add_task_hrt` replaces `add_task`; software timers in polled mode only |
+| `hrt` | `KERNEL_HRT`: periodic tasks with deadlines, see [Hard real-time](#hard-real-time) |
 | `tls` | `STK_TLS=1`: `stk::tls` |
 | `external-tick` | `STK_EXTERNAL_TICK=1`: your timer drives the kernel, see below |
 | `tickless` | `KERNEL_TICKLESS`, needs `STK_TICKLESS_IDLE 1` in `stk_config.h`; STK does not allow it with `hrt` |
@@ -75,6 +76,26 @@ kernel.start();
 | `STK_STRATEGY` | `rr` (default), `swrr`, `fp32`, `fp64`, `rm`, `dm`, `edf`, `pt32`, `pt32_ts` |
 | `STK_INCLUDE_DIRS` | Extra include directories (CMSIS, vendor headers), separated by `;` (or as in `PATH`) |
 | `STK_ROOT` | STK sources (`../..`) |
+
+## Hard real-time
+
+With the feature `hrt` every task is periodic. Times are in ticks.
+
+```rust
+kernel.set_deadline_handler(task, on_missed);              // optional, fn(Ticks)
+kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_task
+```
+
+- A task runs an endless loop and ends each job with `thread::yield_now()`.
+- A job which is active for more than `deadline` ticks fails the system: the task's handler runs, then
+  `EventOverrider::on_hard_fault`; if that returns `false`, STK panics.
+- Tasks must not block. `thread::sleep` and `sleep_until` do nothing and return `false`.
+- Software timers work in polled mode only.
+- `STK_STRATEGY` is `rr`, `rm`, `dm` or `edf` (the last three need `hrt`); weighted strategies, `tickless` and
+  `timeslice` are rejected by the build.
+- With `rm` and `dm`, `kernel.schedulability::<N>()` analyses the task set before `start`.
+
+`examples/qemu-mps2-hrt` shows all of it and tests itself in QEMU.
 
 ## API
 
@@ -97,6 +118,9 @@ kernel.start();
 | `TimerHost::Start`, `Restart`, `StartOrReset`, `Stop`, `Reset`, `SetPeriod` | `Timer::start`, `restart`, ... |
 | `TimerHost::StartSync`, ..., `ChangeSync`, `ActivateSync`, `QuerySync` | `Timer::start_sync`, ..., `change_sync`, `activate_sync`, `query` |
 | `TimerHost::Shutdown`, `IsHostTid`, `GetSize`, `GetTimeNow` | `TimerHost::shutdown`, `is_host_task`, `len`, `time_now` |
+| `IEventOverrider::OnSleep`, `OnHardFault` | `kernel::EventOverrider`, `Kernel::set_event_overrider` |
+| `IKernel::AddTask` (periodic), `ITask::OnDeadlineMissed` | `Kernel::add_task_hrt`, `set_deadline_handler` |
+| `sched::SchedulabilityCheck` | `Kernel::schedulability::<N>()` (`rm`, `dm`) |
 | `EventFlags::Sync`, `SyncContext` | `sync::EventFlags::sync`, `sync::SyncContext` |
 | `RWMutex::TryReadLock`, `TryLock` | `sync::RwLock::try_read`, `try_write` |
 | `sync::Pipe` | `sync::Pipe<T, N>` |
@@ -110,7 +134,7 @@ kernel.start();
 | `IPlatform::ProcessTick()`, `ProcessTick(elapsed)` | `tick::process`, `tick::process_elapsed` |
 | `IPlatform::Suspend`, `Resume` | `tick::suspend`, `tick::resume` (with `tickless`) |
 
-Not wrapped: event overrider, `time::Stopwatch`, TrustZone, more than one kernel instance (AMP).
+Not wrapped: `IEventOverrider::OnException` and `OnConfigureMpu`, `time::Stopwatch`, TrustZone, more than one kernel instance (AMP).
 
 Notes:
 
@@ -250,5 +274,5 @@ export STK_INCLUDE_DIRS=/path/to/CMSIS_5/CMSIS/Core/Include
 cargo run --release      # needs qemu-system-arm; ends with PASS
 ```
 
-Run on QEMU only, not on hardware (Cortex-M3 and M4F; Cortex-M0 library build only). The self-test does not cover `hrt`, `tickless`
+Run on QEMU only, not on hardware (Cortex-M3 and M4F; Cortex-M0 library build only). The self-tests do not cover `tickless`
 with an actual idle period or `timeslice`. The RISC-V and Windows ports are selected by `build.rs` but have not been built.

@@ -10,7 +10,7 @@ mod platform;
 mod timers;
 
 use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
-use stk::kernel::{AddError, Kernel, Resume, Suspend, TaskState};
+use stk::kernel::{AddError, EventOverrider, Kernel, Resume, Suspend, TaskState};
 use stk::pool::Pool;
 use stk::sync::{
     Condvar, Event, EventFlags, FlagsOptions, Mutex, Queue, RwLock, Semaphore, SpinLock,
@@ -63,6 +63,16 @@ struct Ctx {
     victim: TaskRef,
 }
 static CTX: Static<Holder> = Static::new();
+
+/// Counts the calls of the idle context and leaves the sleeping to STK.
+struct IdleCounter(AtomicU32);
+impl EventOverrider for IdleCounter {
+    fn on_sleep(&self, _ticks: u32) -> bool {
+        self.0.fetch_add(1, SeqCst);
+        false
+    }
+}
+static IDLE: IdleCounter = IdleCounter(AtomicU32::new(0));
 
 struct Holder(Ctx);
 // SAFETY: constructs the only field
@@ -239,6 +249,7 @@ fn checker(ctx: &'static Holder) {
     );
     check(thread::ticks() - before >= 5, "ticks advance");
     check(thread::sleep_ms(3), "sleep");
+    check(IDLE.0.load(SeqCst) > 0, "on_sleep is called when idle");
 
     // recursion must not give a second &mut
     {
@@ -409,6 +420,7 @@ fn main() -> ! {
     ] {
         kernel.add_task(task).unwrap();
     }
+    kernel.set_event_overrider(&IDLE);
     kernel.start();
     platform::exit(2);
 }

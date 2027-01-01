@@ -29,6 +29,9 @@ pub fn ms_to_ticks(ms: u32) -> Ticks {
 
 /// Puts the calling task to sleep. `false` if not possible (HRT mode or scheduler locked).
 pub fn sleep(ticks: Ticks) -> bool {
+    if cfg!(feature = "hrt") {
+        return false; // STK asserts on it
+    }
     // SAFETY: task context, asserted by STK
     unsafe { ffi::stk_rs_sleep(ticks) }
 }
@@ -38,6 +41,9 @@ pub fn sleep_ms(ms: u32) -> bool {
 }
 
 pub fn sleep_until(timestamp: i64) -> bool {
+    if cfg!(feature = "hrt") {
+        return false; // STK asserts on it
+    }
     // SAFETY: task context, asserted by STK
     unsafe { ffi::stk_rs_sleep_until(timestamp) }
 }
@@ -48,6 +54,7 @@ pub fn delay(ticks: Ticks) {
     unsafe { ffi::stk_rs_delay(ticks) }
 }
 
+/// Gives up the CPU. In an `hrt` kernel it ends the current job: the task runs again at its next period.
 pub fn yield_now() {
     // SAFETY: task context, asserted by STK
     unsafe { ffi::stk_rs_yield() }

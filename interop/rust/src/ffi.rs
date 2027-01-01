@@ -11,9 +11,26 @@ extern "C" {
     pub(crate) fn stk_rs_kernel_create();
     pub(crate) fn stk_rs_kernel_initialize(period_us: u32);
     pub(crate) fn stk_rs_kernel_start();
+    pub(crate) fn stk_rs_kernel_set_event_overrider(
+        sleep: unsafe extern "C" fn(*const c_void, u32) -> bool,
+        fault: unsafe extern "C" fn(*const c_void) -> bool,
+        arg: *const c_void,
+    );
     pub(crate) fn stk_rs_kernel_state() -> u8;
     #[cfg(not(feature = "hrt"))]
     pub(crate) fn stk_rs_kernel_add_task(t: *mut u8) -> i8;
+    #[cfg(feature = "hrt")]
+    pub(crate) fn stk_rs_task_set_deadline_handler(
+        t: *mut u8,
+        thunk: unsafe extern "C" fn(*const c_void, u32),
+        handler: *const c_void,
+    );
+    #[cfg(stk_schedulability)]
+    pub(crate) fn stk_rs_kernel_schedulability(
+        out: *mut crate::kernel::TaskResponse,
+        capacity: usize,
+        count: *mut usize,
+    ) -> bool;
     #[cfg(feature = "hrt")]
     pub(crate) fn stk_rs_kernel_add_task_hrt(
         t: *mut u8,

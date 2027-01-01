@@ -22,6 +22,8 @@ typedef Kernel<STK_RS_MODE, STK_RS_MAX_TASKS, STK_RS_STRATEGY, PlatformDefault> 
 alignas(KernelType) uint8_t s_kernel_mem[sizeof(KernelType)];
 KernelType *s_kernel = nullptr;
 
+alignas(stk_rs::EventOverrider) uint8_t s_overrider_mem[sizeof(stk_rs::EventOverrider)];
+
 inline Timeout ToTimeout(uint32_t ticks)
 {
     return ((ticks >= static_cast<uint32_t>(WAIT_INFINITE)) ? WAIT_INFINITE : static_cast<Timeout>(ticks));
@@ -68,11 +70,20 @@ void stk_rs_release(uint8_t *flag)
 void stk_rs_kernel_create() { s_kernel = ::new (s_kernel_mem) KernelType(); }
 void stk_rs_kernel_initialize(uint32_t period_us) { s_kernel->Initialize(period_us); }
 void stk_rs_kernel_start() { s_kernel->Start(); }
+void stk_rs_kernel_set_event_overrider(stk_rs::EventOverrider::SleepFn sleep,
+                                       stk_rs::EventOverrider::HardFaultFn fault, const void *arg)
+{
+    s_kernel->GetPlatform()->SetEventOverrider(::new (s_overrider_mem) stk_rs::EventOverrider(sleep, fault, arg));
+}
 uint8_t stk_rs_kernel_state() { return static_cast<uint8_t>(s_kernel->GetState()); }
 int8_t stk_rs_kernel_add_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->AddTask(t)); }
 int8_t stk_rs_kernel_add_task_hrt(stk_rs::Task *t, uint32_t period, uint32_t deadline, uint32_t delay)
 {
     return static_cast<int8_t>(s_kernel->AddTask(t, ToTimeout(period), ToTimeout(deadline), ToTimeout(delay)));
+}
+void stk_rs_task_set_deadline_handler(stk_rs::Task *t, stk_rs::DeadlineFn thunk, const void *fn)
+{
+    t->SetDeadlineHandler(thunk, fn);
 }
 void stk_rs_kernel_remove_task(stk_rs::Task *t) { s_kernel->RemoveTask(t); }
 void stk_rs_kernel_schedule_removal(stk_rs::Task *t) { s_kernel->ScheduleTaskRemoval(t); }
@@ -128,6 +139,65 @@ bool stk_rs_kernel_task_state(ITask *t, uint8_t *state, uint32_t *remaining)
     }
     return ok;
 }
+
+#if STK_RS_SCHEDULABILITY
+struct stk_rs_response
+{
+    uintptr_t id;
+    uint32_t  period;
+    uint32_t  deadline;
+    uint32_t  wcrt;
+    uint16_t  cpu_load;
+    uint16_t  total_cpu_load;
+};
+
+// SchedulabilityCheck::IsSchedulableWCRT<N>() needs the task count at compile time, so use its parts
+bool stk_rs_kernel_schedulability(stk_rs_response *out, size_t capacity, size_t *count)
+{
+    using sched::SchedulabilityCheck;
+
+    ITask *users[STK_RS_MAX_TASKS];
+    *count = s_kernel->EnumerateTasks(ArrayView<ITask *>(users));
+    if (*count == 0U)
+    {
+        return true;
+    }
+
+    SchedulabilityCheck::TaskTiming timing[STK_RS_MAX_TASKS] = {};
+    SchedulabilityCheck::TaskInfo   info[STK_RS_MAX_TASKS]   = {};
+    uintptr_t                       ids[STK_RS_MAX_TASKS]    = {};
+
+    // the strategy keeps the tasks in the order of their priority
+    IKernelTask *const first = s_kernel->GetSwitchStrategy()->template GetFirst<IKernelTask>();
+    const IKernelTask::ListHeadType *const head = first->GetHead();
+    const IKernelTask *itr = (*head->GetFirst()), *const start = itr;
+    uint32_t n = 0U;
+    do
+    {
+        timing[n].period   = static_cast<uint32_t>(itr->GetHrtPeriodicity());
+        timing[n].duration = static_cast<uint32_t>(itr->GetHrtDeadline());
+        ids[n]             = GetTidFromUserTask(const_cast<IKernelTask *>(itr)->GetUserTask()).Value;
+        ++n;
+        itr = (*itr->GetNext());
+    }
+    while ((itr != start) && (n < STK_RS_MAX_TASKS));
+
+    SchedulabilityCheck::GetTaskCpuLoad(timing, n, info);
+    const bool schedulable = SchedulabilityCheck::CalculateWCRT(timing, n, info);
+
+    for (size_t i = 0U; (i < n) && (i < capacity); ++i)
+    {
+        out[i].id             = ids[i];
+        out[i].period         = timing[i].period;
+        out[i].deadline       = timing[i].duration;
+        out[i].wcrt           = info[i].wcrt;
+        out[i].cpu_load       = info[i].cpu_load.task;
+        out[i].total_cpu_load = info[i].cpu_load.total;
+    }
+    *count = n;
+    return schedulable;
+}
+#endif
 
 // ---- task ------------------------------------------------------------------
 void stk_rs_task_construct(void *mem, stk_rs::Thunk thunk, stk_rs::UserFn fn, const void *arg,

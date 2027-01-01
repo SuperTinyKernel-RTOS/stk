@@ -1,10 +1,9 @@
 //! The kernel instance.
 use crate::ffi;
 use crate::task::{TaskId, TaskRef};
-#[cfg(any(feature = "hrt", feature = "telemetry"))]
 use crate::Ticks;
 use core::cell::UnsafeCell;
-use core::ffi::{c_char, CStr};
+use core::ffi::{c_char, c_void, CStr};
 use core::marker::PhantomData;
 use core::ops::Deref;
 
@@ -149,6 +148,101 @@ impl<const N: usize> Deref for Tasks<N> {
     }
 }
 
+#[cfg(feature = "hrt")]
+unsafe extern "C" fn on_deadline_missed(handler: *const c_void, duration: u32) {
+    // SAFETY: created from a `fn(Ticks)` in `set_deadline_handler`
+    let handler = unsafe { core::mem::transmute::<*const c_void, fn(Ticks)>(handler) };
+    handler(duration);
+}
+
+/// One task of a [`Schedulability`] analysis. Times are in ticks, loads in percent.
+#[cfg(stk_schedulability)]
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct TaskResponse {
+    // layout of `stk_rs_response` in stk_rs.cpp
+    id: usize,
+    pub period: Ticks,
+    pub deadline: Ticks,
+    /// Worst-case response time.
+    pub wcrt: Ticks,
+    /// Share of the CPU taken by this task.
+    pub cpu_load: u16,
+    /// Share taken by this task and all of higher priority.
+    pub total_cpu_load: u16,
+}
+
+#[cfg(stk_schedulability)]
+impl TaskResponse {
+    const EMPTY: Self = Self {
+        id: 0,
+        period: 0,
+        deadline: 0,
+        wcrt: 0,
+        cpu_load: 0,
+        total_cpu_load: 0,
+    };
+
+    pub fn id(&self) -> TaskId {
+        TaskId(self.id)
+    }
+}
+
+/// Result of [`Kernel::schedulability`], dereferences to its tasks.
+#[cfg(stk_schedulability)]
+pub struct Schedulability<const N: usize> {
+    schedulable: bool,
+    items: [TaskResponse; N],
+    len: usize,
+}
+
+#[cfg(stk_schedulability)]
+impl<const N: usize> Schedulability<N> {
+    /// Every task responds within its period.
+    pub fn is_schedulable(&self) -> bool {
+        self.schedulable
+    }
+}
+
+#[cfg(stk_schedulability)]
+impl<const N: usize> Deref for Schedulability<N> {
+    type Target = [TaskResponse];
+    fn deref(&self) -> &[TaskResponse] {
+        &self.items[..self.len]
+    }
+}
+
+/// Handlers of platform events (`IPlatform::IEventOverrider`), see [`Kernel::set_event_overrider`]. Each returns
+/// `true` if it handled the event, `false` leaves it to STK.
+///
+/// They do not run in a task: do not block, sleep or lock a mutex in them.
+pub trait EventOverrider: Sync + 'static {
+    /// All tasks are waiting. Called over and over from the idle context while that lasts. `ticks` is how long
+    /// the sleep may be with the feature `tickless`, otherwise 1. On `false` STK puts the CPU to sleep (WFI).
+    ///
+    /// This runs on the small stack of the idle context: raise `STK_SLEEP_TRAP_STACK_SIZE` in `stk_config.h`
+    /// if the handler does more than set a few flags or registers.
+    fn on_sleep(&self, ticks: Ticks) -> bool {
+        let _ = ticks;
+        false
+    }
+
+    /// A task of an `hrt` kernel missed its deadline. Called from the tick interrupt. On `false` STK panics.
+    fn on_hard_fault(&self) -> bool {
+        false
+    }
+}
+
+unsafe extern "C" fn on_sleep<T: EventOverrider>(arg: *const c_void, ticks: u32) -> bool {
+    // SAFETY: created from a &'static T in `set_event_overrider`
+    unsafe { &*arg.cast::<T>() }.on_sleep(ticks)
+}
+
+unsafe extern "C" fn on_hard_fault<T: EventOverrider>(arg: *const c_void) -> bool {
+    // SAFETY: as above
+    unsafe { &*arg.cast::<T>() }.on_hard_fault()
+}
+
 /// Handle of the kernel. There is one, obtained with [`Kernel::take`].
 #[derive(Clone, Copy)]
 pub struct Kernel(PhantomData<&'static ()>);
@@ -209,6 +303,26 @@ impl Kernel {
         unsafe { ffi::stk_rs_kernel_initialize(tick_period_us) }
     }
 
+    /// Registers handlers of platform events (`IPlatform::SetEventOverrider`), replacing an earlier one. Call
+    /// after [`Kernel::initialize`] and before [`Kernel::start`].
+    ///
+    /// # Panics
+    /// If the kernel is not initialized or already running.
+    pub fn set_event_overrider<T: EventOverrider>(self, overrider: &'static T) {
+        assert!(
+            self.state() == State::Ready,
+            "set the event overrider between initialize and start"
+        );
+        // SAFETY: the kernel is not running; the thunks get back the `T` which lives forever
+        unsafe {
+            ffi::stk_rs_kernel_set_event_overrider(
+                on_sleep::<T>,
+                on_hard_fault::<T>,
+                core::ptr::from_ref(overrider).cast(),
+            )
+        }
+    }
+
     /// Starts scheduling. Does not return in a static kernel; a dynamic kernel returns when all tasks exited.
     pub fn start(self) {
         assert!(self.state() == State::Ready, "kernel is not ready to start");
@@ -233,7 +347,12 @@ impl Kernel {
         Self::add_result(unsafe { ffi::stk_rs_kernel_add_task(task.ptr()) })
     }
 
-    /// Adds a periodic hard real-time task, only before [`Kernel::start`].
+    /// Adds a periodic hard real-time task, only before [`Kernel::start`]. All values are in ticks.
+    ///
+    /// The task is activated every `period` ticks, the first time after `start_delay`. It runs an endless loop and
+    /// ends each job with [`crate::thread::yield_now`]. A job which is not done after `deadline` ticks of being
+    /// active fails the system: first the task's handler ([`Kernel::set_deadline_handler`]) is called, then
+    /// [`EventOverrider::on_hard_fault`]. Tasks of an `hrt` kernel must not block.
     #[cfg(feature = "hrt")]
     pub fn add_task_hrt(
         self,
@@ -246,6 +365,51 @@ impl Kernel {
         Self::add_result(unsafe {
             ffi::stk_rs_kernel_add_task_hrt(task.ptr(), period, deadline, start_delay)
         })
+    }
+
+    /// Called if `task` misses its deadline (`ITask::OnDeadlineMissed`), with the ticks it has been active. It
+    /// runs in the tick interrupt and is meant for logging and a safe state. Only before [`Kernel::start`].
+    ///
+    /// # Panics
+    /// If the kernel has been started.
+    #[cfg(feature = "hrt")]
+    pub fn set_deadline_handler(self, task: TaskRef, handler: fn(Ticks)) {
+        assert!(
+            matches!(self.state(), State::Inactive | State::Ready),
+            "kernel is running"
+        );
+        // SAFETY: the kernel is not running, so nothing reads the task's handler
+        unsafe {
+            ffi::stk_rs_task_set_deadline_handler(
+                task.ptr(),
+                on_deadline_missed,
+                handler as *const c_void,
+            )
+        }
+    }
+
+    /// Worst-case response time analysis of the added tasks (`sched::SchedulabilityCheck`), for
+    /// `STK_STRATEGY=rm` or `dm`. It takes each task's deadline as its worst-case execution time and expects the
+    /// response within its period. Lists the first `N` tasks, highest priority first; the verdict covers all.
+    ///
+    /// # Panics
+    /// Unless the kernel is initialized and not yet started.
+    #[cfg(stk_schedulability)]
+    pub fn schedulability<const N: usize>(self) -> Schedulability<N> {
+        assert!(
+            self.state() == State::Ready,
+            "check schedulability between initialize and start"
+        );
+        let mut items = [TaskResponse::EMPTY; N];
+        let mut count = 0;
+        // SAFETY: the kernel is not running, `items` holds `N` entries
+        let schedulable =
+            unsafe { ffi::stk_rs_kernel_schedulability(items.as_mut_ptr(), N, &mut count) };
+        Schedulability {
+            schedulable,
+            items,
+            len: count.min(N),
+        }
     }
 
     /// Removes a task which was added but never started.
