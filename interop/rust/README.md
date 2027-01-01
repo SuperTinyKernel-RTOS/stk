@@ -91,6 +91,44 @@ kernel.add_task(task)?;
 
 The handler usually runs in the tick interrupt, so it must not block.
 
+## Platform events
+
+`kernel::EventOverrider` is the Rust form of `IPlatform::IEventOverrider`. Implement it for your own type and
+register one `static` instance:
+
+```rust
+use core::sync::atomic::{AtomicU32, Ordering};
+use stk::kernel::EventOverrider;
+use stk::Ticks;
+
+struct Power {
+    idle_calls: AtomicU32,
+}
+
+impl EventOverrider for Power {
+    // all tasks are waiting
+    fn on_sleep(&self, _ticks: Ticks) -> bool {
+        self.idle_calls.fetch_add(1, Ordering::Relaxed);
+        false // let STK execute WFI; return true if you have put the CPU to sleep yourself
+    }
+
+    // `hrt` only: a task missed its deadline
+    fn on_hard_fault(&self) -> bool {
+        // bring the outputs of your board to a safe state here
+        false // STK panics; return true if you have handled the fault
+    }
+}
+
+static POWER: Power = Power { idle_calls: AtomicU32::new(0) };
+
+// after kernel.initialize(..) and before kernel.start()
+kernel.set_event_overrider(&POWER);
+```
+
+Both methods return `false` by default, so implement only what you need. Neither runs in a task: do not block,
+sleep or lock a mutex in them. `on_sleep` runs on the small stack of the idle context (raise
+`STK_SLEEP_TRAP_STACK_SIZE` in `stk_config.h` if it does more than this), `on_hard_fault` in the tick interrupt.
+
 ## Hard real-time
 
 With the feature `hrt` every task is periodic. Times are in ticks.
