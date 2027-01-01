@@ -1604,6 +1604,7 @@ private:
             ok &= (g_Pool->GetPeakUsedSize() == 0U);
             ok &= (g_Pool->GetAllocFailCount() == 0U);
             ok &= (g_Pool->GetMaxScanLength() == 0U);
+            ok &= (g_Pool->GetLargestRequest() == 0U);
 
             // one allocation: consumption includes the header, the list walk is at least one block long
             void *one = g_Pool->TryAlloc(_STK_POOL_BLK_PAYLOAD);
@@ -1645,6 +1646,7 @@ private:
 
             ok &= (g_Pool->TryAlloc(g_Pool->GetMaxRequest() + 1U) == nullptr);
             ok &= (g_Pool->GetAllocFailCount() == 2U);
+            ok &= (g_Pool->GetLargestRequest() == (g_Pool->GetMaxRequest() + 1U)); // failed requests count too
 
             void *blk = nullptr;
             const int64_t start = GetTimeNowMs();
@@ -1667,6 +1669,7 @@ private:
             ok &= (s4.allocated == 0U) && (s4.peak_allocated == cap) && (s4.min_ever_free == 0U);
             ok &= (s4.allocate_count == (1U + _STK_POOL_BLK_COUNT)) && (s4.free_count == (1U + _STK_POOL_BLK_COUNT));
             ok &= (s4.alloc_fail_count == 3U);
+            ok &= (g_Pool->GetLargestRequest() == (g_Pool->GetMaxRequest() + 1U)); // watermark is kept
             ok &= IsAllFree();
 
             printf("Diagnostics: peak=%d fails=%d max_scan=%d %s\n",

@@ -74,6 +74,24 @@ impl<T: Send, const N: usize> Pool<T, N> {
         // SAFETY: constructed object
         unsafe { ffi::stk_rs_pool_capacity(self.object.ptr()) }
     }
+
+    /// Number of blocks allocated now.
+    pub fn used(&'static self) -> usize {
+        // SAFETY: constructed object
+        unsafe { ffi::stk_rs_pool_used_count(self.object.ptr()) }
+    }
+
+    /// Highest number of blocks allocated at the same time.
+    pub fn peak_used(&'static self) -> usize {
+        // SAFETY: constructed object
+        unsafe { ffi::stk_rs_pool_peak_used(self.object.ptr()) }
+    }
+
+    /// Number of allocations which failed because no block was free (including timeouts).
+    pub fn alloc_failures(&'static self) -> usize {
+        // SAFETY: constructed object
+        unsafe { ffi::stk_rs_pool_alloc_failures(self.object.ptr()) }
+    }
 }
 
 /// Owner of a pool block. Drops the value and returns the block.

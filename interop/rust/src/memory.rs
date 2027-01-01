@@ -126,6 +126,19 @@ impl<const SIZE: usize> BytePool<SIZE> {
         // SAFETY: constructed object
         unsafe { ffi::stk_rs_bpool_peak_used(self.object.ptr()) }
     }
+
+    /// Number of requests which could not be satisfied (too large, exhausted, fragmented or timed out).
+    pub fn alloc_failures(&'static self) -> usize {
+        // SAFETY: constructed object
+        unsafe { ffi::stk_rs_bpool_alloc_failures(self.object.ptr()) }
+    }
+
+    /// Largest size in bytes ever requested, successful or not. Over-aligned [`Heap`] requests include
+    /// their alignment slack.
+    pub fn largest_request(&'static self) -> usize {
+        // SAFETY: constructed object
+        unsafe { ffi::stk_rs_bpool_largest_request(self.object.ptr()) }
+    }
 }
 
 /// Owner of a [`BytePool`] block. Drops the value and returns the block.

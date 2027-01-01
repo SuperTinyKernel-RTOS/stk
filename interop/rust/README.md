@@ -193,6 +193,8 @@ Not wrapped: `IEventOverrider::OnException` and `OnConfigureMpu`, `time::Stopwat
 
 Notes:
 
+- Pool statistics: `Pool` has `used`, `peak_used` and `alloc_failures`; `BytePool` has `peak_used`,
+  `alloc_failures` and `largest_request`.
 - `memory::Heap` never blocks and returns null when exhausted. Build with `alloc` in `-Zbuild-std` if you use that.
 - `tls` needs `STK_TLS_PREFER_REGISTER 0` on Cortex-M (the default). STK documents its memory-based slot as
   unsupported for unprivileged tasks.

@@ -373,9 +373,17 @@ fn checker(ctx: &'static Holder) {
             pool.try_alloc([3; 3]).is_err() && pool.available() == 0,
             "pool exhausted",
         );
+        check(
+            pool.used() == 2 && pool.peak_used() == 2 && pool.alloc_failures() == 1,
+            "pool statistics when full",
+        );
         check(a[2] == 1 && b[0] == 2, "pool blocks are distinct");
         drop((a, b));
         check(pool.available() == pool.capacity(), "pool refilled");
+        check(
+            pool.used() == 0 && pool.peak_used() == 2 && pool.alloc_failures() == 1,
+            "pool statistics are kept",
+        );
     }
 
     // go

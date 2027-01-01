@@ -470,6 +470,9 @@ void *stk_rs_pool_alloc(memory::BlockMemoryPool *p, uint32_t ticks)
 void stk_rs_pool_free(memory::BlockMemoryPool *p, void *block) { RequireKernel(); p->Free(block); }
 size_t stk_rs_pool_free_count(const memory::BlockMemoryPool *p) { return p->GetFreeCount(); }
 size_t stk_rs_pool_capacity(const memory::BlockMemoryPool *p) { return p->GetCapacity(); }
+size_t stk_rs_pool_used_count(const memory::BlockMemoryPool *p) { return p->GetUsedCount(); }
+size_t stk_rs_pool_peak_used(const memory::BlockMemoryPool *p) { return p->GetPeakUsedCount(); }
+size_t stk_rs_pool_alloc_failures(const memory::BlockMemoryPool *p) { return p->GetAllocFailCount(); }
 
 // ---- pipe ------------------------------------------------------------------
 void stk_rs_pipe_construct(void *mem, uint8_t *buf, size_t capacity, size_t element_size)
@@ -624,6 +627,8 @@ void stk_rs_bpool_info(const memory::BytePool *p, size_t *available, size_t *lar
     p->GetInfo(*available, *largest, *fragments);
 }
 size_t stk_rs_bpool_peak_used(const memory::BytePool *p) { return p->GetPeakUsedSize(); }
+size_t stk_rs_bpool_alloc_failures(const memory::BytePool *p) { return p->GetAllocFailCount(); }
+size_t stk_rs_bpool_largest_request(const memory::BytePool *p) { return p->GetLargestRequest(); }
 
 // ---- software timers -------------------------------------------------------
 void stk_rs_timer_host_construct(void *mem) { ::new (mem) time::TimerHost(); }

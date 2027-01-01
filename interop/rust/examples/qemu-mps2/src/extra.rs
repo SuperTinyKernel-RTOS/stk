@@ -289,6 +289,11 @@ pub fn run() {
             pool.info().available == empty.available && pool.peak_used() > 160,
             "byte pool refilled",
         );
+        // the timeout and the oversize request failed
+        check(
+            pool.alloc_failures() == 2 && pool.largest_request() == 4096,
+            "byte pool statistics",
+        );
     }
 
     // heap

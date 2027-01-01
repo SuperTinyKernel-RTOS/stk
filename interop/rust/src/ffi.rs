@@ -178,6 +178,9 @@ extern "C" {
     pub(crate) fn stk_rs_pool_free(p: *mut u8, block: *mut c_void);
     pub(crate) fn stk_rs_pool_free_count(p: *const u8) -> usize;
     pub(crate) fn stk_rs_pool_capacity(p: *const u8) -> usize;
+    pub(crate) fn stk_rs_pool_used_count(p: *const u8) -> usize;
+    pub(crate) fn stk_rs_pool_peak_used(p: *const u8) -> usize;
+    pub(crate) fn stk_rs_pool_alloc_failures(p: *const u8) -> usize;
 
     pub(crate) fn stk_rs_timer_host_construct(mem: *mut u8);
     #[cfg(not(feature = "hrt"))]
@@ -316,6 +319,8 @@ extern "C" {
         fragments: *mut usize,
     );
     pub(crate) fn stk_rs_bpool_peak_used(p: *const u8) -> usize;
+    pub(crate) fn stk_rs_bpool_alloc_failures(p: *const u8) -> usize;
+    pub(crate) fn stk_rs_bpool_largest_request(p: *const u8) -> usize;
 
     pub(crate) fn stk_rs_timer_host_initialize_polled(h: *mut u8);
     pub(crate) fn stk_rs_timer_host_process(h: *mut u8) -> u32;
