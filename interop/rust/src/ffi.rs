@@ -145,12 +145,49 @@ extern "C" {
 
     pub(crate) fn stk_rs_timer_host_construct(mem: *mut u8);
     #[cfg(not(feature = "hrt"))]
-    pub(crate) fn stk_rs_timer_host_initialize(h: *mut u8, mode: u32) -> i8;
+    pub(crate) fn stk_rs_timer_host_initialize(
+        h: *mut u8,
+        mode: u32,
+        config: *const crate::timer::RawConfig,
+    ) -> i8;
     pub(crate) fn stk_rs_timer_construct(mem: *mut u8, thunk: UserFn, arg: *const c_void);
     pub(crate) fn stk_rs_timer_start(h: *mut u8, t: *mut u8, delay: u32, period: u32) -> i8;
     pub(crate) fn stk_rs_timer_restart(h: *mut u8, t: *mut u8, delay: u32, period: u32) -> i8;
+    pub(crate) fn stk_rs_timer_start_or_reset(
+        h: *mut u8,
+        t: *mut u8,
+        delay: u32,
+        period: u32,
+    ) -> i8;
+    pub(crate) fn stk_rs_timer_start_sync(h: *mut u8, t: *mut u8, delay: u32, period: u32) -> i8;
+    pub(crate) fn stk_rs_timer_restart_sync(h: *mut u8, t: *mut u8, delay: u32, period: u32) -> i8;
+    pub(crate) fn stk_rs_timer_change_sync(h: *mut u8, t: *mut u8, delay: u32, period: u32) -> i8;
     pub(crate) fn stk_rs_timer_stop(h: *mut u8, t: *mut u8) -> i8;
+    pub(crate) fn stk_rs_timer_reset(h: *mut u8, t: *mut u8) -> i8;
+    pub(crate) fn stk_rs_timer_activate_sync(h: *mut u8, t: *mut u8) -> i8;
+    pub(crate) fn stk_rs_timer_stop_sync(h: *mut u8, t: *mut u8) -> i8;
+    pub(crate) fn stk_rs_timer_reset_sync(h: *mut u8, t: *mut u8) -> i8;
+    pub(crate) fn stk_rs_timer_set_period(h: *mut u8, t: *mut u8, period: u32) -> i8;
+    pub(crate) fn stk_rs_timer_set_period_sync(h: *mut u8, t: *mut u8, period: u32) -> i8;
+    pub(crate) fn stk_rs_timer_query(
+        h: *mut u8,
+        t: *mut u8,
+        active: *mut bool,
+        remaining: *mut u32,
+        delay: *mut u32,
+        period: *mut u32,
+    ) -> i8;
     pub(crate) fn stk_rs_timer_is_active(t: *const u8) -> bool;
+    pub(crate) fn stk_rs_timer_deadline(t: *const u8) -> i64;
+    pub(crate) fn stk_rs_timer_timestamp(t: *const u8) -> i64;
+    pub(crate) fn stk_rs_timer_period(t: *const u8) -> u32;
+    pub(crate) fn stk_rs_timer_delay(t: *const u8) -> u32;
+    pub(crate) fn stk_rs_timer_remaining(t: *const u8) -> u32;
+    pub(crate) fn stk_rs_timer_host_is_host_task(h: *mut u8, tid: usize) -> bool;
+    pub(crate) fn stk_rs_timer_host_is_empty(h: *const u8) -> bool;
+    pub(crate) fn stk_rs_timer_host_size(h: *const u8) -> usize;
+    pub(crate) fn stk_rs_timer_host_time_now(h: *const u8) -> i64;
+    pub(crate) fn stk_rs_timer_host_shutdown(h: *mut u8) -> i8;
 }
 
 extern "C" {

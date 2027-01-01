@@ -7,6 +7,7 @@ mod extra;
 #[cfg_attr(not(discovery), path = "semihosting.rs")]
 #[cfg_attr(discovery, path = "../../selftest-stm32f4-discovery/src/platform.rs")]
 mod platform;
+mod timers;
 
 use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use stk::kernel::{AddError, Kernel, Resume, Suspend, TaskState};
@@ -289,6 +290,7 @@ fn checker(ctx: &'static Holder) {
 
     check(thread::current() != victim.id(), "task id");
     extra::run();
+    timers::run();
     println!("PASS");
     platform::exit(0);
 }
@@ -313,7 +315,8 @@ fn main() -> ! {
     let kernel = Kernel::take().unwrap();
     assert!(Kernel::take().is_none());
     kernel.initialize(1000);
-    host.start_tasks(kernel, Access::Privileged);
+    host.start_tasks_with(kernel, Access::Privileged, timers::config());
+    timers::init(host);
     extra::init(kernel);
 
     let victim_task = VICTIM.spawn(Access::Privileged, victim);

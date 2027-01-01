@@ -93,6 +93,10 @@ kernel.start();
 | `memory::BlockMemoryPool` | `pool::Pool<T, N>` |
 | `time::TimerHost` | `timer::TimerHost`, `timer::Timer` |
 | `TimerHost::InitializePolled`, `Process` | `TimerHost::start_polled`, `process` |
+| `TimerHost::Config` | `timer::Config`, `timer::Stack`, `TimerHost::start_tasks_with` |
+| `TimerHost::Start`, `Restart`, `StartOrReset`, `Stop`, `Reset`, `SetPeriod` | `Timer::start`, `restart`, ... |
+| `TimerHost::StartSync`, ..., `ChangeSync`, `ActivateSync`, `QuerySync` | `Timer::start_sync`, ..., `change_sync`, `activate_sync`, `query` |
+| `TimerHost::Shutdown`, `IsHostTid`, `GetSize`, `GetTimeNow` | `TimerHost::shutdown`, `is_host_task`, `len`, `time_now` |
 | `sync::Pipe` | `sync::Pipe<T, N>` |
 | `sync::Barrier` | `sync::Barrier` |
 | `sync::FastMutex` | `sync::FastMutex<T>` |

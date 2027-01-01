@@ -533,9 +533,33 @@ size_t stk_rs_bpool_peak_used(const memory::BytePool *p) { return p->GetPeakUsed
 
 // ---- software timers -------------------------------------------------------
 void stk_rs_timer_host_construct(void *mem) { ::new (mem) time::TimerHost(); }
-int8_t stk_rs_timer_host_initialize(time::TimerHost *h, uint32_t mode)
+struct stk_rs_timer_config
 {
-    return static_cast<int8_t>(h->Initialize(s_kernel, static_cast<EAccessMode>(mode)));
+    int32_t       tick_weight;
+    int32_t       handler_weight;
+    uint32_t      tick_access;
+    Word         *tick_stack;         // nullptr: the host's own
+    size_t        tick_stack_words;
+    Word *const  *handler_stacks;     // nullptr: the host's own, else STK_TIMER_THREADS_COUNT stacks
+    size_t        handler_stack_words;
+};
+int8_t stk_rs_timer_host_initialize(time::TimerHost *h, uint32_t mode, const stk_rs_timer_config *c)
+{
+    time::TimerHost::Config cfg;
+    cfg.tick_weight     = c->tick_weight;
+    cfg.handler_weight  = c->handler_weight;
+    cfg.tick_mode       = static_cast<EAccessMode>(c->tick_access);
+    cfg.tick_stack      = c->tick_stack;
+    cfg.tick_stack_size = c->tick_stack_words;
+    if (c->handler_stacks != nullptr)
+    {
+        for (size_t i = 0U; i < STK_TIMER_THREADS_COUNT; ++i)
+        {
+            cfg.handler_stack[i] = c->handler_stacks[i];
+        }
+        cfg.handler_stack_size = c->handler_stack_words;
+    }
+    return static_cast<int8_t>(h->Initialize(s_kernel, static_cast<EAccessMode>(mode), cfg));
 }
 void stk_rs_timer_construct(void *mem, stk_rs::UserFn thunk, const void *arg) { ::new (mem) stk_rs::Timer(thunk, arg); }
 int8_t stk_rs_timer_start(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
@@ -548,8 +572,88 @@ int8_t stk_rs_timer_restart(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay
     RequireKernel();
     return static_cast<int8_t>(h->Restart(*t, delay, period));
 }
-int8_t stk_rs_timer_stop(time::TimerHost *h, stk_rs::Timer *t) { RequireKernel(); return static_cast<int8_t>(h->Stop(*t)); }
+int8_t stk_rs_timer_start_or_reset(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->StartOrReset(*t, delay, period));
+}
+int8_t stk_rs_timer_stop(time::TimerHost *h, stk_rs::Timer *t)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->Stop(*t));
+}
+int8_t stk_rs_timer_reset(time::TimerHost *h, stk_rs::Timer *t)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->Reset(*t));
+}
+int8_t stk_rs_timer_set_period(time::TimerHost *h, stk_rs::Timer *t, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->SetPeriod(*t, period));
+}
+int8_t stk_rs_timer_start_sync(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->StartSync(*t, delay, period));
+}
+int8_t stk_rs_timer_restart_sync(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->RestartSync(*t, delay, period));
+}
+int8_t stk_rs_timer_change_sync(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->ChangeSync(*t, delay, period));
+}
+int8_t stk_rs_timer_activate_sync(time::TimerHost *h, stk_rs::Timer *t)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->ActivateSync(*t));
+}
+int8_t stk_rs_timer_stop_sync(time::TimerHost *h, stk_rs::Timer *t)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->StopSync(*t));
+}
+int8_t stk_rs_timer_reset_sync(time::TimerHost *h, stk_rs::Timer *t)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->ResetSync(*t));
+}
+int8_t stk_rs_timer_set_period_sync(time::TimerHost *h, stk_rs::Timer *t, uint32_t period)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->SetPeriodSync(*t, period));
+}
+int8_t stk_rs_timer_query(time::TimerHost *h, stk_rs::Timer *t, bool *active, uint32_t *remaining,
+                          uint32_t *delay, uint32_t *period)
+{
+    RequireKernel();
+    time::TimerHost::TimerInfo info = {};
+    const time::TimerHost::EResult result = h->QuerySync(*t, info);
+    *active    = info.active;
+    *remaining = info.remaining;
+    *delay     = info.delay;
+    *period    = info.period;
+    return static_cast<int8_t>(result);
+}
 bool stk_rs_timer_is_active(const stk_rs::Timer *t) { return t->IsActive(); }
+int64_t stk_rs_timer_deadline(const stk_rs::Timer *t) { return t->GetDeadline(); }
+int64_t stk_rs_timer_timestamp(const stk_rs::Timer *t) { return t->GetTimestamp(); }
+uint32_t stk_rs_timer_period(const stk_rs::Timer *t) { return t->GetPeriod(); }
+uint32_t stk_rs_timer_delay(const stk_rs::Timer *t) { return t->GetDelay(); }
+uint32_t stk_rs_timer_remaining(const stk_rs::Timer *t) { RequireKernel(); return t->GetRemainingTicks(); }
+bool stk_rs_timer_host_is_host_task(time::TimerHost *h, uintptr_t tid) { return h->IsHostTid(TId(tid)); }
+bool stk_rs_timer_host_is_empty(const time::TimerHost *h) { return h->IsEmpty(); }
+size_t stk_rs_timer_host_size(const time::TimerHost *h) { return h->GetSize(); }
+int64_t stk_rs_timer_host_time_now(const time::TimerHost *h) { return h->GetTimeNow(); }
+int8_t stk_rs_timer_host_shutdown(time::TimerHost *h)
+{
+    RequireKernel();
+    return static_cast<int8_t>(h->Shutdown());
+}
 void stk_rs_timer_host_initialize_polled(time::TimerHost *h) { h->InitializePolled(); }
 uint32_t stk_rs_timer_host_process(time::TimerHost *h)
 {
