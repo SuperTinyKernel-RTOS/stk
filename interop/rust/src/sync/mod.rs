@@ -36,6 +36,6 @@ pub use reentrant::{ReentrantSpinLock, ReentrantSpinLockGuard};
 #[cfg(feature = "sync")]
 pub use rwlock::{ReadGuard, RwLock, WriteGuard};
 #[cfg(feature = "sync")]
-pub use signal::{Event, EventFlags, FlagsOptions, Semaphore};
+pub use signal::{Event, EventFlags, FlagsOptions, Semaphore, SyncContext};
 #[cfg(feature = "sync")]
 pub use unfair::{UnfairFastMutex, UnfairFastMutexGuard, UnfairMutex, UnfairMutexGuard};

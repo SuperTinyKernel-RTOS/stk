@@ -14,10 +14,11 @@ use stk::kernel::{AddError, Kernel, Resume, Suspend, TaskState};
 use stk::pool::Pool;
 use stk::sync::{
     Condvar, Event, EventFlags, FlagsOptions, Mutex, Queue, RwLock, Semaphore, SpinLock,
+    SyncContext,
 };
 use stk::task::{Access, Task, TaskRef};
 use stk::timer::{Callback, Timer, TimerArgs, TimerHost};
-use stk::{thread, Static, WaitError};
+use stk::{thread, Static, WaitError, WAIT_INFINITE};
 
 #[no_mangle]
 #[allow(non_upper_case_globals)]
@@ -30,6 +31,9 @@ static QUEUE: Static<Queue<u32, 4>> = Static::new();
 static DONE: Static<Semaphore> = Static::new();
 static START: Static<Event> = Static::new();
 static FLAGS: Static<EventFlags> = Static::new();
+static MEETING: Static<EventFlags> = Static::new();
+static GROUP: Static<SyncContext> = Static::new();
+static SOLO: Static<SyncContext> = Static::new();
 static READY: Static<Mutex<bool>> = Static::new();
 static READY_CV: Static<Condvar> = Static::new();
 static TABLE: Static<RwLock<[u32; 4]>> = Static::new();
@@ -44,6 +48,7 @@ static TIMER_CB: Callback<AtomicU32> = Callback {
     param: &TIMER_HITS,
 };
 static SUM: AtomicU32 = AtomicU32::new(0);
+static MET: AtomicU32 = AtomicU32::new(0);
 static CANCELED: AtomicU32 = AtomicU32::new(0);
 
 static PRODUCER: Static<Task<256>> = Static::new();
@@ -82,6 +87,17 @@ fn bump() {
     }
 }
 
+/// Producer (bit 0), consumer (bit 1) and checker (bit 2) meet twice.
+fn meet(bit: u32) {
+    let (flags, group) = (MEETING.get().unwrap(), GROUP.get().unwrap());
+    for _ in 0..2 {
+        let all = flags.sync(group, bit, 0b111, WAIT_INFINITE);
+        if all == Ok(0b111) {
+            MET.fetch_add(1, SeqCst);
+        }
+    }
+}
+
 fn producer(_: &'static ()) {
     START.get().unwrap().wait().unwrap();
     for i in 1..=ROUNDS {
@@ -90,6 +106,7 @@ fn producer(_: &'static ()) {
     bump();
     FLAGS.get().unwrap().set(0b001).unwrap();
     DONE.get().unwrap().release();
+    meet(0b001);
 }
 
 fn consumer(_: &'static ()) {
@@ -100,6 +117,7 @@ fn consumer(_: &'static ()) {
     bump();
     FLAGS.get().unwrap().set(0b010).unwrap();
     DONE.get().unwrap().release();
+    meet(0b010);
 }
 
 fn worker(_: &'static ()) {
@@ -165,6 +183,49 @@ fn check_exited(kernel: Kernel, victim: TaskRef) {
         kernel.tasks::<8>().len() == all && kernel.tasks::<5>().len() == 5,
         "free slots are skipped",
     );
+}
+
+#[inline(never)]
+fn check_try_lock() {
+    let table = TABLE.get().unwrap();
+    {
+        let _reader = table.try_read();
+        check(
+            _reader.is_some() && table.try_read().is_some(),
+            "try_read shares",
+        );
+        check(table.try_write().is_none(), "try_write with a reader");
+    }
+    {
+        let writer = table.try_write();
+        check(writer.is_some(), "try_write");
+        check(
+            table.try_read().is_none() && table.try_write().is_none(),
+            "try lock with a writer",
+        );
+    }
+    check(table.try_read().is_some(), "released");
+}
+
+#[inline(never)]
+fn check_sync_alone() {
+    // an own group: tasks released above may still have to read the result from theirs
+    let (flags, group) = (MEETING.get().unwrap(), SOLO.get().unwrap());
+    check(flags.get() == 0, "rendezvous clears its flags");
+    check(
+        flags.sync(group, 0b1000, 0b1000, stk::NO_WAIT) == Ok(0b1000) && flags.get() == 0,
+        "rendezvous of one",
+    );
+    check(
+        flags.sync(group, 0b001, 0b011, 3) == Err(WaitError::Timeout),
+        "rendezvous timeout",
+    );
+    check(flags.get() == 0b001, "arrival flag stays set");
+    check(
+        flags.sync(group, 0, 0, 0) == Err(WaitError::Failed),
+        "nothing to wait for",
+    );
+    flags.clear(0b001).unwrap();
 }
 
 fn checker(ctx: &'static Holder) {
@@ -268,6 +329,12 @@ fn checker(ctx: &'static Holder) {
         check(*held == 1 && spin.try_lock().is_none(), "spin lock");
     }
     check(TABLE.get().unwrap().read()[2] == 7, "rwlock");
+    check_try_lock();
+    thread::sleep(3); // producer and consumer wait in the rendezvous
+    meet(0b100);
+    thread::sleep(3);
+    check(MET.load(SeqCst) == 6, "rendezvous");
+    check_sync_alone();
     check(
         thread::critical_section(|| 41) + 1 == 42,
         "critical section",
@@ -303,6 +370,9 @@ fn main() -> ! {
     DONE.init((0, 3));
     START.init((true, false));
     FLAGS.init(0);
+    MEETING.init(0);
+    GROUP.init(());
+    SOLO.init(());
     READY.init(false);
     READY_CV.init(());
     TABLE.init([0; 4]);

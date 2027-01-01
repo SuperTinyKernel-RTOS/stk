@@ -97,6 +97,8 @@ kernel.start();
 | `TimerHost::Start`, `Restart`, `StartOrReset`, `Stop`, `Reset`, `SetPeriod` | `Timer::start`, `restart`, ... |
 | `TimerHost::StartSync`, ..., `ChangeSync`, `ActivateSync`, `QuerySync` | `Timer::start_sync`, ..., `change_sync`, `activate_sync`, `query` |
 | `TimerHost::Shutdown`, `IsHostTid`, `GetSize`, `GetTimeNow` | `TimerHost::shutdown`, `is_host_task`, `len`, `time_now` |
+| `EventFlags::Sync`, `SyncContext` | `sync::EventFlags::sync`, `sync::SyncContext` |
+| `RWMutex::TryReadLock`, `TryLock` | `sync::RwLock::try_read`, `try_write` |
 | `sync::Pipe` | `sync::Pipe<T, N>` |
 | `sync::Barrier` | `sync::Barrier` |
 | `sync::FastMutex` | `sync::FastMutex<T>` |

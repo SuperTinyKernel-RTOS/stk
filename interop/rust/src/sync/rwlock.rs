@@ -1,5 +1,5 @@
 use crate::cell::{Construct, Opaque};
-use crate::{ffi, layout, wait_result, Ticks, WaitError, WAIT_INFINITE};
+use crate::{ffi, layout, wait_result, Ticks, WaitError, NO_WAIT, WAIT_INFINITE};
 use core::cell::UnsafeCell;
 use core::marker::PhantomData;
 use core::ops::{Deref, DerefMut};
@@ -43,6 +43,16 @@ impl<T> RwLock<T> {
             lock: self,
             _not_send: PhantomData,
         })
+    }
+
+    /// Read lock without waiting, `None` while a writer holds or waits for the lock.
+    pub fn try_read(&'static self) -> Option<ReadGuard<T>> {
+        self.read_for(NO_WAIT).ok()
+    }
+
+    /// Write lock without waiting, `None` while the lock is held.
+    pub fn try_write(&'static self) -> Option<WriteGuard<T>> {
+        self.write_for(NO_WAIT).ok()
     }
 
     /// # Panics

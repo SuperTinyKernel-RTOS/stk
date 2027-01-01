@@ -97,6 +97,15 @@ extern "C" {
     pub(crate) fn stk_rs_event_pulse(e: *mut u8);
     pub(crate) fn stk_rs_event_wait(e: *mut u8, ticks: u32) -> i8;
 
+    pub(crate) fn stk_rs_flags_context_construct(mem: *mut u8);
+    pub(crate) fn stk_rs_flags_sync(
+        f: *mut u8,
+        ctx: *mut u8,
+        set_flags: u32,
+        wait_flags: u32,
+        ticks: u32,
+        actual: *mut u32,
+    ) -> i8;
     pub(crate) fn stk_rs_flags_construct(mem: *mut u8, initial: u32);
     pub(crate) fn stk_rs_flags_set(f: *mut u8, flags: u32) -> u32;
     pub(crate) fn stk_rs_flags_clear(f: *mut u8, flags: u32) -> u32;

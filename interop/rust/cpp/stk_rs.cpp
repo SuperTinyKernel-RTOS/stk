@@ -327,6 +327,14 @@ int8_t stk_rs_flags_wait(stk_rs::EventFlags *f, uint32_t flags, uint32_t options
     return static_cast<int8_t>(f->WaitEx(flags, options, ToTimeout(ticks), *actual));
 }
 
+void stk_rs_flags_context_construct(void *mem) { ::new (mem) stk_rs::EventFlags::SyncContext(); }
+int8_t stk_rs_flags_sync(stk_rs::EventFlags *f, stk_rs::EventFlags::SyncContext *ctx, uint32_t set_flags,
+                         uint32_t wait_flags, uint32_t ticks, uint32_t *actual)
+{
+    RequireKernel();
+    return static_cast<int8_t>(f->Sync(*ctx, set_flags, wait_flags, ToTimeout(ticks), *actual));
+}
+
 // ---- condition variable ----------------------------------------------------
 void stk_rs_cv_construct(void *mem) { ::new (mem) sync::ConditionVariable(); }
 int8_t stk_rs_cv_wait(sync::ConditionVariable *cv, sync::Mutex *m, uint32_t ticks)

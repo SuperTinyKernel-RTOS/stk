@@ -31,6 +31,7 @@ void stk_rs_layout_probe()
     STK_RS_LAYOUT("REENTRANT_SPINLOCK", stk::sync::SpinLock);
     STK_RS_LAYOUT("BYTE_POOL", stk::memory::BytePool);
     STK_RS_CONST("BYTE_POOL_ALIGN", stk::memory::BytePool::BLOCK_ALIGN);
+    STK_RS_LAYOUT("SYNC_CONTEXT", stk_rs::EventFlags::SyncContext);
     STK_RS_LAYOUT("TIMER", stk_rs::Timer);
     STK_RS_LAYOUT("TIMER_HOST", stk::time::TimerHost);
     STK_RS_CONST("TIMER_HOST_TASKS", stk::time::TimerHost::TASK_COUNT);

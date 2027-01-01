@@ -112,6 +112,24 @@ pub struct FlagsOptions {
     pub keep: bool,
 }
 
+/// State of one [`EventFlags::sync`] rendezvous group (`EventFlagsT::SyncContext`). Share one between all tasks
+/// which meet, e.g. next to the flags; independent groups use separate ones. Argument of `init`: `()`.
+pub struct SyncContext {
+    object: Opaque<{ layout::SYNC_CONTEXT }>,
+}
+
+// SAFETY: the C++ code accesses it in critical sections only
+unsafe impl Sync for SyncContext {}
+
+// SAFETY: the only field is initialized
+unsafe impl Construct for SyncContext {
+    type Args = ();
+    unsafe fn construct(slot: *mut Self, (): ()) {
+        // SAFETY: `slot` is valid for writes
+        unsafe { ffi::stk_rs_flags_context_construct(Opaque::raw(addr_of_mut!((*slot).object))) }
+    }
+}
+
 /// `stk::sync::EventFlagsT<uint32_t>`. Bit 31 is reserved. Argument of `init`: initial flags.
 pub struct EventFlags {
     object: Opaque<{ layout::EVENT_FLAGS }>,
@@ -148,6 +166,36 @@ impl EventFlags {
     pub fn get(&'static self) -> u32 {
         // SAFETY: constructed object
         unsafe { ffi::stk_rs_flags_get(self.object.ptr()) }
+    }
+
+    /// Rendezvous of tasks (`EventFlagsT::Sync`): sets `set_flags`, then waits until all of `wait_flags` are set.
+    /// Whoever completes the set clears `wait_flags` once and releases every task waiting in `sync` with the
+    /// same `group`. All of them must pass the same `wait_flags`; `set_flags` of 0 waits without contributing.
+    ///
+    /// Returns the flags as they were at completion, before clearing; if the group completes again before a
+    /// released task runs, that task gets the later value. Flags set by a call which then times out
+    /// stay set. [`WaitError::Failed`] without setting anything if `wait_flags` is 0, bit 31 is used, or an ISR
+    /// passes a timeout other than [`crate::NO_WAIT`].
+    pub fn sync(
+        &'static self,
+        group: &'static SyncContext,
+        set_flags: u32,
+        wait_flags: u32,
+        ticks: Ticks,
+    ) -> Result<u32, WaitError> {
+        let mut actual = 0;
+        // SAFETY: constructed objects, valid out pointer
+        wait_result(unsafe {
+            ffi::stk_rs_flags_sync(
+                self.object.ptr(),
+                group.object.ptr(),
+                set_flags,
+                wait_flags,
+                ticks,
+                &mut actual,
+            )
+        })?;
+        Ok(actual)
     }
 
     /// Waits for flags. Returns the value which satisfied the wait.
