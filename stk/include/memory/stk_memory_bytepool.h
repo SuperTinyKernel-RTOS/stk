@@ -410,6 +410,15 @@ public:
     */
     size_t GetPeakUsedSize() const { return m_stats.peak_allocated; }
 
+    /*! \brief     Get the largest payload size (bytes) ever requested from the pool.
+        \details   Counts every request with a non-zero size made on a valid pool, whether it succeeded or
+                   not, so a request larger than \c GetMaxRequest() is visible here too. The value is the
+                   size passed by the caller, without the block header, guard word or alignment padding.
+        \return    Size in bytes, 0 if nothing was requested yet.
+        \note      ISR-safe on targets where an aligned \c size_t read is a single instruction.
+    */
+    size_t GetLargestRequest() const { return m_largest_request; }
+
     /*! \brief     Verify that the backing storage is valid and the pool is ready for use.
         \details   Always \c true for pools constructed with sufficiently large external storage.
                    For heap-constructed pools, \c false if the allocation failed. \c false as well
@@ -516,6 +525,17 @@ private:
     */
     void Init();
 
+    /*! \brief     Update the largest request watermark.
+        \note      Caller must hold a critical section.
+    */
+    void RecordRequest(size_t size)
+    {
+        if (size > m_largest_request)
+        {
+            m_largest_request = size;
+        }
+    }
+
     /*! \brief     Get the header of the block that follows \a h.
         \note      The result may equal \c m_end, which must not be dereferenced.
     */
@@ -580,6 +600,7 @@ private:
     size_t                   m_storage_size;   //!< size of the raw storage in bytes
     MemoryAllocator::Stats   m_stats;          //!< live statistics: bytes of used blocks (headers included), watermark, counters
     size_t                   m_max_scan;       //!< longest block-list walk of a single allocation
+    volatile size_t          m_largest_request; //!< largest payload size ever requested
     bool                     m_storage_owned;  //!< true -> storage is heap-allocated; free in destructor
 };
 
@@ -596,6 +617,7 @@ inline BytePool::BytePool(uint8_t *storage, size_t storage_size, const char *nam
   m_storage_size(storage_size),
   m_stats(storage_size),
   m_max_scan(0U),
+  m_largest_request(0U),
   m_storage_owned(false)
 {
     STK_ASSERT(storage != nullptr);
@@ -620,6 +642,7 @@ inline BytePool::BytePool(size_t storage_size, const char *name)
   m_storage_size(HeapSize(storage_size)),
   m_stats(storage_size),
   m_max_scan(0U),
+  m_largest_request(0U),
   m_storage_owned(true)
 {
     STK_ASSERT(storage_size >= MIN_BLOCK_SIZE);
@@ -684,6 +707,7 @@ inline EWaitResult BytePool::TimedAllocEx(void **block, size_t size, Timeout tim
             {
                 const hw::CriticalSection::ScopedLock cs_;
 
+                RecordRequest(size);
                 m_stats.RecordAllocFail();
             }
         }
@@ -693,6 +717,9 @@ inline EWaitResult BytePool::TimedAllocEx(void **block, size_t size, Timeout tim
 
             // safe from overflow: size <= GetMaxRequest() <= POOL_SIZE_MAX - HEADER_SIZE - GUARD_SIZE
             const size_t need = RequiredSize(size);
+
+            // recorded before waiting: the pool may be gone when the wait ends
+            RecordRequest(size);
 
             const bool timed_wait = (timeout_ticks != WAIT_INFINITE) && (timeout_ticks != NO_WAIT);
 

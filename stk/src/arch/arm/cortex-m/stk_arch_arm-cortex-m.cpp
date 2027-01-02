@@ -359,10 +359,8 @@ enum ESvcCommandId : uint8_t
 #if STK_MPU
    extern char __stk_mpu_shared_code_start[];
    extern char __stk_mpu_shared_code_end[];
-   #if defined(DEBUG) || defined(_DEBUG)
    extern char __stk_mpu_shared_data_start[];
    extern char __stk_mpu_shared_data_end[];
-   #endif
 #endif
 
 /*! \var    g_StkLastPanicId
@@ -1736,8 +1734,10 @@ void ConfigureStatic(const MpuRegionConfig cfg_list[], size_t cfg_count, uint32_
     \param[in] overrider: Event overrider interface pointer.
     \param[in] non_secure: (ARMv8-M TrustZone) Target MPU_NS alias when true; ignored on ARMv7-M.
 */
+#if STK_MPU_STACK_GUARD
 void ConfigureDynamic(TaskMpu &task_mpu, const struct MpuRegionConfig cfg_list[], const size_t cfg_count,
     IPlatform::IEventOverrider *overrider, bool non_secure);
+#endif // STK_MPU_STACK_GUARD
 
 /*! \brief     Write a computed region descriptor to a live MPU region slot.
     \details   Sets MPU->RNR = index, then writes reg.addr to MPU->RBAR and reg.attr to
@@ -4360,7 +4360,7 @@ class KernelServiceSvcProxy final : public stk::IKernelService
 public:
     /*! \brief Default constructor.
     */
-    explicit KernelServiceSvcProxy() : IKernelService()
+    explicit constexpr KernelServiceSvcProxy() : IKernelService()
     {}
 
     /*! \brief Destructor.
@@ -5034,6 +5034,7 @@ void hw_int::pmsa::ConfigureStatic(const MpuRegionConfig cfg_list[], size_t cfg_
     Enable(true, control_flags, non_secure);
 }
 
+#if STK_MPU_STACK_GUARD
 void hw_int::pmsa::ConfigureDynamic(TaskMpu &task_mpu, const struct MpuRegionConfig cfg_list[],
     const size_t cfg_count, IPlatform::IEventOverrider *overrider, bool non_secure)
 {
@@ -5078,6 +5079,7 @@ void hw_int::pmsa::ConfigureDynamic(TaskMpu &task_mpu, const struct MpuRegionCon
             static_cast<uint32_t>(region_idx + task_idx));
     }
 }
+#endif // STK_MPU_STACK_GUARD
 
 // ############################################################################
 #endif // STK_MPU

@@ -27,6 +27,7 @@ option(BUILD_C_IFACE                  "Build C interface"                     OF
 option(BUILD_EXAMPLES                 "Build Examples"                        OFF)
 option(BUILD_BENCHMARK                "Build Benchmarks"                      OFF)
 option(BUILD_TESTS                    "Build Tests"                           OFF)
+option(BUILD_RUST                     "Build and test the Rust examples (requires cargo)" OFF)
 option(BUILD_DOC                      "Build Documentation"                   OFF)
 option(BUILD_PLATFORMIO_PACKAGES      "Add target 'pio_packages' which builds the PlatformIO packages (requires PlatformIO Core)" OFF)
 
@@ -49,9 +50,9 @@ endif()
 # note: ARM_CORTEX_A, ARM_CORTEX_R and RISCV are set by the toolchain files
 # ==============================================================================
 cmake_dependent_option(QEMU_SHOW_GUI  "Show the board GUI of qemu-system-gnuarmeclipse (requires a desktop session)" OFF
-    "VENDOR_STM32;NOT TARGET_CORTEX_M7" OFF)
+    "VENDOR_STM32 OR BUILD_RUST;NOT TARGET_CORTEX_M7" OFF)
 cmake_dependent_option(QEMU_ARM_DOWNLOAD "Download xPack QEMU Arm if QEMU is not found (STM32, Cortex-A, Cortex-R)" OFF
-    "VENDOR_STM32 OR ARM_CORTEX_A OR _stk_arm_r_qemu" OFF)
+    "VENDOR_STM32 OR ARM_CORTEX_A OR _stk_arm_r_qemu OR BUILD_RUST" OFF)
 cmake_dependent_option(QEMU_RISCV_DOWNLOAD "Download xPack QEMU RISC-V if QEMU is not found" OFF
     "_stk_riscv" OFF)
 
@@ -332,6 +333,10 @@ if (BUILD_BENCHMARK)
 endif()
 if (BUILD_TESTS)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test)
+endif()
+if (BUILD_RUST)
+    enable_testing() # must be called at the top level for ctest to see the tests
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/interop/rust)
 endif()
 if (BUILD_DOC)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/build/doc)

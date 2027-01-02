@@ -1,0 +1,28 @@
+[package]
+name = "stk"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rust interface of SuperTinyKernel (STK) RTOS over its native C++ API"
+links = "stk"
+build = "build.rs"
+rust-version = "1.77"
+
+[features]
+default = ["sync"]
+# Kernel modes (stk::EKernelMode). Without "dynamic" the kernel is KERNEL_STATIC.
+dynamic = []
+hrt = []
+sync = []          # KERNEL_SYNC: required by stk::sync, stk::memory, stk::pool and stk::timer
+external-tick = [] # STK_EXTERNAL_TICK=1: the application drives the tick, see stk::tick
+tickless = []      # requires STK_TICKLESS_IDLE=1 in stk_config.h
+timeslice = []
+tls = []           # STK_TLS=1: stk::tls
+telemetry = []     # KERNEL_TELEMETRY: Kernel::task_state()
+mpu = []           # STK_MPU=1: stk::mpu (Arm Cortex-M with an MPU)
+mpu-stack-guard = ["mpu"] # STK_MPU_STACK_GUARD=1: per-task regions, stk::mpu::Task
+
+[dependencies]
+
+[build-dependencies]
+cc = "1"

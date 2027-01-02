@@ -1,0 +1,32 @@
+[package]
+name = "stk-selftest-stm32f4-discovery"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "stk-selftest-stm32f4-discovery"
+# the tests themselves; src/platform.rs is what differs on the board
+path = "../qemu-mps2/src/main.rs"
+
+[dependencies]
+stk = { path = "../..", features = ["dynamic", "telemetry", "tls"] }
+cortex-m-rt = "0.7"
+
+[features]
+# for emulators: use semihosting although no debugger is visible to the firmware
+qemu = []
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = 2
+panic = "abort"
+
+[profile.dev]
+# the task stacks are too small for unoptimized code
+opt-level = 1
+panic = "abort"
+
+[workspace]
