@@ -53,6 +53,19 @@ public:
           m_exit(nullptr), m_exit_fn(nullptr), m_exit_arg(nullptr)
     {}
 
+#if STK_ARCH_CPU_COUNT > 1
+    //! AMP: the first core which adds the task owns it for good, two kernels must never share a stack.
+    bool BindToCore(uint8_t core)
+    {
+        const stk::hw::CriticalSection::ScopedLock guard;
+        if (m_core == NO_CORE)
+        {
+            m_core = core;
+        }
+        return (m_core == core);
+    }
+#endif
+
 #if STK_MPU
     //! Gives the task its MPU regions and the stack guard. Before the task is added.
     void SetMpuRegions(const stk::MpuRegionConfig *regions, size_t count)
@@ -86,6 +99,10 @@ public:
     }
 
 private:
+#if STK_ARCH_CPU_COUNT > 1
+    static const uint8_t NO_CORE = 0xFFU;
+    uint8_t m_core = NO_CORE;
+#endif
     void Run() override { m_thunk(m_fn, m_arg); }
     void OnExit() override // dynamic only, storage is static so nothing to release
     {

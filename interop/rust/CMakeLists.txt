@@ -46,7 +46,7 @@ if (QEMU_SHOW_GUI)
 endif()
 
 # stk_add_rust_example(<name> DIR <folder in examples/> BIN <binary> TRIPLE <rust target>
-#                      MACHINE <discovery | mps2> [TEST] [ENV <cmake -E env args>] [FEATURES <list>] [OPTIONS <cargo args>])
+#                      MACHINE <discovery | mps2 | mps2-amp> [TEST] [ENV <cmake -E env args>] [FEATURES <list>] [OPTIONS <cargo args>])
 function(stk_add_rust_example name)
     cmake_parse_arguments(A "TEST" "DIR;BIN;TRIPLE;MACHINE" "ENV;FEATURES;OPTIONS" ${ARGN})
 
@@ -79,6 +79,9 @@ function(stk_add_rust_example name)
                  --semihosting-config enable=on,target=native --image ${_elf})
     elseif (A_MACHINE STREQUAL "mps2" AND QEMU_SYSTEM_ARM_EXECUTABLE)
         set(_run ${QEMU_SYSTEM_ARM_EXECUTABLE} -machine mps2-an385 -cpu cortex-m3 -nographic
+                 -semihosting-config enable=on,target=native -kernel ${_elf})
+    elseif (A_MACHINE STREQUAL "mps2-amp" AND QEMU_SYSTEM_ARM_EXECUTABLE)
+        set(_run ${QEMU_SYSTEM_ARM_EXECUTABLE} -machine mps2-an521 -nographic
                  -semihosting-config enable=on,target=native -kernel ${_elf})
     elseif (A_MACHINE)
         message(STATUS "stk: Rust: no QEMU for '${name}', it is built only (set QEMU_ARM_PATH or QEMU_ARM_DOWNLOAD=ON)")
@@ -132,6 +135,9 @@ if (EXISTS "${STK_RUST_CMSIS_DIR}/core_cm3.h")
     # MPU: unprivileged tasks, per-task regions, stack guard and the faults they raise
     stk_add_rust_example(rust-mpu-mps2 DIR qemu-mps2-mpu BIN stk-qemu-mps2-mpu
         TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)
+    # two cores (Cortex-M33), each with its own kernel
+    stk_add_rust_example(rust-amp-mps2 DIR qemu-mps2-amp BIN stk-qemu-mps2-amp
+        TRIPLE thumbv8m.main-none-eabi MACHINE mps2-amp ENV ${_mps2_env} TEST)
     # hard real-time: rate-monotonic with schedulability analysis, and earliest deadline first
     stk_add_rust_example(rust-hrt-mps2 DIR qemu-mps2-hrt BIN stk-qemu-mps2-hrt
         TRIPLE thumbv7m-none-eabi MACHINE mps2 ENV ${_mps2_env} TEST)

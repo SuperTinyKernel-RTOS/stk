@@ -1,4 +1,4 @@
-name: Test - Rust (QEMU, Arm Cortex-M3,M4)
+name: Test - Rust (QEMU, Arm Cortex-M3,M4,M33)
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
         fetch-depth: 0
 
     - name: Install Rust targets
-      run: rustup target add thumbv7m-none-eabi thumbv7em-none-eabi thumbv7em-none-eabihf
+      run: rustup target add thumbv7m-none-eabi thumbv7em-none-eabi thumbv7em-none-eabihf thumbv8m.main-none-eabi
 
     - name: Fetch CMSIS headers
       run: python3 deps/scripts/fetch_deps.py stm32-f4

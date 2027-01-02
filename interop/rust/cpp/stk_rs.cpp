@@ -8,6 +8,7 @@
  * License: MIT License, see LICENSE for a full text.
  */
 #include "stk_rs_types.h"
+#include "arch/stk_arch_common.h" // STK_ARCH_GET_CPU_ID
 #include <new>
 
 using namespace stk;
@@ -18,11 +19,30 @@ namespace {
 
 typedef Kernel<STK_RS_MODE, STK_RS_MAX_TASKS, STK_RS_STRATEGY, PlatformDefault> KernelType;
 
-// constructed on request in static storage: a Rust firmware does not necessarily run C++ static constructors
-alignas(KernelType) uint8_t s_kernel_mem[sizeof(KernelType)];
-KernelType *s_kernel = nullptr;
+// AMP: every core runs its own kernel instance, single-core builds have one
+constexpr size_t CPU_COUNT = STK_ARCH_CPU_COUNT;
 
-alignas(stk_rs::EventOverrider) uint8_t s_overrider_mem[sizeof(stk_rs::EventOverrider)];
+inline size_t CpuId() { return ((CPU_COUNT > 1U) ? static_cast<size_t>(STK_ARCH_GET_CPU_ID()) : 0U); }
+
+// constructed on request in static storage: a Rust firmware does not necessarily run C++ static constructors
+alignas(KernelType) uint8_t s_kernel_mem[CPU_COUNT][sizeof(KernelType)];
+KernelType *s_kernels[CPU_COUNT] = {};
+
+alignas(stk_rs::EventOverrider) uint8_t s_overrider_mem[CPU_COUNT][sizeof(stk_rs::EventOverrider)];
+
+// kernel of the calling core, nullptr if it has none
+inline KernelType *FindKernel() { return s_kernels[CpuId()]; }
+
+// a Rust Kernel handle may have travelled to a core which did not create a kernel of its own
+inline KernelType *ThisKernel()
+{
+    KernelType *const kernel = FindKernel();
+    if ((CPU_COUNT > 1U) && (kernel == nullptr))
+    {
+        stk_rs_no_kernel();
+    }
+    return kernel;
+}
 
 inline Timeout ToTimeout(uint32_t ticks)
 {
@@ -39,7 +59,8 @@ inline void RequireKernel()
         return;
     }
 #endif
-    if ((s_kernel == nullptr) || (s_kernel->GetState() == IKernel::KSTATE_INACTIVE))
+    const KernelType *const kernel = FindKernel();
+    if ((kernel == nullptr) || (kernel->GetState() == IKernel::KSTATE_INACTIVE))
     {
         stk_rs_no_kernel();
     }
@@ -74,20 +95,21 @@ void stk_rs_release(uint8_t *flag)
 }
 
 // ---- kernel ----------------------------------------------------------------
-void stk_rs_kernel_create() { s_kernel = ::new (s_kernel_mem) KernelType(); }
-void stk_rs_kernel_initialize(uint32_t period_us) { s_kernel->Initialize(period_us); }
-void stk_rs_kernel_start() { s_kernel->Start(); }
+uint32_t stk_rs_cpu_id() { return static_cast<uint32_t>(CpuId()); }
+void stk_rs_kernel_create() { s_kernels[CpuId()] = ::new (s_kernel_mem[CpuId()]) KernelType(); }
+void stk_rs_kernel_initialize(uint32_t period_us) { ThisKernel()->Initialize(period_us); }
+void stk_rs_kernel_start() { ThisKernel()->Start(); }
 void stk_rs_kernel_set_event_overrider(stk_rs::EventOverrider::SleepFn sleep,
                                        stk_rs::EventOverrider::HardFaultFn fault, const void *arg)
 {
-    s_kernel->GetPlatform()->SetEventOverrider(::new (s_overrider_mem) stk_rs::EventOverrider(sleep, fault, arg));
+    ThisKernel()->GetPlatform()->SetEventOverrider(::new (s_overrider_mem[CpuId()]) stk_rs::EventOverrider(sleep, fault, arg));
 }
 #if STK_MPU
 void stk_rs_kernel_set_mpu_handlers(stk_rs::EventOverrider::ConfigureMpuFn configure,
                                     stk_rs::EventOverrider::ExceptionFn exception)
 {
     // the object of stk_rs_kernel_set_event_overrider(), which was called just before
-    reinterpret_cast<stk_rs::EventOverrider *>(s_overrider_mem)->SetMpuHandlers(configure, exception);
+    reinterpret_cast<stk_rs::EventOverrider *>(s_overrider_mem[CpuId()])->SetMpuHandlers(configure, exception);
 }
 #endif
 #if STK_MPU_STACK_GUARD
@@ -96,11 +118,26 @@ void stk_rs_task_set_mpu_regions(stk_rs::Task *t, const MpuRegionConfig *regions
     t->SetMpuRegions(regions, count);
 }
 #endif
-uint8_t stk_rs_kernel_state() { return static_cast<uint8_t>(s_kernel->GetState()); }
-int8_t stk_rs_kernel_add_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->AddTask(t)); }
+uint8_t stk_rs_kernel_state() { return static_cast<uint8_t>(ThisKernel()->GetState()); }
+int8_t stk_rs_kernel_add_task(stk_rs::Task *t)
+{
+#if STK_ARCH_CPU_COUNT > 1
+    if (!t->BindToCore(static_cast<uint8_t>(CpuId())))
+    {
+        return static_cast<int8_t>(ADD_FAIL_DUPLICATE);
+    }
+#endif
+    return static_cast<int8_t>(ThisKernel()->AddTask(t));
+}
 int8_t stk_rs_kernel_add_task_hrt(stk_rs::Task *t, uint32_t period, uint32_t deadline, uint32_t delay)
 {
-    return static_cast<int8_t>(s_kernel->AddTask(t, ToTimeout(period), ToTimeout(deadline), ToTimeout(delay)));
+#if STK_ARCH_CPU_COUNT > 1
+    if (!t->BindToCore(static_cast<uint8_t>(CpuId())))
+    {
+        return static_cast<int8_t>(ADD_FAIL_DUPLICATE);
+    }
+#endif
+    return static_cast<int8_t>(ThisKernel()->AddTask(t, ToTimeout(period), ToTimeout(deadline), ToTimeout(delay)));
 }
 void stk_rs_task_set_deadline_handler(stk_rs::Task *t, stk_rs::DeadlineFn thunk, const void *fn)
 {
@@ -111,11 +148,11 @@ void stk_rs_task_set_exit_handler(stk_rs::Task *t, stk_rs::Thunk thunk, stk_rs::
     const hw::CriticalSection::ScopedLock guard; // OnExit() fires from the tick
     t->SetExitHandler(thunk, fn, arg);
 }
-void stk_rs_kernel_remove_task(stk_rs::Task *t) { s_kernel->RemoveTask(t); }
-void stk_rs_kernel_schedule_removal(stk_rs::Task *t) { s_kernel->ScheduleTaskRemoval(t); }
-int8_t stk_rs_kernel_suspend_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->SuspendTask(t)); }
-int8_t stk_rs_kernel_resume_task(stk_rs::Task *t) { return static_cast<int8_t>(s_kernel->ResumeTask(t)); }
-void stk_rs_kernel_cancel_wait(stk_rs::Task *t) { s_kernel->CancelTaskWait(t); }
+void stk_rs_kernel_remove_task(stk_rs::Task *t) { ThisKernel()->RemoveTask(t); }
+void stk_rs_kernel_schedule_removal(stk_rs::Task *t) { ThisKernel()->ScheduleTaskRemoval(t); }
+int8_t stk_rs_kernel_suspend_task(stk_rs::Task *t) { return static_cast<int8_t>(ThisKernel()->SuspendTask(t)); }
+int8_t stk_rs_kernel_resume_task(stk_rs::Task *t) { return static_cast<int8_t>(ThisKernel()->ResumeTask(t)); }
+void stk_rs_kernel_cancel_wait(stk_rs::Task *t) { ThisKernel()->CancelTaskWait(t); }
 struct stk_rs_task_info
 {
     const ITask *task;
@@ -133,7 +170,7 @@ size_t stk_rs_kernel_tasks(stk_rs_task_info *out, size_t capacity)
     // one critical section, so that no task leaves the kernel while it is being described
     const hw::CriticalSection::ScopedLock cs_;
 
-    size_t count = s_kernel->EnumerateTasks(ArrayView<ITask *>(tasks));
+    size_t count = ThisKernel()->EnumerateTasks(ArrayView<ITask *>(tasks));
     if (count > capacity)
     {
         count = capacity;
@@ -157,7 +194,7 @@ size_t stk_rs_itask_stack_space(const ITask *t) { return t->GetStackSpace(); }
 bool stk_rs_kernel_task_state(ITask *t, uint8_t *state, uint32_t *remaining)
 {
     TaskStateInfo info = {};
-    const bool ok = s_kernel->GetTaskState(t, info);
+    const bool ok = ThisKernel()->GetTaskState(t, info);
     if (ok)
     {
         *state     = static_cast<uint8_t>(info.state);
@@ -183,7 +220,7 @@ bool stk_rs_kernel_schedulability(stk_rs_response *out, size_t capacity, size_t 
     using sched::SchedulabilityCheck;
 
     ITask *users[STK_RS_MAX_TASKS];
-    *count = s_kernel->EnumerateTasks(ArrayView<ITask *>(users));
+    *count = ThisKernel()->EnumerateTasks(ArrayView<ITask *>(users));
     if (*count == 0U)
     {
         return true;
@@ -194,7 +231,7 @@ bool stk_rs_kernel_schedulability(stk_rs_response *out, size_t capacity, size_t 
     uintptr_t                       ids[STK_RS_MAX_TASKS]    = {};
 
     // the strategy keeps the tasks in the order of their priority
-    IKernelTask *const first = s_kernel->GetSwitchStrategy()->template GetFirst<IKernelTask>();
+    IKernelTask *const first = ThisKernel()->GetSwitchStrategy()->template GetFirst<IKernelTask>();
     const IKernelTask::ListHeadType *const head = first->GetHead();
     const IKernelTask *itr = (*head->GetFirst()), *const start = itr;
     uint32_t n = 0U;
@@ -287,11 +324,12 @@ static int64_t TickAllowed()
         return -1;
     }
 #endif
-    if (s_kernel == nullptr)
+    const KernelType *const kernel = FindKernel();
+    if (kernel == nullptr)
     {
         return -2;
     }
-    const IKernel::EKernelState state = s_kernel->GetState();
+    const IKernel::EKernelState state = kernel->GetState();
     if (state == IKernel::KSTATE_SUSPENDED)
     {
         return -3;
@@ -302,7 +340,7 @@ static int64_t TickAllowed()
 int64_t stk_rs_tick_elapsed(uint32_t elapsed)
 {
     const int64_t status = TickAllowed();
-    return (status != 0) ? status : s_kernel->GetPlatform()->ProcessTick(ClampElapsed(elapsed));
+    return (status != 0) ? status : ThisKernel()->GetPlatform()->ProcessTick(ClampElapsed(elapsed));
 }
 #else
 int64_t stk_rs_tick()
@@ -310,7 +348,7 @@ int64_t stk_rs_tick()
     const int64_t status = TickAllowed();
     if (status == 0)
     {
-        s_kernel->GetPlatform()->ProcessTick();
+        ThisKernel()->GetPlatform()->ProcessTick();
     }
     return status;
 }
@@ -329,19 +367,21 @@ static bool CanSuspend()
 }
 int64_t stk_rs_suspend()
 {
-    if ((s_kernel == nullptr) || (s_kernel->GetState() != IKernel::KSTATE_RUNNING) || !CanSuspend())
+    KernelType *const kernel = FindKernel();
+    if ((kernel == nullptr) || (kernel->GetState() != IKernel::KSTATE_RUNNING) || !CanSuspend())
     {
         return -1;
     }
-    return s_kernel->GetPlatform()->Suspend();
+    return kernel->GetPlatform()->Suspend();
 }
 bool stk_rs_resume(uint32_t elapsed)
 {
-    if ((s_kernel == nullptr) || (s_kernel->GetState() != IKernel::KSTATE_SUSPENDED) || !CanSuspend())
+    KernelType *const kernel = FindKernel();
+    if ((kernel == nullptr) || (kernel->GetState() != IKernel::KSTATE_SUSPENDED) || !CanSuspend())
     {
         return false;
     }
-    s_kernel->GetPlatform()->Resume(ClampElapsed(elapsed));
+    kernel->GetPlatform()->Resume(ClampElapsed(elapsed));
     return true;
 }
 #endif // STK_RS_TICKLESS
@@ -351,8 +391,9 @@ bool stk_rs_resume(uint32_t elapsed)
 // Task context of a running kernel only: before that there is no active task slot to access.
 static bool IsTaskContext()
 {
-    return (s_kernel != nullptr) && !hw::IsInsideISR() &&
-           ((s_kernel->GetState() == IKernel::KSTATE_RUNNING) || (s_kernel->GetState() == IKernel::KSTATE_LOCKED));
+    const KernelType *const kernel = FindKernel();
+    return (kernel != nullptr) && !hw::IsInsideISR() &&
+           ((kernel->GetState() == IKernel::KSTATE_RUNNING) || (kernel->GetState() == IKernel::KSTATE_LOCKED));
 }
 uintptr_t stk_rs_tls_get() { return IsTaskContext() ? static_cast<uintptr_t>(hw::GetTls()) : 0U; }
 bool stk_rs_tls_set(uintptr_t value)
@@ -681,7 +722,7 @@ int8_t stk_rs_timer_host_initialize(time::TimerHost *h, uint32_t mode, const stk
         }
         cfg.handler_stack_size = c->handler_stack_words;
     }
-    return static_cast<int8_t>(h->Initialize(s_kernel, static_cast<EAccessMode>(mode), cfg));
+    return static_cast<int8_t>(h->Initialize(ThisKernel(), static_cast<EAccessMode>(mode), cfg));
 }
 void stk_rs_timer_construct(void *mem, stk_rs::UserFn thunk, const void *arg) { ::new (mem) stk_rs::Timer(thunk, arg); }
 int8_t stk_rs_timer_start(time::TimerHost *h, stk_rs::Timer *t, uint32_t delay, uint32_t period)

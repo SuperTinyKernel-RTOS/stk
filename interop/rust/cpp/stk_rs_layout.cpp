@@ -10,6 +10,7 @@ void stk_rs_layout_probe()
 {
     STK_RS_CONST("STACK_WORDS_MIN", stk::STACK_SIZE_MIN);
     STK_RS_CONST("MAX_TASKS", STK_RS_MAX_TASKS);
+    STK_RS_CONST("CPU_COUNT", STK_ARCH_CPU_COUNT);
     STK_RS_LAYOUT("TASK", stk_rs::Task);
     STK_RS_LAYOUT("HIRES_CLOCK", stk::hw::HiResClock);
     STK_RS_LAYOUT("SPINLOCK", stk::hw::SpinLock);

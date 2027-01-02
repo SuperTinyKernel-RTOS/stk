@@ -223,6 +223,33 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 
 `examples/qemu-mps2-hrt` shows all of it and tests itself in QEMU.
 
+## Several cores (AMP)
+
+Each core runs its own kernel with its own tasks. Say so in `stk_config.h`:
+
+```c
+#define STK_ARCH_CPU_COUNT    2
+#define STK_ARCH_GET_CPU_ID() (*(volatile uint32_t *)0xD0000000) // SIO CPUID of RP2040 and RP2350
+```
+
+Then every core calls `Kernel::take`, `initialize`, adds its tasks and calls `start`. Releasing the other cores
+from reset is the application's job. `kernel::CPU_COUNT` and `thread::cpu_id` tell where code runs.
+
+- A task belongs to the first core which adds it: another core gets `AddError::Duplicate`.
+- A `Kernel` value stands for the kernel of the core which uses it, and `TaskId` operations such as `wake` and
+  `set_weight` work on the tasks of the calling core only.
+- `stk::sync` objects, queues, pools and `thread::critical_section` work across cores.
+  `thread::with_scheduler_locked` holds back the tasks of the calling core only.
+- **Timeouts:** STK keeps the timeouts of an object in one kernel. While a task waits on it with a timeout, a
+  wait of another core on the same object panics. Let all waiters of an object be on one core (a queue from one
+  core to another is fine), or wait without a timeout on both.
+- Settings (features, `STK_STRATEGY`, `STK_MAX_TASKS`) are the same for all kernels.
+- The core which is woken switches to the task at its next tick.
+- Make the first allocation of a `memory::Heap` before the other cores start.
+
+`examples/qemu-mps2-amp` runs two kernels on the two Cortex-M33 cores of the QEMU `mps2-an521` and tests itself.
+Not tested: real hardware, RISC-V, and AMP together with `mpu`, `hrt`, `tickless` or `dynamic`.
+
 ## API
 
 | C++ | Rust |
@@ -230,6 +257,7 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `Kernel<>` | `kernel::Kernel` |
 | `ITask`, stack | `task::Task<WORDS>`, `task::TaskRef` |
 | `GetWeight`, `SetWeight` (run time) | `TaskId::weight`, `TaskId::set_weight` (`swrr`, `fp32`, `fp64`, `pt32`, `pt32_ts`) |
+| one `Kernel` per core, `STK_ARCH_CPU_COUNT` | `Kernel::take` on each core, `kernel::CPU_COUNT`, `thread::cpu_id` |
 | `IKernel::EnumerateTasks` | `Kernel::tasks::<N>()`, giving `kernel::TaskInfo` |
 | `SetTimeSlice` | `TaskId::set_time_slice` (feature `timeslice`) |
 | `SwitchStrategyPT32::MakeWeight` | `task::preemption_weight` |
@@ -266,7 +294,7 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `IPlatform::ProcessTick()`, `ProcessTick(elapsed)` | `tick::process`, `tick::process_elapsed` |
 | `IPlatform::Suspend`, `Resume` | `tick::suspend`, `tick::resume` (with `tickless`) |
 
-Not wrapped: TrustZone, more than one kernel instance (AMP).
+Not wrapped: TrustZone.
 
 Notes:
 

@@ -1,7 +1,7 @@
 //! The kernel instance.
 use crate::ffi;
 use crate::task::{TaskId, TaskRef};
-use crate::Ticks;
+use crate::{layout, Ticks};
 use core::cell::UnsafeCell;
 use core::ffi::{c_char, c_void, CStr};
 use core::marker::PhantomData;
@@ -321,10 +321,13 @@ unsafe extern "C" fn on_hard_fault<T: EventOverrider>(arg: *const c_void) -> boo
 #[derive(Clone, Copy)]
 pub struct Kernel(PhantomData<&'static ()>);
 
-struct Flag(UnsafeCell<u8>);
+/// Number of CPU cores (`STK_ARCH_CPU_COUNT` of `stk_config.h`). Above 1 every core runs its own kernel (AMP).
+pub const CPU_COUNT: usize = layout::CPU_COUNT;
+
+struct Flag(UnsafeCell<[u8; CPU_COUNT]>);
 // SAFETY: only accessed by stk_rs_claim inside a critical section
 unsafe impl Sync for Flag {}
-static TAKEN: Flag = Flag(UnsafeCell::new(0));
+static TAKEN: Flag = Flag(UnsafeCell::new([0; CPU_COUNT]));
 
 impl Kernel {
     /// The tasks which are in the kernel now, at most `N` of them. `N` of `STK_MAX_TASKS` always holds all.
@@ -337,7 +340,14 @@ impl Kernel {
         Tasks { items, len }
     }
 
-    /// Constructs the kernel on the first call, `None` afterwards.
+    /// Constructs the kernel of the calling core on its first call, `None` afterwards.
+    ///
+    /// With [`CPU_COUNT`] above 1 every core takes, initializes and starts its own kernel. A `Kernel` value
+    /// always stands for the kernel of the core which uses it: on a core which has not taken one its methods
+    /// panic.
+    ///
+    /// # Panics
+    /// If `STK_ARCH_GET_CPU_ID()` is not below [`CPU_COUNT`].
     pub fn take() -> Option<Kernel> {
         #[cfg(feature = "mpu")]
         assert!(
@@ -346,7 +356,9 @@ impl Kernel {
         );
         // SAFETY: the flag makes the construction happen once
         unsafe {
-            if !ffi::stk_rs_claim(TAKEN.0.get()) {
+            let core = crate::thread::cpu_id();
+            assert!(core < CPU_COUNT, "unexpected CPU id");
+            if !ffi::stk_rs_claim(TAKEN.0.get().cast::<u8>().add(core)) {
                 return None;
             }
             ffi::stk_rs_kernel_create();

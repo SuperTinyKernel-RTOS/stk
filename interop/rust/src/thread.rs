@@ -10,6 +10,12 @@ pub fn current() -> TaskId {
     TaskId(unsafe { ffi::stk_rs_tid() })
 }
 
+/// Index of the calling CPU core (`STK_ARCH_GET_CPU_ID()`), always 0 if [`crate::kernel::CPU_COUNT`] is 1.
+pub fn cpu_id() -> usize {
+    // SAFETY: reads a CPU identification register
+    unsafe { ffi::stk_rs_cpu_id() as usize }
+}
+
 /// `true` inside an interrupt handler (`stk::hw::IsInsideISR`). The RISC-V port does not recognize an
 /// application's own interrupt handlers.
 pub fn is_in_isr() -> bool {

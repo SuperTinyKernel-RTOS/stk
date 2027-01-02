@@ -8,6 +8,7 @@ pub(crate) type Thunk = unsafe extern "C" fn(*const c_void, *const c_void);
 extern "C" {
     pub(crate) fn stk_rs_claim(flag: *mut u8) -> bool;
 
+    pub(crate) fn stk_rs_cpu_id() -> u32;
     pub(crate) fn stk_rs_kernel_create();
     pub(crate) fn stk_rs_kernel_initialize(period_us: u32);
     pub(crate) fn stk_rs_kernel_start();
