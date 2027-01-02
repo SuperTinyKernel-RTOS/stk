@@ -107,6 +107,7 @@ fn forbidden(address: usize) -> ! {
 /// Services used by every unprivileged task.
 fn work() {
     assert!(is_unprivileged());
+    assert!(!thread::is_privileged() && !thread::is_in_isr());
     assert_eq!(INITIALIZED.load(SeqCst), 0x1234_5678);
     let before = thread::ticks();
     for _ in 0..5 {

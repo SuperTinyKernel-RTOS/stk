@@ -254,6 +254,8 @@ void stk_rs_delay(uint32_t ticks) { Service()->Delay(ToTimeout(ticks)); }
 void stk_rs_yield() { Service()->SwitchToNext(); }
 void stk_rs_exit_task() { Service()->ExitTask(); }
 void stk_rs_sleep_cancel(uintptr_t tid) { Service()->SleepCancel(TId(tid)); }
+bool stk_rs_is_in_isr() { return hw::IsInsideISR(); }
+bool stk_rs_is_privileged() { return hw::IsPrivilegedContext(); }
 int8_t stk_rs_lock_scheduler() { return static_cast<int8_t>(Service()->LockScheduler()); }
 void stk_rs_restore_scheduler(bool locked) { Service()->RestoreSchedulerLock(locked); }
 uint32_t stk_rs_cs_enter() { return static_cast<uint32_t>(hw::CriticalSection::Enter()); }

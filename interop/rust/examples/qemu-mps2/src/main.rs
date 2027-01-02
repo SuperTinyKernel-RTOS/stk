@@ -17,6 +17,8 @@ use stk::sync::{
     SyncContext,
 };
 use stk::task::{Access, Task, TaskRef};
+use stk::thread::HiResClock;
+use stk::time::Stopwatch;
 use stk::timer::{Callback, Timer, TimerArgs, TimerHost};
 use stk::{thread, Static, WaitError, WAIT_INFINITE};
 
@@ -310,8 +312,37 @@ fn check_sync_alone() {
     flags.clear(0b001).unwrap();
 }
 
+#[inline(never)]
+fn check_timing() {
+    let (ms, ticks) = (thread::time_now_ms(), thread::ticks());
+    thread::delay_ms(5);
+    let (ms, ticks) = (thread::time_now_ms() - ms, thread::ticks() - ticks);
+    check(ms >= 4 && ticks >= 4, "delay_ms");
+    let expected = ticks * i64::from(thread::tick_resolution_us()) / 1000;
+    check((ms - expected).abs() <= 1, "time in milliseconds");
+
+    let mut watch = Stopwatch::new();
+    let mut counter = u64::MAX - 1;
+    check(watch.update(|| counter) == 0, "first update starts");
+    counter = counter.wrapping_add(5);
+    check(watch.update(|| counter) == 5, "counter wraps around");
+
+    let mut clock = HiResClock::new();
+    watch.start(|| clock.cycles());
+    thread::delay_ms(2);
+    // QEMU does not model the cycle counter of Cortex-M, so the value is not checked
+    println!("HiResClock: {} cycles", watch.update(|| clock.cycles()));
+}
+
 fn checker(ctx: &'static Holder) {
     let Ctx { kernel, victim } = ctx.0;
+
+    check_timing();
+
+    check(
+        !thread::is_in_isr() && thread::is_privileged(),
+        "context of a privileged task",
+    );
 
     // timeouts and time
     let before = thread::ticks();

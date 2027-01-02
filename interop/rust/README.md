@@ -234,6 +234,7 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `SetTimeSlice` | `TaskId::set_time_slice` (feature `timeslice`) |
 | `SwitchStrategyPT32::MakeWeight` | `task::preemption_weight` |
 | `stk::Sleep`, `Yield`, `GetTicks`, critical section, scheduler lock, `HiResClock` | `thread::*` |
+| `hw::IsInsideISR`, `hw::IsPrivilegedContext` | `thread::is_in_isr`, `thread::is_privileged` |
 | `sync::Mutex`, `ConditionVariable` | `sync::Mutex<T>`, `sync::Condvar` |
 | `sync::Semaphore`, `Event`, `EventFlags` | same names |
 | `sync::MessageQueue`, `RWMutex`, `hw::SpinLock` | `sync::Queue<T, N>`, `RwLock<T>`, `SpinLock<T>` |
@@ -259,16 +260,21 @@ kernel.add_task_hrt(task, period, deadline, start_delay)?; // instead of add_tas
 | `sync::SpinLock` | `sync::ReentrantSpinLock<T>` |
 | `memory::BytePool` | `memory::BytePool<SIZE>`, `memory::ByteBox<T>`, `memory::Heap<SIZE>` (global allocator) |
 | `time::PeriodicTrigger` | `time::PeriodicTrigger` |
+| `time::Stopwatch` | `time::Stopwatch` |
+| `GetTimeNowMs`, `DelayMs` | `thread::time_now_ms`, `thread::delay_ms` |
 | `hw::GetTls`, `SetTls` | `tls::Local`, `tls::set`, `tls::get<T>` |
 | `IPlatform::ProcessTick()`, `ProcessTick(elapsed)` | `tick::process`, `tick::process_elapsed` |
 | `IPlatform::Suspend`, `Resume` | `tick::suspend`, `tick::resume` (with `tickless`) |
 
-Not wrapped: `time::Stopwatch`, TrustZone, more than one kernel instance (AMP).
+Not wrapped: TrustZone, more than one kernel instance (AMP).
 
 Notes:
 
 - Pool statistics: `Pool` has `used`, `peak_used` and `alloc_failures`; `BytePool` has `peak_used`,
   `alloc_failures` and `largest_request`.
+- `BytePool` also allocates arrays (`alloc_array`) and aligned blocks (`alloc_aligned`, e.g. for DMA). `alloc_value`
+  and `alloc_array` accept over-aligned types; the alignment costs extra bytes of the pool.
+- With `pt32`, `TaskId::preemption` reads back the priority and threshold of a task.
 - `memory::Heap` never blocks and returns null when exhausted. Build with `alloc` in `-Zbuild-std` if you use that.
 - `tls` needs `STK_TLS_PREFER_REGISTER 0` on Cortex-M (the default). STK documents its memory-based slot as
   unsupported for unprivileged tasks.

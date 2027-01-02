@@ -3,7 +3,7 @@ use crate::cell::{Construct, Opaque};
 use crate::{ffi, layout, wait_result, Static, Ticks, WaitError, NO_WAIT};
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
-use core::mem::{size_of, ManuallyDrop, MaybeUninit};
+use core::mem::{align_of, size_of, ManuallyDrop, MaybeUninit};
 use core::ops::{Deref, DerefMut};
 use core::ptr::{addr_of_mut, null_mut, NonNull};
 
@@ -65,22 +65,37 @@ impl<const SIZE: usize> BytePool<SIZE> {
         value: T,
         ticks: Ticks,
     ) -> Result<ByteBox<T>, (T, WaitError)> {
-        assert!(
-            core::mem::align_of::<T>() <= BLOCK_ALIGN,
-            "type is over-aligned for BytePool"
-        );
-        match self.raw_alloc(size_of::<T>().max(1), ticks) {
-            Ok(block) => {
-                let ptr = block.cast::<T>();
-                // SAFETY: the block is exclusively ours, large and aligned enough for T
+        match self.raw_alloc_aligned(size_of::<T>(), align_of::<T>(), ticks) {
+            Ok((block, data)) => {
+                let ptr = data.cast::<T>();
+                // SAFETY: the memory is exclusively ours, large and aligned enough for T
                 unsafe { ptr.as_ptr().write(value) };
                 Ok(ByteBox {
                     ptr,
+                    block,
                     pool: self.object.ptr(),
                 })
             }
             Err(e) => Err((value, e)),
         }
+    }
+
+    /// A block of at least `size` bytes and an address inside it which is a multiple of `align`
+    /// (a power of two), with `size` bytes behind it.
+    fn raw_alloc_aligned(
+        &self,
+        size: usize,
+        align: usize,
+        ticks: Ticks,
+    ) -> Result<(NonNull<u8>, NonNull<u8>), WaitError> {
+        // blocks are multiples of BLOCK_ALIGN, only a stricter alignment needs slack
+        let slack = align.saturating_sub(BLOCK_ALIGN);
+        let total = size.max(1).checked_add(slack).ok_or(WaitError::Failed)?;
+        let block = self.raw_alloc(total, ticks)?;
+        let gap = (block.as_ptr() as usize).wrapping_neg() & (align - 1);
+        // SAFETY: gap <= slack, so the result and `size` bytes behind it are inside the block
+        let data = unsafe { NonNull::new_unchecked(block.as_ptr().add(gap)) };
+        Ok((block, data))
     }
 
     /// A zeroed block of `len` bytes, waiting up to `ticks` for memory.
@@ -89,11 +104,49 @@ impl<const SIZE: usize> BytePool<SIZE> {
         len: usize,
         ticks: Ticks,
     ) -> Result<ByteBox<[u8]>, WaitError> {
-        let block = self.raw_alloc(len.max(1), ticks)?;
-        // SAFETY: the block has at least `len` bytes
-        unsafe { block.as_ptr().write_bytes(0, len) };
+        self.alloc_aligned(len, BLOCK_ALIGN, ticks)
+    }
+
+    /// Like [`BytePool::alloc_bytes`] with an address which is a multiple of `align`, e.g. for a DMA buffer.
+    /// An alignment above [`BLOCK_ALIGN`] costs up to `align - BLOCK_ALIGN` extra bytes of the pool.
+    ///
+    /// # Panics
+    /// If `align` is not a power of two.
+    pub fn alloc_aligned(
+        &'static self,
+        len: usize,
+        align: usize,
+        ticks: Ticks,
+    ) -> Result<ByteBox<[u8]>, WaitError> {
+        assert!(align.is_power_of_two(), "alignment must be a power of two");
+        let (block, data) = self.raw_alloc_aligned(len, align, ticks)?;
+        // SAFETY: at least `len` bytes belong to us
+        unsafe { data.as_ptr().write_bytes(0, len) };
         Ok(ByteBox {
-            ptr: NonNull::slice_from_raw_parts(block, len),
+            ptr: NonNull::slice_from_raw_parts(data, len),
+            block,
+            pool: self.object.ptr(),
+        })
+    }
+
+    /// An array of `len` elements, element `i` made by `init(i)`, waiting up to `ticks` for memory. `init`
+    /// is not called if the allocation fails. Dropping the box drops the elements.
+    pub fn alloc_array<T: Send>(
+        &'static self,
+        len: usize,
+        ticks: Ticks,
+        mut init: impl FnMut(usize) -> T,
+    ) -> Result<ByteBox<[T]>, WaitError> {
+        let size = size_of::<T>().checked_mul(len).ok_or(WaitError::Failed)?;
+        let (block, data) = self.raw_alloc_aligned(size, align_of::<T>(), ticks)?;
+        let first = data.cast::<T>();
+        for i in 0..len {
+            // SAFETY: element `i` is inside the allocation and aligned
+            unsafe { first.as_ptr().add(i).write(init(i)) };
+        }
+        Ok(ByteBox {
+            ptr: NonNull::slice_from_raw_parts(first, len),
+            block,
             pool: self.object.ptr(),
         })
     }
@@ -133,8 +186,8 @@ impl<const SIZE: usize> BytePool<SIZE> {
         unsafe { ffi::stk_rs_bpool_alloc_failures(self.object.ptr()) }
     }
 
-    /// Largest size in bytes ever requested, successful or not. Over-aligned [`Heap`] requests include
-    /// their alignment slack.
+    /// Largest size in bytes ever requested, successful or not. Over-aligned requests include their
+    /// alignment slack.
     pub fn largest_request(&'static self) -> usize {
         // SAFETY: constructed object
         unsafe { ffi::stk_rs_bpool_largest_request(self.object.ptr()) }
@@ -144,6 +197,8 @@ impl<const SIZE: usize> BytePool<SIZE> {
 /// Owner of a [`BytePool`] block. Drops the value and returns the block.
 pub struct ByteBox<T: ?Sized> {
     ptr: NonNull<T>,
+    /// Start of the pool block, below `ptr` if the value is over-aligned.
+    block: NonNull<u8>,
     pool: *mut u8,
 }
 
@@ -181,7 +236,7 @@ impl<T: ?Sized> Drop for ByteBox<T> {
         // SAFETY: value dropped once, then the block goes back to the pool it came from
         unsafe {
             self.ptr.as_ptr().drop_in_place();
-            ffi::stk_rs_bpool_free(self.pool, self.ptr.as_ptr().cast());
+            ffi::stk_rs_bpool_free(self.pool, self.block.as_ptr().cast());
         }
     }
 }

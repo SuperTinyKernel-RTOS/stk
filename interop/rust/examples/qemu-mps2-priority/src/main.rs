@@ -70,6 +70,13 @@ fn priorities(first: TaskId, second: TaskId) {
         "previous weight",
     );
     check(me.weight() == priority(11), "own weight changed");
+    #[cfg(preemption_threshold)]
+    {
+        check(me.preemption() == (11, 11), "priority and threshold");
+        me.set_weight(stk::task::preemption_weight(11, 13));
+        check(me.preemption() == (11, 13), "raised threshold");
+        me.set_weight(priority(11));
+    }
 
     let (a, b) = measure(20);
     check(a > 0 && b == 0, "the higher priority runs");

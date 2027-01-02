@@ -10,10 +10,34 @@ pub fn current() -> TaskId {
     TaskId(unsafe { ffi::stk_rs_tid() })
 }
 
+/// `true` inside an interrupt handler (`stk::hw::IsInsideISR`). The RISC-V port does not recognize an
+/// application's own interrupt handlers.
+pub fn is_in_isr() -> bool {
+    // SAFETY: reads a CPU register
+    unsafe { ffi::stk_rs_is_in_isr() }
+}
+
+/// `true` if the caller runs with privileges (`stk::hw::IsPrivilegedContext`): an interrupt handler, a
+/// [`crate::Access::Privileged`] task or code before the kernel is started.
+pub fn is_privileged() -> bool {
+    // SAFETY: reads a CPU register
+    unsafe { ffi::stk_rs_is_privileged() }
+}
+
 /// Ticks since the kernel started.
 pub fn ticks() -> i64 {
     // SAFETY: plain query
     unsafe { ffi::stk_rs_ticks() }
+}
+
+/// Milliseconds since the kernel started (`stk::GetTimeNowMs`), with the precision of one tick.
+pub fn time_now_ms() -> i64 {
+    let resolution = i64::from(tick_resolution_us());
+    if resolution == 1000 {
+        ticks() // no 64-bit multiply and divide
+    } else {
+        ticks() * resolution / 1000
+    }
 }
 
 /// Microseconds per tick.
@@ -52,6 +76,11 @@ pub fn sleep_until(timestamp: i64) -> bool {
 pub fn delay(ticks: Ticks) {
     // SAFETY: task context, asserted by STK
     unsafe { ffi::stk_rs_delay(ticks) }
+}
+
+/// [`delay`] in milliseconds (`stk::DelayMs`), rounded down to whole ticks.
+pub fn delay_ms(ms: u32) {
+    delay(ms_to_ticks(ms))
 }
 
 /// Gives up the CPU. In an `hrt` kernel it ends the current job: the task runs again at its next period.

@@ -102,6 +102,8 @@ extern "C" {
     pub(crate) fn stk_rs_yield();
     #[cfg(feature = "dynamic")]
     pub(crate) fn stk_rs_exit_task();
+    pub(crate) fn stk_rs_is_in_isr() -> bool;
+    pub(crate) fn stk_rs_is_privileged() -> bool;
     pub(crate) fn stk_rs_sleep_cancel(tid: usize);
     pub(crate) fn stk_rs_lock_scheduler() -> i8;
     pub(crate) fn stk_rs_restore_scheduler(locked: bool);

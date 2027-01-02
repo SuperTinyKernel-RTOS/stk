@@ -143,6 +143,19 @@ impl TaskId {
         unsafe { ffi::stk_rs_get_weight(self.0) }
     }
 
+    /// Priority and preemption threshold of a task of a `pt32` kernel, the counterpart of
+    /// [`preemption_weight`]. The threshold is never reported below the priority. While priority inheritance
+    /// boosts the task both values come from the inherited weight.
+    ///
+    /// # Panics
+    /// If the task is not in the kernel.
+    #[cfg(stk_preemption_threshold)]
+    pub fn preemption(self) -> (u16, u16) {
+        let weight = self.weight() as u32;
+        let (priority, threshold) = ((weight >> 16) as u16, weight as u16);
+        (priority, threshold.max(priority))
+    }
+
     /// Changes the base weight of a task which is in the kernel and returns the previous one. With `fp32` and
     /// `fp64` the weight is the priority (higher is more urgent), with `pt32` see [`preemption_weight`], with `swrr`
     /// it is the share of CPU time (1..=0x7FFFFF).

@@ -107,6 +107,9 @@ unsafe extern "C" fn timer0_handler() {
         write_volatile(TIMER0 as *mut u32, 0);
         write_volatile((TIMER0 + 0xC) as *mut u32, 1);
     }
+    if !thread::is_in_isr() || !thread::is_privileged() {
+        check(false, "context of an interrupt handler");
+    }
 
     let slept = RESUME_TICKS.swap_to_zero();
     if slept != 0 {

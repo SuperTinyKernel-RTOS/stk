@@ -285,6 +285,7 @@ pub fn run() {
             "byte pool oversize fails at once",
         );
         drop((a, b));
+        check_alignment_and_arrays(pool);
         check(
             pool.info().available == empty.available && pool.peak_used() > 160,
             "byte pool refilled",
@@ -344,4 +345,39 @@ pub fn run() {
         );
     }
     println!("ok: extra");
+}
+
+#[inline(never)]
+fn check_alignment_and_arrays(pool: &'static BytePool<512>) {
+    let buffer = pool.alloc_aligned(40, 64, 0).unwrap();
+    check(
+        buffer.as_ptr() as usize % 64 == 0 && buffer.len() == 40 && buffer.iter().all(|&x| x == 0),
+        "aligned block",
+    );
+
+    #[repr(align(32))]
+    struct Wide(u32);
+    let wide = pool.alloc_value(Wide(5), 0).ok().unwrap();
+    check(
+        core::ptr::addr_of!(*wide) as usize % 32 == 0 && wide.0 == 5,
+        "over-aligned value",
+    );
+    drop((buffer, wide));
+
+    let items = pool
+        .alloc_array(8, 0, |i| Wide(i as u32 * 3))
+        .ok()
+        .unwrap();
+    check(
+        items.len() == 8 && items.as_ptr() as usize % 32 == 0 && items[7].0 == 21,
+        "array",
+    );
+    let failures = pool.alloc_failures();
+    check(
+        matches!(
+            pool.alloc_array(usize::MAX, 0, |_| 0u32),
+            Err(WaitError::Failed)
+        ) && pool.alloc_failures() == failures,
+        "array size overflow is rejected",
+    );
 }
